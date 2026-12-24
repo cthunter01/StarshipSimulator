@@ -147,7 +147,7 @@ Growth growthAt(int kind, int variant, CoverSpot spot, vec3 pick)
         g.chance *= 0.45 + 0.55 * valueNoise(spot.uv / 1.3 + 5.0);
         g.chance *= variant == 2 ? 0.45 : 1.0;
         float stature = 0.50 + 0.80 * valueNoise(spot.uv / 5.0 + 61.0);
-        g.height = (variant == 3 ? 1.75 : 2.15) * stature * mix(0.72, 1.12, pick.y) + max(spot.depth, 0.0) * 0.6;
+        g.height = (variant == 3 ? 1.75 : 2.15) * stature * mix(0.50, 1.15, sqrt(pick.y)) + max(spot.depth, 0.0) * 0.6;
         g.dead   = variant == 2 ? 1.0 : (variant == 1 ? 0.75 * step(0.8, pick.z) : 0.08);
         g.height *= variant == 2 ? 0.92 : 1.0;
     }
@@ -336,6 +336,8 @@ void main()
         return;  // full: go without
     }
     placed[instance] = it;
+    // No line across the meadow where one mesh gives way to the next.
+    seenAt *= 0.8 + 0.4 * fract(pick.x * 57.3 + pick.z);
     uint detail      = seenAt < cover.mesh.x ? 0u : (seenAt < cover.mesh.y ? 1u : 2u);
     enlist(uint(cover.mesh.z + 0.5) + 3u * uint(seed.variant) + detail, instance);
     if (cover.mesh.w > 0.5 && 2.0 * it.foot.w > pixelSize(spot.distance) &&

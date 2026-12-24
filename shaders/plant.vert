@@ -82,7 +82,7 @@ void main()
     vec3  local = inCentre * tall + inOffset * (tall * drawn / max(wide, 1e-6));
     // What is thinner than a pixel has no lit side and dark side to tell apart: told apart anyway,
     // a slanting stem turns into a string of beads.
-    float merged = drawn > 0.0 ? 1.0 - wide / drawn : 0.0;
+    float merged = wide > 0.0 ? 1.0 - clamp(wide / (2.2 * pixelSize(plant.distance)), 0.0, 1.0) : 0.0;
     float over  = swayed(plant.push, pick.x + pick.y) * supple;
     float t     = max(inUv.y, 0.0);
     vec3  lean  = (plant.round * WIND_WAY.x + plant.along * WIND_WAY.y) * (over * t * t * tall) + east * (0.10 * (more.y - 0.5) * t * local.y);
@@ -156,7 +156,7 @@ void main()
     outCameraRelative = relative;
     outAlbedo         = albedo;
     outLeaf           = vec4(mix(shut, 0.9, 0.6 * far), thin, habitat.weather.z * (1.0 - far),
-                             kind == KIND_LITTER ? 0.8 : mix(0.22, 0.85, merged));
+                             kind == KIND_LITTER ? 0.8 : mix(inMaterial == STEM ? 0.45 : 0.22, 0.88, merged));
     outSun            = plant.sun;
     outTowardSun      = plant.towardSun;
     outFill           = plant.fill;
