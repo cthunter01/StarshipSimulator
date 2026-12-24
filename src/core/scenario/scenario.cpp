@@ -619,6 +619,33 @@ void readBookmarks(TableReader& top, Scenario& scenario, std::optional<ScenarioE
     }
 }
 
+void readJourney(TableReader& top, Scenario& scenario, std::optional<ScenarioError>& error)
+{
+    const toml::table* table = top.table("journey");
+    if (table == nullptr)
+    {
+        return;
+    }
+    TableReader reader(*table, "journey", error);
+    reader.allowOnly({"from", "to", "from_landmark_along_m", "from_landmark_across_m",
+                      "to_landmark_along_m", "to_landmark_across_m"});
+    JourneySpec& journey = scenario.journey.emplace();
+    reader.read("from", journey.from);
+    reader.read("to", journey.to);
+    reader.read("from_landmark_along_m", journey.fromLandmark.y);
+    reader.read("from_landmark_across_m", journey.fromLandmark.x);
+    reader.read("to_landmark_along_m", journey.toLandmark.y);
+    reader.read("to_landmark_across_m", journey.toLandmark.x);
+    const auto marked = [&](const std::string& name) {
+        return std::ranges::find(scenario.bookmarks, name, &Bookmark::name) !=
+               scenario.bookmarks.end();
+    };
+    if (journey.from == journey.to || !marked(journey.from) || !marked(journey.to))
+    {
+        reader.fail("a journey goes from one bookmark to another", reader.line());
+    }
+}
+
 void readSkyAndDay(TableReader& top, Scenario& scenario, std::optional<ScenarioError>& error)
 {
     if (const toml::table* sky = top.table("sky"))
@@ -829,7 +856,7 @@ std::expected<Scenario, ScenarioError> parseScenario(std::string_view toml)
     std::optional<ScenarioError> error;
     TableReader                  top(root, "top level", error);
     top.allowOnly({"format_version", "generator_version", "title", "description", "habitat",
-                   "start", "sky", "day", "climate", "bookmarks"});
+                   "start", "sky", "day", "climate", "bookmarks", "journey"});
     top.read("format_version", scenario.formatVersion);
     top.read("generator_version", scenario.generatorVersion);
     top.read("title", scenario.title);
@@ -858,6 +885,7 @@ std::expected<Scenario, ScenarioError> parseScenario(std::string_view toml)
     }
     readSkyAndDay(top, scenario, error);
     readBookmarks(top, scenario, error);
+    readJourney(top, scenario, error);
     if (error)
     {
         return std::unexpected(*error);
@@ -1046,6 +1074,16 @@ std::string serializeScenario(const Scenario& scenario)
         {
             out += std::format("weather = {}\n", tomlString(mark.weather));
         }
+    }
+    if (scenario.journey)
+    {
+        const JourneySpec& journey = *scenario.journey;
+        out += std::format(
+            "\n[journey]\nfrom = {}\nto = {}\nfrom_landmark_along_m = {}\n"
+            "from_landmark_across_m = {}\nto_landmark_along_m = {}\nto_landmark_across_m = {}\n",
+            tomlString(journey.from), tomlString(journey.to), number(journey.fromLandmark.y),
+            number(journey.fromLandmark.x), number(journey.toLandmark.y),
+            number(journey.toLandmark.x));
     }
     return out;
 }

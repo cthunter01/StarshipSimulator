@@ -45,6 +45,14 @@ public:
     /// up.
     void setFrame(const Vec3d& up, const Vec3d& north);
 
+    /// Changes the local frame, keeping the direction of the view instead: for flying where up
+    /// turns over quickly, past the axis. Returns the roll left over: the turn that takes the new
+    /// orientation back to the old one, for the caller to ease away.
+    [[nodiscard]] Quatd setFrameKeepingView(const Vec3d& up, const Vec3d& north);
+
+    /// Sets yaw and pitch to face the way a camera does.
+    void face(const Quatd& orientation);
+
     /// Positive yaw turns left (counter-clockwise about up); positive pitch looks up. Radians.
     void applyLook(double yawDelta, double pitchDelta);
     void setAngles(double yawRadians, double pitchRadians);

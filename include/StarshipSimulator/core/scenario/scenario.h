@@ -43,6 +43,16 @@ struct Bookmark
     std::string           weather;            // see weatherNamed(); empty leaves the weather alone
 };
 
+/// The guided crossing between two of the bookmarks (see journey.h), and the landmark beside each:
+/// what is watched from the other one. Along and across are the start band's plan (m).
+struct JourneySpec
+{
+    std::string from;
+    std::string to;
+    Vec2d       fromLandmark{0.0};  // across, along
+    Vec2d       toLandmark{0.0};
+};
+
 /// Where in the solar system the habitat is, and when the visit starts.
 struct SkySpec
 {
@@ -76,7 +86,8 @@ struct Scenario
     DayScheduleSpec day;
     ClimateSpec     climate;
 
-    std::vector<Bookmark> bookmarks;
+    std::vector<Bookmark>      bookmarks;
+    std::optional<JourneySpec> journey;
 };
 
 struct ScenarioError

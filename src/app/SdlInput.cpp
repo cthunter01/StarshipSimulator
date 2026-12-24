@@ -95,6 +95,9 @@ void SdlInput::handleKey(SDL_Keycode key, InputFrame& frame, ImGuiLayer& imgui)
         case SDLK_9:
             frame.bookmark = static_cast<int>(key - SDLK_1);
             break;
+        case SDLK_J:
+            frame.journey = true;
+            break;
         case SDLK_COMMA:
             frame.timeSteps -= 1;
             break;

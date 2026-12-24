@@ -131,7 +131,17 @@ std::expected<void, std::string> applySkyOption(AppOptions& options, std::string
 std::expected<void, std::string> applyShowOption(AppOptions& options, std::string_view name,
                                                  std::string_view value)
 {
-    if (name == "--tour")
+    if (name == "--journey")
+    {
+        const auto seconds = parseDouble(value);
+        if (!seconds || *seconds < 0.0 || *seconds > 600.0)
+        {
+            return std::unexpected(
+                std::format("--journey expects seconds from its start (0..600), got '{}'", value));
+        }
+        options.journeyAtS = seconds;
+    }
+    else if (name == "--tour")
     {
         options.tour = std::string(value);
     }
@@ -280,7 +290,7 @@ bool takesValue(std::string_view name)
            name == "--capture-frames" || name == "--capture-scale" || name == "--capture-count" ||
            name == "--capture-every" || name == "--scenario" || name == "--view" ||
            name == "--mirror" || name == "--weather" || name == "--panel" || name == "--tour" ||
-           isSkyOption(name);
+           name == "--journey" || isSkyOption(name);
 }
 
 }  // namespace
@@ -384,7 +394,8 @@ std::string appUsage()
 
 Options:
   -h, --help               Show this help
-  --scenario FILE.toml     Habitat to load (default: data/presets/island_three.toml)
+  --scenario FILE.toml     Habitat to load (default: data/presets/after_rain.toml;
+                           data/presets/island_three.toml is the original)
   --view NAME              Start at a viewpoint: valley, lookup, window, river, lake, town,
                            street, rooftops, tram, lift, hub, endcap, ramp, sunward, axis,
                            overview, pole (a sphere's polar window), spoke (half way up
@@ -397,7 +408,8 @@ Options:
   --look-at NAME            Look out of a window at earth, moon, a planet, a star (e.g. Vega)
                            or the partner cylinder ("partner")
   --fov DEG                Vertical field of view (default 70; B toggles binoculars)
-  --weather NAME           Hold the weather: clear, fair, cloudy, overcast, mist, rain, storm
+  --weather NAME           Hold the weather: clear, fair, cloudy, overcast, mist, rain,
+                           after_rain, storm
   --size WxH               Window size, e.g. 1920x1080
   --no-vsync               Present as fast as possible (mailbox or immediate)
   --mute                   No sound (captures and benchmarks are always silent)
@@ -411,11 +423,14 @@ Options:
   --capture-ui             Include the HUD in the capture
   --panel NAME             Open a panel at startup (editor, gallery or almanac); repeatable
   --tour N|NAME            Set off on a guided tour at startup (1, 2, 3, or part of its name)
+  --journey SECONDS        Set off on the habitat's guided crossing, this far into it (0: the
+                           beginning)
   --benchmark              Fly a fixed tour of viewpoints, print frame times, then exit
 
 Controls:
   Click the view to capture the mouse, Esc to release it
   WASD move, Shift run, Space jump (walk) or rise (fly), Ctrl descend (fly)
+  1..9 the habitat's bookmarked views, J its guided crossing (any movement key takes over)
   F walk/fly, G throw a ball, C comfort mode (no Coriolis on you), mouse wheel fly speed
   I identify the star, planet or moon under the crosshair, B binoculars
   P pause the clock, comma/period slower/faster time

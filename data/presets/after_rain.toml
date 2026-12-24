@@ -150,10 +150,10 @@ weather = "after_rain"
 [[bookmarks]]
 name = "other_shore"
 caption = "The far shore of the Fork, looking back at where you started."
-along_m = -3897.0
+along_m = -3909.0
 across_m = -1120.0
-heading_deg = 150.0
-pitch_deg = 60.0
+heading_deg = 73.0
+pitch_deg = 58.0
 fov_deg = 58.0
 local_hour = 15.5
 weather = "after_rain"
@@ -180,3 +180,12 @@ pitch_deg = 9.0
 fov_deg = 58.0
 local_hour = 19.86
 weather = "after_rain"
+
+# The crossing on the J key: from one shore to the other, watching the lake at the far end.
+[journey]
+from = "shore"
+to = "other_shore"
+from_landmark_along_m = 1800.0
+from_landmark_across_m = 700.0
+to_landmark_along_m = -4483.2
+to_landmark_across_m = -1250.0

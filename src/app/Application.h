@@ -26,6 +26,7 @@
 #include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/habitat/metrics.h"
 #include "StarshipSimulator/core/habitat/weather.h"
+#include "StarshipSimulator/core/journey.h"
 #include "StarshipSimulator/core/physics/PlayerController.h"
 #include "StarshipSimulator/core/physics/RotatingFrame.h"
 #include "StarshipSimulator/core/procgen/TerrainLod.h"
@@ -140,12 +141,14 @@ private:
     void placeAtStart();
     void applyView(std::string_view name);
     /// Goes to one of the scenario's bookmarks: its place, lens, hour and weather.
-    void                 applyBookmark(const Bookmark& mark);
-    void                 holdWeather(std::string_view name);
-    void                 applyWaterView(std::string_view name);
-    void                 applyTownView(std::string_view name);
-    void                 applyTransitView(std::string_view name);
-    void                 walkTo(double z, double theta, double yawDeg, double pitchDeg);
+    void applyBookmark(const Bookmark& mark);
+    void holdWeather(std::string_view name);
+    void applyWaterView(std::string_view name);
+    void applyTownView(std::string_view name);
+    void applyTransitView(std::string_view name);
+    void walkTo(double z, double theta, double yawDeg, double pitchDeg);
+    /// The eye of someone standing there, on the ground as it is drawn and collided with.
+    [[nodiscard]] Vec3d  standingEye(const SurfaceSpot& spot) const;
     void                 flyTo(const Vec3d& eye, double yawDeg, double pitchDeg);
     [[nodiscard]] int    startValley() const;
     [[nodiscard]] double startViewZ() const;
@@ -191,8 +194,16 @@ private:
     [[nodiscard]] SkyModel     skyModel() const;
     [[nodiscard]] AlmanacState almanacState() const;
     /// How big a picture taken now would come out, in pixels.
-    [[nodiscard]] glm::uvec2              photoSize() const;
-    [[nodiscard]] std::vector<TourName>   tourNames() const;
+    [[nodiscard]] glm::uvec2            photoSize() const;
+    [[nodiscard]] std::vector<TourName> tourNames() const;
+    /// Sets off across the habitat, `seconds` into the scenario's journey; stops wherever it is.
+    void startJourney(double seconds);
+    void stepJourney(double realSeconds);
+    void stopJourney();
+    /// Points the view as `orientation` does, keeping whatever roll that takes to ease away.
+    void faceExactly(const Quatd& orientation);
+    /// Keeps the look rig's up in step with where the player is.
+    void                                  followUp();
     void                                  startTour(std::size_t which);
     void                                  stepTour(double realSeconds);
     [[nodiscard]] std::optional<SkyLabel> skyLabel() const;
@@ -270,6 +281,10 @@ private:
     double                       tourSeconds_ = 0.0;
     std::string                  tourCaption_;
     double                       tourFade_ = 0.0;
+    std::optional<Journey>       journey_;  // the guided crossing, while it is under way
+    double                       journeySeconds_ = 0.0;
+    JourneyPose                  journeyPose_;
+    double                       viewRoll_ = 0.0;  // of the camera (radians), always easing to 0
 
     HudSettings   hudSettings_;
     EditorState   editor_;

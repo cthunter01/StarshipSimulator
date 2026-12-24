@@ -53,6 +53,29 @@ void LookRig::setFrame(const Vec3d& up, const Vec3d& north)
     north_ = glm::normalize(tangentNorth);
 }
 
+Quatd LookRig::setFrameKeepingView(const Vec3d& up, const Vec3d& north)
+{
+    const Quatd before = orientation();
+    setFrame(up, north);
+    face(before);
+    return glm::normalize(before * glm::conjugate(orientation()));
+}
+
+void LookRig::face(const Quatd& orientation)
+{
+    const Vec3d  ahead = orientation * Vec3d(0.0, 0.0, -1.0);
+    const Vec3d  top   = orientation * Vec3d(0.0, 1.0, 0.0);
+    const double rise  = std::clamp(glm::dot(ahead, up_), -1.0, 1.0);
+    Vec3d        level = ahead - (rise * up_);
+    if (glm::dot(level, level) < 1e-6)
+    {
+        // Looking straight up or down: the top of the picture says which way that is.
+        level = (rise > 0.0 ? -top : top) + (rise > 0.0 ? 1.0 : -1.0) * glm::dot(top, up_) * up_;
+    }
+    const Vec3d east = glm::cross(north_, up_);
+    setAngles(std::atan2(-glm::dot(level, east), glm::dot(level, north_)), std::asin(rise));
+}
+
 void LookRig::applyLook(double yawDelta, double pitchDelta)
 {
     setAngles(yaw_ + yawDelta, pitch_ + pitchDelta);
