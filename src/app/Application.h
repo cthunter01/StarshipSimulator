@@ -47,6 +47,7 @@
 #include "StarshipSimulator/physics/PhysicsWorld.h"
 #include "StarshipSimulator/render/GpuBirds.h"
 #include "StarshipSimulator/render/GpuDevice.h"
+#include "StarshipSimulator/render/GpuGroundCover.h"
 #include "StarshipSimulator/render/GpuLandscape.h"
 #include "StarshipSimulator/render/GpuPeople.h"
 #include "StarshipSimulator/render/GpuProps.h"
@@ -240,6 +241,7 @@ private:
     std::shared_ptr<const HabitatGeometry> geometry_;
     std::unique_ptr<GpuWorld>              world_;
     std::unique_ptr<GpuLandscape>          landscape_;
+    std::unique_ptr<GpuGroundCover>        groundCover_;
     std::unique_ptr<GpuTrees>              trees_;
     std::shared_ptr<const TerrainGrid>     terrain_;
     std::shared_ptr<const Settlements>     settlements_;

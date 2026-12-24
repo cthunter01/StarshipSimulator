@@ -1,10 +1,14 @@
 #pragma once
 
 #include <filesystem>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include <SDL3/SDL_gpu.h>
+#include <SDL3/SDL_stdinc.h>
 
+#include "StarshipSimulator/core/gpu_abi/spirv_reflect.h"
 #include "StarshipSimulator/render/GpuHandle.h"
 
 namespace StarshipSimulator
@@ -24,9 +28,23 @@ public:
     /// Loads "<directory>/<name>.spv", e.g. load("habitat.frag"). Throws std::runtime_error.
     [[nodiscard]] GpuShader load(std::string_view name) const;
 
+    /// Loads a compute shader as a pipeline, e.g. loadCompute("cover.comp"). Throws
+    /// std::runtime_error.
+    [[nodiscard]] GpuComputePipeline loadCompute(std::string_view name) const;
+
     [[nodiscard]] const std::filesystem::path& directory() const { return directory_; }
 
 private:
+    /// A shader's code as the device takes it, checked against SDL_GPU's binding layout.
+    struct Code
+    {
+        std::string           path;
+        std::vector<Uint8>    bytes;
+        std::string           entryPoint;
+        gpu::ShaderReflection reflection;
+    };
+    [[nodiscard]] Code read(std::string_view name) const;
+
     SDL_GPUDevice*        device_;
     std::filesystem::path directory_;
     SDL_GPUShaderFormat   format_;  // SPIR-V, or MSL on Metal

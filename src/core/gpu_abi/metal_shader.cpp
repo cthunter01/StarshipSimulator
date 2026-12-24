@@ -7,6 +7,7 @@
 #include <format>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <spirv.hpp>
@@ -20,7 +21,8 @@ namespace StarshipSimulator::gpu
 namespace
 {
 
-/// The shader's resources of one kind, in binding order.
+/// The shader's resources of one kind, in binding order: in a compute shader what it only reads (in
+/// set 0) comes before what it writes (in set 1).
 std::vector<const ResourceBinding*> ofKind(const ShaderReflection& reflection, ResourceKind kind)
 {
     std::vector<const ResourceBinding*> found;
@@ -31,7 +33,9 @@ std::vector<const ResourceBinding*> ofKind(const ShaderReflection& reflection, R
             found.push_back(&resource);
         }
     }
-    std::ranges::sort(found, {}, [](const ResourceBinding* resource) { return resource->binding; });
+    std::ranges::sort(found, {}, [](const ResourceBinding* resource) {
+        return std::pair(resource->set, resource->binding);
+    });
     return found;
 }
 
@@ -88,7 +92,8 @@ std::expected<MetalShader, std::string> translateToMetal(std::span<const std::ui
             model = spv::ExecutionModelFragment;
             break;
         case ShaderStage::COMPUTE:
-            return std::unexpected(std::string("compute shaders are not translated to Metal yet"));
+            model = spv::ExecutionModelGLCompute;
+            break;
     }
     try
     {

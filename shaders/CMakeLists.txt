@@ -15,19 +15,25 @@ StarshipSimulator_add_shaders(StarshipSimulator_shaders
         cloud_light.frag
         cloud_shade.frag
         clouds.frag
+        contact.frag
+        contact.vert
+        cover.comp
         rain.frag
         fullscreen.vert
         glass.frag
+        grass.vert
         habitat.frag
         hull.frag
         landscape.frag
         landscape.vert
+        leaf.frag
         marker.frag
         mesh.vert
         milkyway.frag
         mirror.frag
         mirror.vert
         planets.vert
+        plant.vert
         person.frag
         person.vert
         prop.frag
@@ -35,6 +41,8 @@ StarshipSimulator_add_shaders(StarshipSimulator_shaders
         shadow.frag
         stars.frag
         stars.vert
+        stone.frag
+        stone.vert
         tonemap.frag
         town.frag
         town_light.frag

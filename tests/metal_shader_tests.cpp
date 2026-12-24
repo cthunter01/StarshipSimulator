@@ -129,7 +129,8 @@ TEST(MetalShader, AllBuiltShadersTranslate)
         const gpu::ResourceCounts counts = reflection->counts();
         for (const std::uint32_t index : indicesOf(metal->source, "buffer"))
         {
-            EXPECT_LT(index, counts.uniformBuffers + counts.readOnlyStorageBuffers)
+            EXPECT_LT(index, counts.uniformBuffers + counts.readOnlyStorageBuffers +
+                                 counts.readWriteStorageBuffers)  // a compute shader writes too
                 << entry.path().filename();
             EXPECT_LT(index, 14U) << entry.path().filename();
         }
