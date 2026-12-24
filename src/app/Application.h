@@ -113,7 +113,9 @@ struct Benchmark
     std::size_t              view        = 0;
     double                   viewSeconds = 0.0;
     std::vector<double>      frameMs;
-    std::vector<double>      viewMs;  // this view's frames
+    std::vector<double>      viewMs;          // this view's frames
+    double                   worstMs  = 0.0;  // of a crossing's frames, and when it came
+    double                   worstAtS = 0.0;
 };
 
 /// The StarshipSimulator application: window, GPU, habitat, player, HUD.
@@ -230,6 +232,7 @@ private:
     [[nodiscard]] Camera              camera() const;
     [[nodiscard]] std::optional<int>  render(int frame, bool screenshotRequested, ImDrawData* ui);
     [[nodiscard]] std::optional<int>  stepBenchmark(double realSeconds);
+    [[nodiscard]] std::optional<int>  stepCrossingBenchmark(double realSeconds);
 
     AppOptions                                 options_;
     SdlContext                                 sdl_;

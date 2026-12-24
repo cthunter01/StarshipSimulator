@@ -32,6 +32,14 @@ struct CameraPose
     double pitchDeg = 0.0;
 };
 
+/// A key pressed for you at a moment (seconds after the start), and held until another.
+struct KeyPress
+{
+    std::string key;  // as SDL names it (W, Space, Left Shift), or QUIT for closing the window
+    double      atS    = 0.0;
+    double      untilS = 0.0;
+};
+
 /// Command-line options of the StarshipSimulator executable.
 struct AppOptions
 {
@@ -61,6 +69,8 @@ struct AppOptions
     std::optional<std::string> tour;      // a guided tour to set off on: a number or name
     // Coarser shadows and no ambient occlusion, for slower machines.
     bool lighter = false;
+    // Keys to press by themselves, to check what they do without anyone at the keyboard.
+    std::vector<KeyPress> keys;
 };
 
 /// The weather a `--weather` name asks for ("clear", "fair", "cloudy", "overcast", "rain",

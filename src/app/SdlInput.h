@@ -1,11 +1,15 @@
 #pragma once
 
 #include <optional>
+#include <span>
+#include <utility>
+#include <vector>
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_video.h>
 
+#include "StarshipSimulator/core/app_options.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/PlayerController.h"
 
@@ -37,6 +41,8 @@ struct InputFrame
     bool               togglePause  = false;  // stop or restart the clock
     std::optional<int> bookmark;              // go to a bookmarked view: 0 is the first (the 1 key)
     bool               journey   = false;     // set off on the guided crossing, or stop it
+    bool               ride      = false;     // take a seat on the train, or get off it
+    bool               played    = false;     // a key of --keys was pressed
     int                timeSteps = 0;         // time scale steps: positive faster, negative slower
 };
 
@@ -48,7 +54,9 @@ class SdlInput
 public:
     explicit SdlInput(SDL_Window* window);
 
-    [[nodiscard]] InputFrame poll(ImGuiLayer& imgui);
+    [[nodiscard]] InputFrame poll(ImGuiLayer& imgui, double seconds);
+    /// Presses these keys by itself from now on, as if someone were at the keyboard.
+    void play(std::vector<KeyPress> keys) { script_ = std::move(keys); }
 
     [[nodiscard]] bool mouseCaptured() const { return mouseCaptured_; }
     void               setMouseCaptured(bool captured, ImGuiLayer& imgui);
@@ -56,9 +64,14 @@ public:
 private:
     void handleEvent(const SDL_Event& event, InputFrame& frame, ImGuiLayer& imgui);
     void handleKey(SDL_Keycode key, InputFrame& frame, ImGuiLayer& imgui);
+    /// Taps what the script asks for in the next `seconds`, and adds the keys it holds to `held`.
+    void playScript(double seconds, std::span<bool> held, InputFrame& frame, ImGuiLayer& imgui);
 
     SDL_Window* window_;
     bool        mouseCaptured_ = false;
+
+    std::vector<KeyPress> script_;
+    double                scriptSeconds_ = 0.0;
 };
 
 }  // namespace StarshipSimulator

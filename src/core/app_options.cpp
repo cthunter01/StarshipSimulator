@@ -7,6 +7,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "StarshipSimulator/core/astro/astro_time.h"
@@ -51,6 +52,31 @@ std::expected<WindowSize, std::string> parseWindowSize(std::string_view text)
     }
     return std::unexpected(
         std::format("--size expects WIDTHxHEIGHT, e.g. 1920x1080, got '{}'", text));
+}
+
+/// T@2 (a tap two seconds in), W@5-9 (held), in a list with commas.
+std::expected<std::vector<KeyPress>, std::string> parseKeys(std::string_view text)
+{
+    std::vector<KeyPress> keys;
+    for (const std::string_view part : split(text, ','))
+    {
+        const std::size_t at = part.rfind('@');
+        if (at != std::string_view::npos && at > 0)
+        {
+            const auto when = split(part.substr(at + 1), '-');
+            const auto from = parseDouble(when.front());
+            const auto till = parseDouble(when.back());
+            if (when.size() <= 2 && from && till && *from >= 0.0 && *till >= *from)
+            {
+                keys.push_back(
+                    {.key = std::string(part.substr(0, at)), .atS = *from, .untilS = *till});
+                continue;
+            }
+        }
+        return std::unexpected(
+            std::format("--keys expects a list such as T@2,W@5-9,QUIT@12, got '{}'", part));
+    }
+    return keys;
 }
 
 std::expected<CameraPose, std::string> parseCameraPose(std::string_view text)
@@ -140,6 +166,15 @@ std::expected<void, std::string> applyShowOption(AppOptions& options, std::strin
                 std::format("--journey expects seconds from its start (0..600), got '{}'", value));
         }
         options.journeyAtS = seconds;
+    }
+    else if (name == "--keys")
+    {
+        auto keys = parseKeys(value);
+        if (!keys)
+        {
+            return std::unexpected(keys.error());
+        }
+        options.keys = std::move(*keys);
     }
     else if (name == "--tour")
     {
@@ -294,7 +329,7 @@ bool takesValue(std::string_view name)
            name == "--capture-frames" || name == "--capture-scale" || name == "--capture-count" ||
            name == "--capture-every" || name == "--scenario" || name == "--view" ||
            name == "--mirror" || name == "--weather" || name == "--panel" || name == "--tour" ||
-           name == "--journey" || isSkyOption(name);
+           name == "--journey" || name == "--keys" || isSkyOption(name);
 }
 
 }  // namespace
@@ -400,7 +435,9 @@ Options:
   -h, --help               Show this help
   --scenario FILE.toml     Habitat to load (default: data/presets/after_rain.toml;
                            data/presets/island_three.toml is the original)
-  --view NAME              Start at a viewpoint: valley, lookup, window, river, lake, town,
+  --view NAME              Start at one of the habitat's bookmarks (After Rain: shore, reveal,
+                           other_shore, crossing, blue_hour), in a seat on its train
+                           (train), or at a viewpoint: valley, lookup, window, river, lake, town,
                            street, rooftops, tram, lift, hub, endcap, ramp, sunward, axis,
                            overview, pole (a sphere's polar window), spoke (half way up
                            a torus's spoke)
@@ -430,12 +467,16 @@ Options:
   --tour N|NAME            Set off on a guided tour at startup (1, 2, 3, or part of its name)
   --journey SECONDS        Set off on the habitat's guided crossing, this far into it (0: the
                            beginning)
-  --benchmark              Fly a fixed tour of viewpoints, print frame times, then exit
+  --keys LIST              Press keys by themselves, to check what they do: T@2 taps T two
+                           seconds in, W@5-9 holds W, QUIT@12 closes the window
+  --benchmark              Fly a fixed tour of viewpoints (or with --journey the crossing),
+                           print frame times, then exit
 
 Controls:
   Click the view to capture the mouse, Esc to release it
   WASD move, Shift run, Space jump (walk) or rise (fly), Ctrl descend (fly)
   1..9 the habitat's bookmarked views, J its guided crossing (any movement key takes over)
+  T a seat on the train, and off again
   F walk/fly, G throw a ball, C comfort mode (no Coriolis on you), mouse wheel fly speed
   I identify the star, planet or moon under the crosshair, B binoculars
   P pause the clock, comma/period slower/faster time

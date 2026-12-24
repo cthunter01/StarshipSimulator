@@ -1,5 +1,7 @@
 #include "SdlInput.h"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <span>
 
@@ -10,6 +12,7 @@
 #include <SDL3/SDL_scancode.h>
 #include <SDL3/SDL_video.h>
 
+#include "StarshipSimulator/core/app_options.h"
 #include "StarshipSimulator/render/ImGuiLayer.h"
 
 namespace StarshipSimulator
@@ -98,6 +101,9 @@ void SdlInput::handleKey(SDL_Keycode key, InputFrame& frame, ImGuiLayer& imgui)
         case SDLK_J:
             frame.journey = true;
             break;
+        case SDLK_T:
+            frame.ride = true;
+            break;
         case SDLK_COMMA:
             frame.timeSteps -= 1;
             break;
@@ -157,7 +163,33 @@ void SdlInput::handleEvent(const SDL_Event& event, InputFrame& frame, ImGuiLayer
 }
 // NOLINTEND(cppcoreguidelines-pro-type-union-access)
 
-InputFrame SdlInput::poll(ImGuiLayer& imgui)
+void SdlInput::playScript(double seconds, std::span<bool> held, InputFrame& frame,
+                          ImGuiLayer& imgui)
+{
+    const double before = scriptSeconds_;
+    scriptSeconds_ += seconds;
+    for (const KeyPress& press : script_)
+    {
+        const bool now = press.atS >= before && press.atS < scriptSeconds_;
+        frame.played   = frame.played || now;
+        if (press.key == "QUIT")
+        {
+            frame.quit = frame.quit || now;
+            continue;
+        }
+        if (now)
+        {
+            handleKey(SDL_GetKeyFromName(press.key.c_str()), frame, imgui);
+        }
+        const auto code = static_cast<std::size_t>(SDL_GetScancodeFromName(press.key.c_str()));
+        if (code < held.size() && scriptSeconds_ > press.atS && scriptSeconds_ <= press.untilS)
+        {
+            held[code] = true;
+        }
+    }
+}
+
+InputFrame SdlInput::poll(ImGuiLayer& imgui, double seconds)
 {
     InputFrame frame;
     SDL_Event  event;
@@ -167,9 +199,13 @@ InputFrame SdlInput::poll(ImGuiLayer& imgui)
         handleEvent(event, frame, imgui);
     }
 
-    int                         keyCount = 0;
-    const bool*                 state    = SDL_GetKeyboardState(&keyCount);
-    const std::span<const bool> keys(state, static_cast<std::size_t>(keyCount));
+    int         keyCount = 0;
+    const bool* state    = SDL_GetKeyboardState(&keyCount);
+    // A copy, with the keys the script holds down.
+    std::array<bool, SDL_SCANCODE_COUNT> keys{};
+    std::ranges::copy(std::span(state, std::min(static_cast<std::size_t>(keyCount), keys.size())),
+                      keys.begin());
+    playScript(seconds, keys, frame, imgui);
     if (mouseCaptured_ || !imgui.wantsKeyboard())
     {
         frame.move.forward = axis(keys, SDL_SCANCODE_W, SDL_SCANCODE_S);

@@ -453,6 +453,21 @@ Vec3d radial(double theta)
     return {std::cos(theta), std::sin(theta), 0.0};
 }
 
+/// One line on some of a benchmark's frames, which it empties.
+void printBenchmarkPart(std::string_view name, std::vector<double>& frameMs)
+{
+    std::ranges::sort(frameMs);
+    double sum = 0.0;
+    for (const double ms : frameMs)
+    {
+        sum += ms;
+    }
+    std::println("  {:11} average {:5.2f} ms, p99 {:5.2f} ms", name,
+                 sum / static_cast<double>(frameMs.size()),
+                 frameMs.at((frameMs.size() - 1) * 99 / 100));
+    frameMs.clear();
+}
+
 void printBenchmark(std::vector<double> frameMs, const GpuInfo& gpu)
 {
     if (frameMs.empty())
@@ -585,6 +600,7 @@ Application::Application(AppOptions options)
             log::warn("No tour is called '{}'", *options_.tour);
         }
     }
+    input_.play(options_.keys);
     // A place with views worth composing opens on one of them, not on the instruments.
     showHud_ = scenario_.bookmarks.empty() || !options_.panels.empty();
     if (options_.journeyAtS)
@@ -637,6 +653,7 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     metrics_ = computeMetrics(geometry_->spec());
     tours_   = habitatTours(*geometry_, scenario_.title);
     touring_.reset();
+    seat_.reset();
     journey_.reset();
     viewRoll_ = 0.0;
     ball_.reset();
@@ -1017,10 +1034,13 @@ void Application::boardTrain()
             look_.setFrame(view->up, kNorth);
             look_.setAngles(degreesToRadians(8.0), degreesToRadians(-4.0));
             rideTrain();
+            status_ = "On the train: look about with the mouse, T gets off";
+            say(status_);
             return;
         }
     }
-    log::warn("No train to board here");
+    status_ = "There is no train to board here";
+    say(status_);
 }
 
 /// Carries the player along in their seat, turning with the car.
@@ -1059,6 +1079,7 @@ void Application::holdWeather(std::string_view name)
 
 void Application::applyBookmark(const Bookmark& mark)
 {
+    seat_.reset();
     const LandBand&   band = geometry_->band(startValley());
     const SurfaceSpot spot = band.toSurface(Vec2d(mark.acrossM, mark.alongM));
     walkTo(spot.z, spot.theta, bandYaw(mark.headingDeg), mark.pitchDeg);
@@ -1094,6 +1115,7 @@ void Application::applyBookmark(const Bookmark& mark)
 
 void Application::applyView(std::string_view name)
 {
+    seat_.reset();
     const auto marked = std::ranges::find(scenario_.bookmarks, name, &Bookmark::name);
     if (marked != scenario_.bookmarks.end())
     {
@@ -1368,10 +1390,21 @@ void Application::applyWaterView(std::string_view name)
             walkTo(spot.z, spot.theta, bandYaw(-8.0), -2.0);
             return;
         }
-        const double along = scenario_.start.alongM + kRiverViewAheadM;
-        const double bank =
-            landscape.riverAcross(along).x + (0.5 * geometry.spec().terrain.riverWidthM) + 12.0;
-        const SurfaceSpot spot = band.toSurface(Vec2d(bank, along));
+        const auto bankAt = [&](double along) {
+            return band.toSurface(Vec2d(
+                landscape.riverAcross(along).x + (0.5 * geometry.spec().terrain.riverWidthM) + 12.0,
+                along));
+        };
+        // Past any lake the river runs through just there.
+        double      along = scenario_.start.alongM + kRiverViewAheadM;
+        SurfaceSpot spot  = bankAt(along);
+        for (int step = 0; step < 200 && geometry.terrainHeight(spot.z, spot.theta) <
+                                             geometry.waterLevelAt(spot.z) + 0.2;
+             ++step)
+        {
+            along += 20.0;
+            spot = bankAt(along);
+        }
         walkTo(spot.z, spot.theta, bandYaw(-15.0), -4.0);
         return;
     }
@@ -2030,6 +2063,7 @@ void Application::startJourney(double seconds)
         status_ = "This habitat has no guided crossing (Island Three's tours are in the panel)";
         return;
     }
+    seat_.reset();
     const auto marked = [&](const std::string& name) -> const Bookmark& {
         return *std::ranges::find(scenario_.bookmarks, name, &Bookmark::name);
     };
@@ -2095,6 +2129,7 @@ void Application::startTour(std::size_t which)
     {
         return;
     }
+    seat_.reset();
     touring_                 = which;
     tourSeconds_             = 0.0;
     hudSettings_.showEditor  = false;
@@ -2334,7 +2369,8 @@ HudActions Application::drawUi()
 /// Walking, flying, wings and the comfort toggle: how the player gets about.
 void Application::applyMoveInput(const InputFrame& input, const HudActions& actions)
 {
-    if (seat_ && (input.move.forward != 0.0 || input.toggleLocomotion || actions.toggleLocomotion))
+    if (seat_ && (input.move.forward != 0.0 || input.ride || input.toggleLocomotion ||
+                  actions.toggleLocomotion))
     {
         // Out through the door, clear of the car.
         if (const auto view = seatView(tramLines_, *seat_, animationSeconds_))
@@ -2343,6 +2379,11 @@ void Application::applyMoveInput(const InputFrame& input, const HudActions& acti
         }
         seat_.reset();
         player_.setLocomotion(Locomotion::WALK);
+        return;
+    }
+    if (input.ride)
+    {
+        boardTrain();
         return;
     }
     if (input.toggleLocomotion || actions.toggleLocomotion)
@@ -2815,11 +2856,53 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
     return std::nullopt;
 }
 
+/// The guided crossing, ten seconds at a time: what it is like to be in motion, with everything
+/// near and far changing.
+std::optional<int> Application::stepCrossingBenchmark(double realSeconds)
+{
+    constexpr double kPartSeconds = 10.0;
+
+    Benchmark& benchmark = *benchmark_;
+    const bool over      = !journey_;
+    const auto part      = static_cast<std::size_t>(journeySeconds_ / kPartSeconds);
+    if ((over || part != benchmark.view) && !benchmark.viewMs.empty())
+    {
+        printBenchmarkPart(
+            std::format("from {:.0f} s", static_cast<double>(benchmark.view) * kPartSeconds),
+            benchmark.viewMs);
+    }
+    benchmark.view = part;
+    if (over)
+    {
+        std::println("  worst frame {:.2f} ms, {:.1f} s into it", benchmark.worstMs,
+                     benchmark.worstAtS);
+        printBenchmark(benchmark.frameMs, device_.info());
+        return EXIT_SUCCESS;
+    }
+    benchmark.viewSeconds += realSeconds;
+    if (benchmark.viewSeconds > kBenchmarkWarmup)
+    {
+        const double ms = realSeconds * 1000.0;
+        benchmark.frameMs.push_back(ms);
+        benchmark.viewMs.push_back(ms);
+        if (ms > benchmark.worstMs)
+        {
+            benchmark.worstMs  = ms;
+            benchmark.worstAtS = journeySeconds_;
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<int> Application::stepBenchmark(double realSeconds)
 {
     if (!benchmark_)
     {
         return std::nullopt;
+    }
+    if (options_.journeyAtS)
+    {
+        return stepCrossingBenchmark(realSeconds);
     }
     Benchmark& benchmark = *benchmark_;
     benchmark.viewSeconds += realSeconds;
@@ -2834,17 +2917,7 @@ std::optional<int> Application::stepBenchmark(double realSeconds)
         benchmark.viewSeconds = 0.0;
         if (!benchmark.viewMs.empty())
         {
-            std::ranges::sort(benchmark.viewMs);
-            double sum = 0.0;
-            for (const double ms : benchmark.viewMs)
-            {
-                sum += ms;
-            }
-            std::println("  {:10} average {:5.2f} ms, p99 {:5.2f} ms",
-                         benchmark.views.at(benchmark.view),
-                         sum / static_cast<double>(benchmark.viewMs.size()),
-                         benchmark.viewMs.at((benchmark.viewMs.size() - 1) * 99 / 100));
-            benchmark.viewMs.clear();
+            printBenchmarkPart(benchmark.views.at(benchmark.view), benchmark.viewMs);
         }
         if (++benchmark.view >= benchmark.views.size())
         {
@@ -2861,7 +2934,7 @@ int Application::run()
     std::uint64_t previous = SDL_GetTicksNS();
     for (int frame = 0;; ++frame)
     {
-        const InputFrame input = input_.poll(imgui_);
+        const InputFrame input = input_.poll(imgui_, frameSeconds_);
         if (input.quit)
         {
             return EXIT_SUCCESS;
@@ -2891,6 +2964,13 @@ int Application::run()
         simulate(benchmark_ ? MoveIntent{} : input.move, realSeconds);
         advanceClock(realSeconds);
         rideTrain();
+        if (input.played)
+        {
+            const Vec3d& eye = player_.eyePosition();
+            log::info("--keys: at ({:.1f}, {:.1f}, {:.1f}), {}{}{}; {}", eye.x, eye.y, eye.z,
+                      player_.locomotion() == Locomotion::WALK ? "on foot" : "flying",
+                      seat_ ? ", in a seat" : "", journey_ ? ", crossing" : "", status_);
+        }
         updateWeather(realSeconds);
         updateSky();
         updateSound(realSeconds);

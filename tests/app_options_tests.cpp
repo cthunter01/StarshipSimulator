@@ -172,4 +172,21 @@ TEST(AppOptions, HelpFlag)
     EXPECT_FALSE(StarshipSimulator::appUsage().empty());
 }
 
+TEST(AppOptions, KeysAreTappedOrHeldAtMoments)
+{
+    const auto parsed = parse({"--keys", "T@2,W@5-9.5,Left Shift@6-7,QUIT@12"});
+    ASSERT_TRUE(parsed.has_value());
+    ASSERT_EQ(parsed->keys.size(), 4U);
+    EXPECT_EQ(parsed->keys[0].key, "T");
+    EXPECT_EQ(parsed->keys[0].atS, 2.0);
+    EXPECT_EQ(parsed->keys[0].untilS, 2.0);
+    EXPECT_EQ(parsed->keys[1].untilS, 9.5);
+    EXPECT_EQ(parsed->keys[2].key, "Left Shift");
+    EXPECT_EQ(parsed->keys[3].key, "QUIT");
+    for (const char* wrong : {"T", "@2", "T@", "T@x", "W@5-2", "W@1-2-3", "T@-1", ""})
+    {
+        EXPECT_FALSE(parse({"--keys", wrong}).has_value()) << wrong;
+    }
+}
+
 }  // namespace
