@@ -227,16 +227,15 @@ TreePass::TreePass(SDL_GPUDevice* device, const ShaderLibrary& shaders, const Sc
     description.depth                                               = DepthMode::TEST_WRITE;
     pipeline_ = createPipeline(device, description, "tree");
 
-    const GpuShader depthOnly     = shaders.load("shadow.frag");
-    description.fragmentShader    = depthOnly.get();
-    description.colorFormat       = SDL_GPU_TEXTUREFORMAT_INVALID;
-    description.depthFormat       = ShadowMap::kFormat;
-    description.samples           = SDL_GPU_SAMPLECOUNT_1;
-    description.cull              = SDL_GPU_CULLMODE_NONE;
-    description.depth             = DepthMode::SHADOW_WRITE;
-    description.depthBiasConstant = 2.0F;
-    description.depthBiasSlope    = 2.0F;
-    shadow_                       = createPipeline(device, description, "tree shadow");
+    const GpuShader depthOnly  = shaders.load("shadow.frag");
+    description.fragmentShader = depthOnly.get();
+    description.colorFormat    = SDL_GPU_TEXTUREFORMAT_INVALID;
+    description.depthFormat    = ShadowMap::kFormat;
+    description.samples        = SDL_GPU_SAMPLECOUNT_1;
+    description.cull           = SDL_GPU_CULLMODE_NONE;
+    description.depth          = DepthMode::SHADOW_WRITE;
+    description.depthBiasSlope = kShadowSlopeBias;
+    shadow_                    = createPipeline(device, description, "tree shadow");
 }
 
 DrawStats TreePass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
@@ -495,6 +494,7 @@ DrawStats WaterPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
         SDL_PushGPUVertexUniformData(commands, 2, &uniforms, sizeof(uniforms));
         pushHabitatFragmentUniforms(commands, view);
         SDL_PushGPUFragmentUniformData(commands, 2, &uniforms, sizeof(uniforms));
+        SDL_PushGPUFragmentUniformData(commands, 3, view.shadow, sizeof(gpu::ShadowUniforms));
         SDL_DrawGPUIndexedPrimitives(pass, landscape.gridIndexCount(), patches, 0, 0, 0);
     }
     return {.chunks    = patches,

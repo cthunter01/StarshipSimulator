@@ -143,4 +143,41 @@ std::vector<TreeDraw> GpuTrees::selectNear(const Vec3d& camera, double radius) c
     return draws;
 }
 
+std::vector<TreeDraw> GpuTrees::selectCasters(const Vec3d& camera, const Frustum& light,
+                                              bool detailed) const
+{
+    std::vector<TreeDraw> draws;
+    if (!instances_.valid())
+    {
+        return draws;
+    }
+    for (const TreeTile& tile : tiles_)
+    {
+        const Vec3d boxMin = tile.origin + Vec3d(tile.boundsMin);
+        const Vec3d boxMax = tile.origin + Vec3d(tile.boundsMax);
+        if (!light.intersects(boxMin - camera, boxMax - camera))
+        {
+            continue;
+        }
+        std::uint32_t first = tile.first;
+        for (std::size_t s = 0; s < kTreeSpeciesCount; ++s)
+        {
+            const std::uint32_t count = tile.counts.at(s);
+            if (count > 0)
+            {
+                const MeshRange& mesh = meshes_.at(s).at(detailed ? 1 : 0);
+                draws.push_back({.origin        = Vec3f(tile.origin - camera),
+                                 .firstInstance = first,
+                                 .instanceCount = count,
+                                 .firstIndex    = mesh.firstIndex,
+                                 .indexCount    = mesh.indexCount,
+                                 .vertexOffset  = mesh.vertexOffset,
+                                 .detailed      = detailed});
+            }
+            first += count;
+        }
+    }
+    return draws;
+}
+
 }  // namespace StarshipSimulator

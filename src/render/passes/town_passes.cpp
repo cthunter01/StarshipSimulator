@@ -34,14 +34,13 @@ constexpr double kBuildingRange = 14000.0;  // m: the far side of Island Three i
 /// The shadow-map variant of a scene pipeline: depth only, into the shadow map's format.
 PipelineDescription shadowVariant(PipelineDescription description, SDL_GPUShader* depthOnly)
 {
-    description.fragmentShader    = depthOnly;
-    description.colorFormat       = SDL_GPU_TEXTUREFORMAT_INVALID;
-    description.depthFormat       = ShadowMap::kFormat;
-    description.samples           = SDL_GPU_SAMPLECOUNT_1;
-    description.cull              = SDL_GPU_CULLMODE_NONE;
-    description.depth             = DepthMode::SHADOW_WRITE;
-    description.depthBiasConstant = 2.0F;
-    description.depthBiasSlope    = 2.0F;
+    description.fragmentShader = depthOnly;
+    description.colorFormat    = SDL_GPU_TEXTUREFORMAT_INVALID;
+    description.depthFormat    = ShadowMap::kFormat;
+    description.samples        = SDL_GPU_SAMPLECOUNT_1;
+    description.cull           = SDL_GPU_CULLMODE_NONE;
+    description.depth          = DepthMode::SHADOW_WRITE;
+    description.depthBiasSlope = kShadowSlopeBias;
     return description;
 }
 

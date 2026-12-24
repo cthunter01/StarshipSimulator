@@ -125,14 +125,30 @@ struct alignas(16) LandscapeUniforms
 };
 static_assert(sizeof(LandscapeUniforms) == 16 * (4 + kMaxTerrainLevels));
 
-/// The trees' shadow map (shaders/include/shadow.glsl, block "Shadow"): an orthographic view along
-/// one mirror's beam, centred on the camera.
+inline constexpr std::size_t kShadowCascades = 4;
+
+/// The sun's shadow maps (shaders/include/shadow.glsl, block "Shadow"): cascades that all lie on
+/// one light plane (see shadow_cascades.h, whose makeShadowUniforms fills this in).
 struct alignas(16) ShadowUniforms
 {
-    Mat4f lightFromCameraRelative{1.0F};  // camera-relative position -> shadow clip space (0..1 z)
-    Vec4f params{0.0F};  // x: 1 = in use, y: the window whose beam it is for, z: texel (m), w: bias
+    // Camera-relative position -> the light plane, measured from where the camera is on it (xy),
+    // depth (z), all times w
+    Mat4f lightFromCameraRelative{1.0F};
+    // Per cascade: x: light plane -> texture coordinate scale (y runs down, so -x for it), y, z:
+    // offset, w: a texel's size on the light plane
+    std::array<Vec4f, kShadowCascades> cascades{};
+    // x: 1 = in use, y: the window whose beam it is for, z, w: turn depths into metres apart
+    Vec4f params{0.0F};
+    // The light plane's axes and the light's way in the habitat frame. w: where the camera is on
+    // the plane when the light is a point (else 0); of `forward`: 1 when it is a point, else 0
+    Vec4f right{0.0F};
+    Vec4f up{0.0F};
+    Vec4f forward{0.0F};
+    // The map of the hills' shade: x, y: its range of z (m), z: the radius it holds as 1, w: the
+    // tangent of the Sun's angular radius, which softens the shadows
+    Vec4f hills{0.0F};
 };
-static_assert(sizeof(ShadowUniforms) == 80);
+static_assert(sizeof(ShadowUniforms) == 64 + (16 * (kShadowCascades + 5)));
 
 /// Per-draw data for instanced trees (shaders/tree.vert, block "TreeDraw").
 struct alignas(16) TreeDrawUniforms
@@ -206,13 +222,6 @@ struct CloudSettings
 /// The terrain grid and its level-of-detail morph distances.
 [[nodiscard]] LandscapeUniforms makeLandscapeUniforms(const TerrainGrid&               grid,
                                                       const std::vector<TerrainMorph>& morphs);
-
-/// A shadow map box of 2 * halfExtentM across, centred on the camera and looking along the beam
-/// toward the sun image; snapped to whole texels in the habitat frame so shadows do not crawl as
-/// the camera moves.
-[[nodiscard]] ShadowUniforms makeShadowUniforms(const Vec3d& cameraPosition, const Vec3d& towardSun,
-                                                int window, double halfExtentM,
-                                                std::uint32_t resolution);
 
 /// Earth or the Moon as seen from the habitat. Sunlight is in the same scene units as the light
 /// in the habitat (LightingSettings::sunIntensity).

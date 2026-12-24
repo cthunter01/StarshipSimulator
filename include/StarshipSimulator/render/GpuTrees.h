@@ -49,6 +49,11 @@ public:
     /// Simple-mesh draws of every tree within `radius` of a point (for shadow maps).
     [[nodiscard]] std::vector<TreeDraw> selectNear(const Vec3d& camera, double radius) const;
 
+    /// Draws of every tree a light sees in one of its shadow maps: `light` is that map's
+    /// camera-relative frustum. The simple meshes will do for what is far away.
+    [[nodiscard]] std::vector<TreeDraw> selectCasters(const Vec3d& camera, const Frustum& light,
+                                                      bool detailed) const;
+
     [[nodiscard]] SDL_GPUBuffer* vertices() const { return vertices_.get(); }
     [[nodiscard]] SDL_GPUBuffer* indices() const { return indices_.get(); }
     [[nodiscard]] SDL_GPUBuffer* instances() const { return instances_.get(); }
