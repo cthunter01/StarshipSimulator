@@ -30,6 +30,7 @@ const int   NEAR_STEPS = 170;  // for the first stretch of deck a ray meets
 const int   FAR_STEPS  = 110;  // and for the far side's, kilometres away
 const int   RAIN_STEPS = 20;
 const float MAX_RANGE  = 16000.0;
+const float OPAQUE     = 0.015;  // less than this getting through counts as nothing
 
 // Where a ray from the camera meets the cylinder of radius r about the axis.
 bool cylinder(vec3 origin, vec3 direction, float r, out float near, out float far)
@@ -65,7 +66,25 @@ float dropletPhase(float mu)
            (0.27 * henyeyGreenstein(mu, -0.25));
 }
 
-// What lights a stretch of cloud, worked out once for the stretch: it hardly changes along it.
+// How much of a beam reaches a cloud. Where the beam comes in through one window of several it ends
+// at a plane as sharp as a knife; inside a cloud the light wanders a few hundred metres across it.
+float cloudAperture(vec3 p, vec3 toward, int i)
+{
+    if (pointImages() || hubLight())
+    {
+        return beamAperture(p, toward, i);
+    }
+    vec3  across = normalize(vec3(-p.y, p.x, 0.0)) * 0.9 * deckDepth();
+    float sum    = 0.0;
+    for (int k = -3; k <= 3; ++k)
+    {
+        sum += beamAperture(p + (across * (float(k) / 3.0)), toward, i) * float(4 - abs(k));
+    }
+    return sum / 16.0;
+}
+
+// What lights a stretch of cloud, worked out once, where the ray meets it: it hardly changes along
+// the part that can be seen.
 struct CloudSun
 {
     vec3  light[2];
@@ -86,7 +105,7 @@ CloudSun cloudSun(vec3 p, vec3 view)
     for (int i = 0; i < beamCount(); ++i)
     {
         vec3  toward = beamDirection(p, i);
-        float power  = habitat.beams[i].w * beamAperture(p, toward, i);
+        float power  = habitat.beams[i].w * cloudAperture(p, toward, i);
         if (power <= 0.0)
         {
             continue;
@@ -109,14 +128,26 @@ CloudSun cloudSun(vec3 p, vec3 view)
             }
         }
     }
+    // After sunset the ends still glow: the last of it is warm and comes in level, along the axis,
+    // the way the light volume was worked out for.
+    float dusk = afterglow();
+    if (dusk > 0.0 && pointImages())
+    {
+        sun.light[0] += dusk * vec3(0.150, 0.078, 0.062);
+        sun.toward[0] = beamDirection(p, 0);
+    }
     sun.phase[0] = dropletPhase(dot(view, sun.toward[0]));
     sun.phase[1] = dropletPhase(dot(view, sun.toward[1]));
     vec3 up      = localUp(p);
-    // What comes from the far side has crossed kilometres of air, which leaves it bluer.
-    const vec3 THROUGH_AIR = vec3(0.80, 0.93, 1.16);
-    sun.above = ambientLight(p, up) * THROUGH_AIR;
-    // And under a cloud the land lies in its shade, lit by the far side rather than by the sun.
-    sun.below = ambientLight(p, -up) * vec3(0.87, 0.95, 1.07);
+    // What comes from the far side has crossed kilometres of air, which leaves it bluer. From under
+    // a cloud one sees the land in its shade and, further round, the glass and the air: cooler than
+    // the sunlit ground right below would be. At dusk all of it is blue already.
+    sun.above = ambientLight(p, up) * mix(vec3(0.80, 0.93, 1.16), vec3(1.05, 1.00, 0.86), dusk);
+    sun.below = ambientLight(p, -up) * mix(vec3(0.82, 0.93, 1.28), vec3(1.10, 1.00, 0.84), dusk);
+    // By night the lamps of the towns below are most of what there is.
+    float night = 1.0 - smoothstep(0.0, 0.12, habitat.atmosphere.w + dusk);
+    sun.above *= mix(1.0, 0.55, night);
+    sun.below *= mix(vec3(1.0), vec3(1.15, 0.90, 0.62), night);
     return sun;
 }
 
@@ -159,7 +190,8 @@ void marchDeck(inout March march, vec3 eye, vec3 view, float from, float to, int
     float    scale  = deckScale();
     float    texelM = 2.0 * PI * habitat.cloud.y / float(textureSize(cloudMap, 0).x);
     float    cubeM  = 1.6 * deckDepth() / float(textureSize(cloudNoise, 0).x);
-    CloudSun sun    = cloudSun(eye + (view * mix(from, to, 0.35)), view);
+    CloudSun sun;
+    bool     lit    = false;  // whether that has been worked out
     float    t      = from;
     float    before = 0.0;   // density at the last step
     float    stride = 0.0;   // and how long that step was
@@ -232,11 +264,19 @@ void marchDeck(inout March march, vec3 eye, vec3 view, float from, float to, int
             t -= stride;
             continue;
         }
+        if (!lit)
+        {
+            sun = cloudSun(p, view);
+            lit = true;
+        }
         // The light over the step just taken: half way between its two ends.
         float mean  = 0.5 * (density + before);
         float taken = 1.0 - exp(-cloudExtinction() * (1.0 + (0.6 * column.rain)) * mean *
                                 max(stride, finest * 0.5));
-        vec2  depth = textureLod(cloudDepth, vec3(column.uv, clamp(height, 0.02, 0.98)), 0.0).rg;
+        // Looked up a little to one side or the other, as the bulges have it: straight across, the
+        // volume's own grid shows from close by.
+        vec2  aside = (vec2(knobs, lump) - 0.5) * 2.6 / vec2(textureSize(cloudDepth, 0).xy);
+        vec2  depth = textureLod(cloudDepth, vec3(column.uv + aside, clamp(height, 0.02, 0.98)), 0.0).rg;
         // The volume is too coarse for the bulges to shade each other: one look toward the sun.
         float reach = 24.0 * scale;
         vec3  q     = p + (sun.toward[0] * reach);
@@ -252,7 +292,7 @@ void marchDeck(inout March march, vec3 eye, vec3 view, float from, float to, int
         march.meanT += march.through * taken * t;
         march.weight += march.through * taken;
         march.through *= 1.0 - taken;
-        if (march.through < 0.015)
+        if (march.through < OPAQUE)
         {
             break;
         }
@@ -327,9 +367,9 @@ void marchRain(inout March march, vec3 eye, vec3 view, float limit)
         }
         vec2  drift  = vec2(uv.x * habitat.deck.y, uv.y * habitat.deck.z);
         float shafts = textureLod(cloudNoise, vec3(drift * 1.0, 0.31 + (0.04 * below)), 0.0).g;
-        float dense  = (1.0 - smoothstep(0.35, 1.1, edge + (0.7 * (shafts - 0.5)))) *
+        float dense  = (1.0 - smoothstep(0.15, 1.1, edge + (0.7 * (shafts - 0.5)))) *
                       smoothstep(-0.05, 0.10, below) * mix(1.0, 0.72, below);
-        float taken  = 1.0 - exp(-2.1e-3 * dense * step);
+        float taken  = 1.0 - exp(-1.9e-3 * dense * step);
         float lit    = cloudShade(shadeMap, p, towardSun);
         light += march.through * taken * ((sun * lit) + sky);
         march.meanT += march.through * taken * t;
@@ -378,7 +418,7 @@ void main()
         {
             marchDeck(march, eye, view, max(baseNear, 0.0), nearEnd, NEAR_STEPS, angle);
         }
-        if (through && march.through > 0.015 && topFar < limit)
+        if (through && march.through > OPAQUE && topFar < limit)
         {
             marchDeck(march, eye, view, max(topFar, 0.0), min(baseFar, limit),
                       topNear <= 0.0 ? NEAR_STEPS : FAR_STEPS, angle);
@@ -389,7 +429,9 @@ void main()
         marchRain(march, eye, view, limit);
     }
 
-    float hidden = 1.0 - march.through;
+    // Stopping early leaves a little to see through, which a bright edge behind would show up in.
+    march.light /= 1.0 - OPAQUE;
+    float hidden = min((1.0 - march.through) / (1.0 - OPAQUE), 1.0);
     if (hidden < 0.002 || march.weight <= 0.0)
     {
         outColor = vec4(0.0);
