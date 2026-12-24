@@ -59,7 +59,8 @@ float reedBed(vec2 uv)
 {
     float broad = valueNoise(uv / 26.0 + 3.7);
     float fine  = valueNoise(uv / 5.3 + 13.1);
-    return smoothstep(0.52, 0.66, broad + 0.16 * (fine - 0.5));
+    float lead  = smoothstep(0.24, 0.40, valueNoise(uv / vec2(4.6, 7.1) + 57.0));  // ways in through it
+    return smoothstep(0.50, 0.63, broad + 0.20 * (fine - 0.5)) * lead;
 }
 
 Growth growthAt(int kind, int variant, CoverSpot spot, vec3 pick, float rank)
@@ -75,8 +76,8 @@ Growth growthAt(int kind, int variant, CoverSpot spot, vec3 pick, float rank)
         bool  rushes = valueNoise(spot.uv / 9.5 + 47.0) > 0.60;  // bulrushes keep to themselves
         g.chance     = reedBed(spot.uv) * wading * ((variant == 3) == rushes ? 1.0 : 0.0);
         g.chance *= 0.45 + 0.55 * valueNoise(spot.uv / 1.3 + 5.0);
-        g.chance *= variant == 2 ? 0.75 : 1.0;
-        float stature = 0.72 + 0.5 * valueNoise(spot.uv / 7.0 + 61.0);
+        g.chance *= variant == 2 ? 0.45 : 1.0;
+        float stature = 0.50 + 0.80 * valueNoise(spot.uv / 5.0 + 61.0);
         g.height = (variant == 3 ? 1.75 : 2.15) * stature * mix(0.72, 1.12, pick.y) + max(spot.depth, 0.0) * 0.6;
         g.dead   = variant == 2 ? 1.0 : (variant == 1 ? 0.75 * step(0.8, pick.z) : 0.08);
         g.height *= variant == 2 ? 0.92 : 1.0;
@@ -166,7 +167,7 @@ void main()
     float tall  = growth.height * mix(0.5, 1.0, presence);
     vec3  up    = kind == KIND_LITTER ? normalize(spot.normal + 0.25 * (more - 0.5)) : spot.up;
     float wide  = length(inOffset) * tall;
-    float drawn = notTooThin(wide, spot.distance);
+    float drawn = notTooThin(wide, spot.distance, 0.62);
     vec3  local = inCentre * tall + inOffset * (tall * drawn / max(wide, 1e-6));
     // What is thinner than a pixel has no lit side and dark side to tell apart: told apart anyway,
     // a slanting stem turns into a string of beads.
@@ -195,7 +196,7 @@ void main()
     {
         green  = mix(vec3(0.052, 0.082, 0.026), vec3(0.082, 0.108, 0.036), more.y);
         albedo = mix(green, STRAW * damp * mix(0.75, 1.15, more.z), growth.dead);
-        albedo = inMaterial == STEM ? mix(albedo, STRAW * 0.62, 0.55) : albedo;
+        albedo = inMaterial == STEM ? mix(albedo, STRAW * 0.62, 0.40) : albedo;
         albedo = inMaterial == PLUME ? mix(vec3(0.105, 0.074, 0.060), vec3(0.215, 0.178, 0.132), growth.dead) * damp : albedo;
         albedo = inMaterial == COB ? vec3(0.062, 0.034, 0.020) : albedo;
         albedo *= mix(0.62, 1.12, smoothstep(0.0, 0.8, t));
@@ -231,6 +232,14 @@ void main()
         thin   = 0.4;
     }
 
+    // Stems seen from so far that they are drawn wider than they are stand for the grass and the
+    // air about them too.
+    float blurred = merged * (kind == KIND_REEDS ? 0.35 : 0.75);
+    shut          = mix(shut, 0.9, blurred);
+    if (kind != KIND_REEDS && inMaterial != PETAL && inMaterial != HEART)
+    {
+        albedo = mix(albedo, ground, blurred);
+    }
     float far         = smoothstep(0.35 * coverDraw.thin.w, coverDraw.thin.w, spot.distance);
     CoverLight light  = coverLight(spot);
     outNormal         = normal;

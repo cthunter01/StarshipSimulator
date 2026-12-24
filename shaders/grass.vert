@@ -59,6 +59,7 @@ void main()
     float height = mix(0.13, 0.40, 0.55 * clump + 0.45 * middle) * mix(0.85, 1.2, broad) *
                    mix(1.0, 1.35, lush);
     float turf   = smoothstep(0.03, 0.16, -spot.depth);
+    float trod   = 0.0;  // by the feet that keep to the path's edge, more or less
     if (spot.shore < 12.0)
     {
         float beach = beachEdge(spot.uv, spot.shore);
@@ -67,8 +68,9 @@ void main()
     if (coverDraw.extra.y > 0.5 && spot.shore < SHORE_PATH + 4.0)
     {
         float outside = pathEdge(spot.uv, spot.shore);
-        turf *= smoothstep(-0.12, 0.10, outside);
-        height *= mix(0.16, 1.0, smoothstep(0.0, 1.7, outside + 0.7 * (middle - 0.5)));
+        turf *= smoothstep(-0.12, 0.06, outside);
+        trod = 1.0 - smoothstep(0.0, 1.5, outside + 1.1 * (middle - 0.5));
+        height *= mix(1.0, 0.24, trod);
     }
     float paving = town.x;
     turf *= smoothstep(0.0, 0.25, paving);
@@ -91,7 +93,7 @@ void main()
     }
     float dryness  = 0.10 + 0.55 * smoothstep(0.50, 0.9, valueNoise(spot.uv / 7.3 + 19.0));
     bool  stalk    = blade == 0 && pick.y < dryness && mown < 0.5 && height > 0.12;
-    bool  wide     = !stalk && fract(pick.z * 7.0 + float(blade) * 0.13) < mix(0.30, 0.65, lush);
+    bool  wide     = !stalk && fract(pick.z * 7.0 + float(blade) * 0.13) < mix(0.30, 0.65, max(lush, trod));
     vec3  tuftTint = wide ? vec3(0.84, 1.0, 0.82) * 0.94 : vec3(1.06, 1.02, 0.86);
     tuftTint *= mix(vec3(0.88, 0.94, 1.04), vec3(1.14, 1.05, 0.84), middle);
 
@@ -100,7 +102,7 @@ void main()
     vec3  a     = coverRandom(key);
     vec3  b     = coverRandom(key + uvec3(0u, 0u, 1u));
     float angle = a.x * 2.0 * PI;
-    float reach = sqrt(a.y) * mix(0.075, 0.11, pick.z);
+    float reach = sqrt(a.y) * mix(0.080, 0.125, pick.z);
     vec2  foot  = vec2(cos(angle), sin(angle)) * reach;
     float tall  = height * mix(0.5, 1.1, b.x) * (stalk ? mix(1.35, 1.9, b.z) : 1.0) * (wide ? 0.95 : 1.0);
     tall *= mix(0.45, 1.0, presence);
@@ -108,6 +110,7 @@ void main()
     // Its own lean (outward from the tuft's middle), and the wind's.
     float facing  = angle + (b.y - 0.5) * 2.2;
     vec2  lean    = vec2(cos(facing), sin(facing)) * mix(0.25, 1.15, a.z * a.z + 0.25 * b.z) *
+                 mix(1.0, 1.5, trod) *
                  (stalk ? 0.25 : 1.0);
     vec2  push    = coverDraw.wind.xy * gust(spot.uv + foot, pick.x + 0.21 * a.z) * 0.62 *
                  smoothstep(0.03, 0.30, tall);
@@ -128,8 +131,9 @@ void main()
 
     // Never thinner than a good part of a pixel, or it would crawl; there are fewer of them there.
     // A stalk ends in its seeds.
-    float width = (stalk ? (t > 0.7 ? 0.0026 : 0.0009) : (wide ? 0.0040 : 0.0023)) * mix(0.75, 1.3, a.y);
-    width       = notTooThin(width, spot.distance) * presence;
+    float width = (stalk ? (t > 0.7 ? 0.0026 : 0.0009) : (wide ? mix(0.0040, 0.0052, trod) : 0.0025)) *
+                  mix(0.75, 1.3, a.y);
+    width       = notTooThin(width, spot.distance, 0.5) * presence;
     width *= stalk ? 1.0 : (1.0 - pow(t, 2.4)) * (0.72 + 0.28 * smoothstep(0.0, 0.25, t));
 
     vec3 onSlope = spot.round * foot.x + spot.along * foot.y;
@@ -150,9 +154,13 @@ void main()
     albedo = mix(albedo, ground, far * 0.92);
 
     float above = high / max(height, 0.05);
-    float open  = mix(0.24, 1.0, smoothstep(0.0, 0.85, above));
+    float open  = mix(0.33, 1.0, smoothstep(0.0, 0.80, above));
 
     CoverLight light  = coverLight(spot);
+    // The meadow far off has a sheen on it, seen aslant after the rain (wetGround in land.glsl).
+    float aslant = 1.0 - clamp(dot(-spot.relative / spot.distance, spot.normal), 0.0, 1.0);
+    light.inscatter += light.transmittance * habitat.ambientUp.rgb *
+                       (0.75 * (0.022 + 0.293 * pow(aslant, 5.0)) * 0.14 * habitat.weather.z * far * (1.0 - woods));
     outNormal         = normalize(cross(across, tangent) + across * side * 0.55);
     outCameraRelative = relative;
     outAlbedo         = albedo;

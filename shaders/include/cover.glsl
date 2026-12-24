@@ -90,11 +90,13 @@ CoverSeed coverSeed(int instance)
                       uint(index) * 16u + uint(coverDraw.variant.z) * 7000003u);
     seed.rank = (float(index) + 0.5) / coverDraw.thin.x;
     // The R2 sequence: any first part of it is spread evenly over the tile, so a tile thins out
-    // without gaps. A random shift per tile and a jitter hide its regularity.
-    vec3 shift  = coverRandom(uvec3(seed.key.xy, 91u + uint(coverDraw.variant.z)));
+    // without gaps. Each mesh has its own, from a random start in each tile, and a jitter by the
+    // spacing the first so many of them have hides how regular it is.
+    vec3 shift  = coverRandom(uvec3(seed.key.xy, 9001u + 64u * uint(coverDraw.variant.z) +
+                                                     uint(coverDraw.variant.x + 0.5)));
     vec3 jitter = coverRandom(seed.key + uvec3(0u, 0u, 15u)) - 0.5;
-    seed.at     = fract(shift.xy + float(index) * vec2(0.7548776662, 0.5698402910) +
-                        jitter.xy * 1.1 / sqrt(coverDraw.thin.x));
+    seed.at     = fract(shift.xy + float(number) * vec2(0.7548776662, 0.5698402910) +
+                        jitter.xy * 1.1 / sqrt(float(number) + 1.0));
     return seed;
 }
 
@@ -206,9 +208,10 @@ float pixelSize(float distance)
 }
 
 // A half-width (m) kept from getting so thin on screen that it would crawl and break into dashes.
-float notTooThin(float halfWidth, float distance)
+// `pixels`: the least it may be.
+float notTooThin(float halfWidth, float distance, float pixels)
 {
-    return halfWidth > 1e-6 ? max(halfWidth, 0.5 * pixelSize(distance)) : 0.0;
+    return halfWidth > 1e-6 ? max(halfWidth, pixels * pixelSize(distance)) : 0.0;
 }
 
 // ---- What the ground is like --------------------------------------------------------------------

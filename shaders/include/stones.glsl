@@ -38,8 +38,8 @@ StonePlace stonePlace(int kind, CoverSeed seed, CoverSpot spot)
     {
         chance = smoothstep(-0.55, 0.35, beach) * (1.0 - smoothstep(0.30, 0.75, spot.depth));
         // Kicked off the path into its edges, and a few left lying on it.
-        float edge = smoothstep(-0.42, -0.08, path) * (1.0 - smoothstep(0.10, 0.50, path));
-        chance     = max(chance, path < 9.0 ? max(0.55 * edge, 0.16 * (1.0 - smoothstep(-0.2, 0.0, path))) : 0.0);
+        float edge = smoothstep(-0.42, -0.08, path) * (1.0 - smoothstep(-0.02, 0.26, path));
+        chance     = max(chance, path < 9.0 ? max(0.50 * edge, 0.20 * (1.0 - smoothstep(-0.2, 0.0, path))) : 0.0);
         size       = mix(0.011, 0.050, small * small);
     }
     else if (kind == KIND_COBBLES)

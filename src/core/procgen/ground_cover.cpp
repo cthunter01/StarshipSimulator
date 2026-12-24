@@ -29,8 +29,8 @@ constexpr std::size_t kMostFacts   = 60000;  // tiles remembered before starting
 
 constexpr std::array<CoverRecipe, kCoverKindCount> kRecipes{{
     // Grass, in tufts of ten blades.
-    {.perM2      = 130.0,
-     .fullOutToM = 4.5,
+    {.perM2      = 170.0,
+     .fullOutToM = 6.0,
      .thinPower  = 1.5,
      .reachM     = 75.0,
      .detailEndM = {7.0, 20.0}},
