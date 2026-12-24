@@ -42,7 +42,7 @@ float ridges(vec3 q, float seed)
            (0.72 + 0.28 * valueNoise3(q * 4.1 + seed));
 }
 
-const float OLD_BARK = 21.0;  // ridges to a metre, about
+const float OLD_BARK = 26.0;  // ridges to a metre, about
 
 void main()
 {
@@ -67,6 +67,7 @@ void main()
     vec3  q      = inInTree;  // boughs are mostly steep: squeeze up and down
     vec3  albedo;
     float relief = 0.0;
+    float proud  = 1.0;  // 0 down in a cleft, 1 on a ridge
     vec3  at     = vec3(q.x, q.y * 0.20, q.z);
     if (species == BIRCH)
     {
@@ -98,8 +99,8 @@ void main()
     else
     {
         float grain = ridges(at * OLD_BARK, seed);
-        vec3  dark  = species == ALDER ? vec3(0.036, 0.030, 0.025) : vec3(0.042, 0.035, 0.028);
-        vec3  pale  = species == ALDER ? vec3(0.105, 0.090, 0.074) : vec3(0.140, 0.118, 0.092);
+        vec3  dark  = species == ALDER ? vec3(0.028, 0.023, 0.019) : vec3(0.030, 0.024, 0.018);
+        vec3  pale  = species == ALDER ? vec3(0.125, 0.105, 0.084) : vec3(0.185, 0.150, 0.110);
         albedo      = mix(dark, pale, mix(0.55, grain, close));
         relief      = species == BUSH ? 0.0 : 1.0;
     }
@@ -113,8 +114,9 @@ void main()
         float here   = old ? ridges(at * OLD_BARK, seed) : furrows(at * 19.0, seed);
         float there  = old ? ridges((at + side * STEP) * OLD_BARK, seed) : furrows((at + side * STEP) * 19.0, seed);
         vec3  round  = normalize(cross(normalize(inAlong), n));
-        n            = normalize(n + round * clamp((here - there) * 1.8, -0.9, 0.9) * relief * close);
-        albedo      *= mix(1.0, 0.55 + 0.75 * here, relief * close * 0.7);
+        n            = normalize(n + round * clamp((here - there) * 1.8, -0.7, 0.7) * relief * close);
+        proud        = mix(1.0, here, relief * close);
+        albedo      *= mix(1.0, 0.52 + 0.70 * here, relief * close * 0.8);
     }
     // Moss and lichen, green on the side the rain runs down and about the foot.
     float damp = habitat.weather.z;
@@ -150,7 +152,7 @@ void main()
         color += sun.rgb * reach * facing * (albedo + vec3(shine));
     }
     float glance = pow(1.0 - max(dot(n, view), 0.0), 5.0);
-    color += ambientLight(p, reflect(-view, n)) * open * under * wet * (0.025 + 0.25 * glance);
+    color += ambientLight(p, reflect(-view, n)) * open * under * wet * proud * (0.006 + 0.16 * glance);
 
     outColor = vec4(color * inTransmittance + inInscatter, length(inCameraRelative));
 }

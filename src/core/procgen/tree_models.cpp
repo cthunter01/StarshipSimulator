@@ -402,13 +402,16 @@ private:
     }
 
     /// How much a bough at `from` would rather not be the one that grows to `to`: distance, plus a
-    /// penalty for reaching level or down, so boughs leave the trunk below what they reach for.
+    /// penalty for reaching level or down, so boughs leave the trunk below what they reach for --
+    /// but not so far below that they would spring from its clear foot.
     [[nodiscard]] double reluctance(const Vec3d& from, const Vec3d& to) const
     {
-        const Vec3d  d    = to - from;
-        const double flat = std::hypot(d.x, d.z);
-        const double want = 0.5 * habit_.acute * flat;  // how far below it should start
-        return glm::length(d) + (0.7 * habit_.acute * std::max(0.0, want - d.y));
+        const Vec3d  d     = to - from;
+        const double flat  = std::hypot(d.x, d.z);
+        const double want  = 0.5 * habit_.acute * flat;  // how far below it should start
+        const double clear = 0.95 * habit_.base * habit_.heightM;
+        return glm::length(d) + (0.7 * habit_.acute * std::max(0.0, want - d.y)) +
+               (5.0 * std::max(0.0, clear - from.y));
     }
 
     /// Grows boughs until each target is reached; returns the joint that reached each. (The space
@@ -651,6 +654,17 @@ private:
             if (species_ == TreeSpecies::CONIFER && joint.parent + 1 != index(joint))
             {
                 joint.radius = std::min(joint.radius, 0.045);
+            }
+        }
+        if (habit_.stems == 1 && species_ != TreeSpecies::CONIFER)
+        {
+            // The trunk goes on up through the crown, however many boughs have left it.
+            const double top = habit_.leaderTo * habit_.heightM;
+            for (std::size_t i = 0; i < joints_.size() && onStem(i) && joints_[i].at.y <= top; ++i)
+            {
+                const double up = joints_[i].at.y / top;
+                joints_[i].radius =
+                    std::max(joints_[i].radius, habit_.trunkM * (1.0 - (0.62 * up)));
             }
         }
         if (species_ == TreeSpecies::CONIFER)
