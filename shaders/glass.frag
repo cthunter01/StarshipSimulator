@@ -7,6 +7,7 @@
 #include "frame.glsl"
 #include "habitat.glsl"
 #include "noise.glsl"
+#include "sky_glass.glsl"
 
 layout(location = 0) in vec3 inNormal;
 layout(location = 1) in vec2 inUv;  // x: arc around the hull (m), y: z (m)
@@ -31,15 +32,38 @@ void main()
     float frames = gridLines(inUv / 8.0, 0.0125);
     float ribs   = gridLines(inUv / 80.0, 0.005);
     float solid  = max(frames, ribs);
+    float glow   = 0.0;
+    if (habitat.air.y > 0.0)
+    {
+        // An end wall: a wheel of 24 spokes and rings every eighth of the way out carries the panes.
+        float radius = length(p.xy);
+        vec2  wheel  = vec2(atan(p.y, p.x) / (2.0 * PI) * 24.0, radius / habitat.shape.x * 8.0);
+        float pixel  = length(fwidth(p));
+        vec2  metres = abs(fract(wheel + 0.5) - 0.5) *
+                      vec2(2.0 * PI * max(radius, 1.0) / 24.0, habitat.shape.x / 8.0);
+        const vec2 HALF = vec2(1.6, 1.1);  // spokes and rings (m)
+        vec2  bars   = clamp((HALF + 0.5 * pixel - metres) / max(pixel, 1e-3), 0.0, 1.0) *
+                    min(vec2(1.0), 2.0 * HALF / max(pixel, 1e-3));
+        solid        = max(max(bars.x, bars.y), 0.7 * frames);
+        glow         = skyGlassOpacity();
+    }
 
     if (glass.mode.x < 0.5)
     {
-        outColor = vec4(haze.transmittance * (GLASS_TRANSMITTANCE * (1.0 - solid)), 1.0);
+        outColor = vec4(haze.transmittance * (GLASS_TRANSMITTANCE * (1.0 - solid) * (1.0 - glow)), 1.0);
     }
     else
     {
         vec3 n     = normalize(inNormal);
         vec3 metal = vec3(0.30) * (sunlight(p, n) + ambientLight(p, n));
-        outColor   = vec4(haze.inscatter + metal * solid * haze.transmittance, 1.0);
+        vec3 light = metal * solid;
+        if (habitat.air.y > 0.0)
+        {
+            vec3  view = normalize(inCameraRelative);
+            float blur = 0.7 * length(fwidth(view));
+            light += (1.0 - 0.8 * solid) *
+                     (skyGlass(p, view) + sunDisc(frame.cameraPosition.xyz, p, view, blur));
+        }
+        outColor = vec4(haze.inscatter + light * haze.transmittance, 1.0);
     }
 }

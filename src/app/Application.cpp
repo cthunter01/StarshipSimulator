@@ -124,7 +124,7 @@ constexpr Vec3d  kNorth(0.0, 0.0, 1.0);       // the "north" of the look rig: to
 constexpr double kStarMagnitudeLimit = 7.5;   // a little fainter than the naked eye in a dark sky
 constexpr double kMilkyWayScale      = 0.02;  // NASA's map (0..1) to scene radiance
 constexpr double kNightExposure      = 60.0;  // how far the view brightens in darkness
-constexpr double kDayExposure        = 0.52;  // full sunlight on grass lands at middle grey
+constexpr double kDayExposure        = 0.74;  // full sunlight on grass lands at middle grey
 constexpr double kLabelSeconds       = 8.0;   // how long an identified name stays up
 constexpr double kLabelFadeSeconds   = 2.0;
 constexpr float  kBinocularsFovDeg   = 8.0F;

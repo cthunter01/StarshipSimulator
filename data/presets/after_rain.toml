@@ -12,12 +12,14 @@ length_m = 4800.0
 surface_gravity_g = 1.0
 population_density_per_km2 = 900.0
 
-# One sun: the mirrors throw all the light in through the +Z end, so shadows fall one way.
+# One sun: the mirrors throw all the light in through the +Z end, so shadows fall one way. The glass
+# of both ends holds a thin scattering layer, which is the sky.
 [habitat.mirrors]
 opening_angle_deg = 50.0
 reflectivity = 0.9
 far_end_share = 0.0
 highest_sun_deg = 70.0
+sky_glass = 1.0
 
 [habitat.partner]
 enabled = false
@@ -26,7 +28,7 @@ separation_m = 80000.0
 [habitat.atmosphere]
 surface_pressure_kpa = 101.325
 temperature_k = 289.0
-aerosol_per_km = 0.04
+aerosol_per_km = 0.05
 
 [habitat.terrain]
 seed = 1977
@@ -95,7 +97,7 @@ cars_per_train = 4
 # On the shore path at the foot of the lake, looking up it.
 [start]
 band = 0
-along_m = 1446.0
+along_m = 1455.3
 across_m = 660.0
 heading_deg = 10.0
 
@@ -119,14 +121,14 @@ raininess = 0.5
 wind_speed_ms = 4.0
 mistiness = 0.5
 year_days = 120.0
-season_swing_hours = 2.0
+season_swing_hours = 0.0
 season_at_epoch = 0.851
 
 # The views worth coming back to: the number keys, or --view NAME.
 [[bookmarks]]
 name = "shore"
 caption = "The Hourglass, a few minutes after the rain. Now look up."
-along_m = 1446.0
+along_m = 1455.3
 across_m = 660.0
 heading_deg = 21.0
 pitch_deg = 2.0
@@ -137,7 +139,7 @@ weather = "after_rain"
 [[bookmarks]]
 name = "reveal"
 caption = "The same place, looking up: the Fork, four kilometres overhead. You can go there."
-along_m = 1446.0
+along_m = 1455.3
 across_m = 660.0
 heading_deg = -62.0
 pitch_deg = 66.0
@@ -171,10 +173,10 @@ weather = "after_rain"
 [[bookmarks]]
 name = "blue_hour"
 caption = "The same shore as the light goes, and the lamps come on up the walls and overhead."
-along_m = 1446.0
+along_m = 1455.3
 across_m = 660.0
 heading_deg = 21.0
 pitch_deg = 9.0
 fov_deg = 58.0
-local_hour = 20.05
+local_hour = 19.86
 weather = "after_rain"

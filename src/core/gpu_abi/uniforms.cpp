@@ -141,7 +141,17 @@ HabitatUniforms makeHabitatUniforms(const HabitatGeometry& geometry, double open
     {
         habitat.strips.y = 0.0F;  // no window strips along the hull
     }
-    habitat.sunColor    = Vec4f(Vec4d(kSunColor * lighting.sunIntensity, 1.0));
+    habitat.sunColor = Vec4f(Vec4d(kSunColor * lighting.sunIntensity, 1.0));
+    habitat.air.y    = static_cast<float>(geometry.spec().mirrors.skyGlass);
+    habitat.air.z    = geometry.spec().terrain.lakes.empty() ? 0.0F : 1.0F;
+    if (geometry.spec().mirrors.skyGlass > 0.0)
+    {
+        // Late light has come a long way through the glass's scattering layer: gold, then red.
+        const double late = 1.0 - glm::smoothstep(0.15, 0.95, daylight);
+        const Vec3d  warm =
+            glm::mix(Vec3d(1.0), Vec3d(1.05, 0.66, 0.36), late * geometry.spec().mirrors.skyGlass);
+        habitat.sunColor = Vec4f(Vec4d(Vec3d(Vec3f(habitat.sunColor)) * warm, 1.0));
+    }
     habitat.air.x       = static_cast<float>(geometry.spec().atmosphere.aerosolPerKm / 1000.0);
     habitat.ambientUp   = Vec4f(Vec4d(kFarSideColor * (lighting.ambient * daylight), 0.0));
     habitat.ambientDown = Vec4f(Vec4d(kGroundBounce * (lighting.ambient * daylight), 0.0));

@@ -321,7 +321,7 @@ std::optional<Weather> weatherNamed(std::string_view name)
         // The shower has just gone over: broken cloud, everything still wet, mist in the hollows.
         weather.cloudCover  = 0.42;
         weather.wetness     = 0.85;
-        weather.mist        = 0.22;
+        weather.mist        = 0.08;
         weather.windAlongMS = 3.0;
     }
     else if (name == "storm")

@@ -492,7 +492,9 @@ void readHabitat(const toml::table& table, HabitatSpec& spec, std::optional<Scen
     if (const toml::table* mirrors = habitat.table("mirrors"))
     {
         TableReader reader(*mirrors, "habitat.mirrors", error);
-        reader.allowOnly({"opening_angle_deg", "reflectivity", "far_end_share", "highest_sun_deg"});
+        reader.allowOnly(
+            {"opening_angle_deg", "reflectivity", "far_end_share", "highest_sun_deg", "sky_glass"});
+        reader.read("sky_glass", spec.mirrors.skyGlass);
         reader.read("far_end_share", spec.mirrors.farEndShare);
         reader.read("highest_sun_deg", spec.mirrors.highestSunDeg);
         reader.read("opening_angle_deg", spec.mirrors.openingAngleDeg);
@@ -966,8 +968,10 @@ std::string serializeScenario(const Scenario& scenario)
     out += "\n# 45 degrees puts the sun overhead; 90 is sunset.\n";
     out += std::format("[habitat.mirrors]\nopening_angle_deg = {}\nreflectivity = {}\n",
                        number(spec.mirrors.openingAngleDeg), number(spec.mirrors.reflectivity));
-    if (spec.mirrors.farEndShare != 1.0 || spec.mirrors.highestSunDeg != 40.0)
+    if (spec.mirrors.farEndShare != 1.0 || spec.mirrors.highestSunDeg != 40.0 ||
+        spec.mirrors.skyGlass != 0.0)
     {
+        out += std::format("sky_glass = {}\n", number(spec.mirrors.skyGlass));
         out += std::format("far_end_share = {}\nhighest_sun_deg = {}\n",
                            number(spec.mirrors.farEndShare), number(spec.mirrors.highestSunDeg));
     }

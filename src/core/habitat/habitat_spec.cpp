@@ -156,9 +156,12 @@ void validateDrawnLand(const HabitatSpec& spec, std::vector<std::string>& proble
             "a railway has 1..8 cars to a train and at least 3 points on a route");
     }
     if (spec.mirrors.farEndShare < 0.0 || spec.mirrors.farEndShare > 1.0 ||
-        spec.mirrors.highestSunDeg < 20.0 || spec.mirrors.highestSunDeg > 85.0)
+        spec.mirrors.highestSunDeg < 20.0 || spec.mirrors.highestSunDeg > 85.0 ||
+        spec.mirrors.skyGlass < 0.0 || spec.mirrors.skyGlass > 1.0)
     {
-        problems.emplace_back("the far end's share of the light is 0..1, its sun 20..85 degrees");
+        problems.emplace_back(
+            "the far end's share of the light and the glass's glow are 0..1, the sun 20..85 "
+            "degrees");
     }
 }
 
