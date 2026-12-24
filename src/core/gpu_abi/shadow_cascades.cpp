@@ -44,6 +44,16 @@ Vec2d onLightPlane(const ShadowLight& light, const Vec3d& p)
     return Vec2d(glm::dot(light.right, from), glm::dot(light.up, from)) / w;
 }
 
+/// Where the camera is on the light plane: what everything else on it is measured from, so that
+/// 32-bit floats will do near the eye. In a torus's hub the camera can be level with the light,
+/// or behind it, where it is nowhere on the plane; then the plane's own middle serves.
+Vec2d cameraOnLightPlane(const ShadowLight& light, const Vec3d& camera)
+{
+    const bool before =
+        !light.point || glm::dot(light.forward, camera - light.image) > 0.5 * light.nearM;
+    return before ? onLightPlane(light, camera) : Vec2d(0.0);
+}
+
 /// How big one unit of the light plane is at a point (m).
 double planeScaleAt(const ShadowLight& light, const Vec3d& p)
 {
@@ -164,17 +174,19 @@ struct LightRows
 
 LightRows lightRows(const ShadowLight& light, const Vec3d& camera)
 {
-    const Vec2d  at    = onLightPlane(light, camera);
+    const Vec2d  at    = cameraOnLightPlane(light, camera);
     const double range = light.farM - light.nearM;
     LightRows    rows;
     if (light.point)
     {
-        const double away = glm::dot(light.forward, camera - light.image);
+        const Vec3d  from = camera - light.image;
+        const double away = glm::dot(light.forward, from);
         const double k    = light.farM / range;
-        rows.x            = Vec4d(light.right - (at.x * light.forward), 0.0);
-        rows.y            = Vec4d(light.up - (at.y * light.forward), 0.0);
-        rows.depth        = Vec4d(k * light.forward, k * (away - light.nearM));
-        rows.w            = Vec4d(light.forward, away);
+        rows.x            = Vec4d(light.right - (at.x * light.forward),
+                                  glm::dot(light.right, from) - (at.x * away));
+        rows.y = Vec4d(light.up - (at.y * light.forward), glm::dot(light.up, from) - (at.y * away));
+        rows.depth = Vec4d(k * light.forward, k * (away - light.nearM));
+        rows.w     = Vec4d(light.forward, away);
     }
     else
     {
@@ -192,7 +204,7 @@ Mat4d shadowViewProjection(const ShadowLight& light, const ShadowWindow& window,
                            const Vec3d& camera)
 {
     const LightRows rows   = lightRows(light, camera);
-    const Vec2d     offset = onLightPlane(light, camera) - window.centre;
+    const Vec2d     offset = cameraOnLightPlane(light, camera) - window.centre;
     const double    scale  = 1.0 / window.halfExtent;
     return glm::transpose(Mat4d((rows.x + (rows.w * offset.x)) * scale,
                                 (rows.y + (rows.w * offset.y)) * scale, rows.depth, rows.w));
@@ -203,7 +215,7 @@ ShadowUniforms makeShadowUniforms(const ShadowLight& light, const ShadowWindows&
                                   const Vec3d& camera)
 {
     const LightRows rows  = lightRows(light, camera);
-    const Vec2d     at    = onLightPlane(light, camera);
+    const Vec2d     at    = cameraOnLightPlane(light, camera);
     const double    range = light.farM - light.nearM;
 
     ShadowUniforms shadow;
