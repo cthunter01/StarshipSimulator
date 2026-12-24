@@ -45,12 +45,6 @@ constexpr SDL_GPUTextureFormat kLightFormat    = SDL_GPU_TEXTUREFORMAT_R16G16_FL
 constexpr SDL_GPUTextureFormat kShadeFormat    = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 constexpr SDL_GPUTextureFormat kDistanceFormat = SDL_GPU_TEXTUREFORMAT_R16_FLOAT;
 
-/// Uniform slot 2 of cloud_light.frag.
-struct alignas(16) VolumeUniforms
-{
-    Vec4f slice{0.0F};  // x: height in the deck, yz: 1 / size
-};
-
 GpuSampler createSampler(SDL_GPUDevice* device, SDL_GPUFilter filter,
                          SDL_GPUSamplerAddressMode across, SDL_GPUSamplerAddressMode deep)
 {
@@ -169,7 +163,8 @@ void CloudPass::setMap(const CloudMap& clouds)
     litFor_.reset();
 }
 
-bool CloudPass::lightJumped(const gpu::HabitatUniforms& habitat) const
+bool CloudPass::lightJumped(const gpu::HabitatUniforms& habitat,
+                            const gpu::CloudUniforms&   clouds) const
 {
     if (!litFor_)
     {
@@ -181,7 +176,8 @@ bool CloudPass::lightJumped(const gpu::HabitatUniforms& habitat) const
     if (differ(Vec4f(habitat.cloud.x, habitat.cloud.y, 0.0F, 0.0F),
                Vec4f(litFor_->cloud.x, litFor_->cloud.y, 0.0F, 0.0F), 1.0F) ||
         std::abs(habitat.cloud.z - litFor_->cloud.z) > 0.04F ||
-        differ(habitat.shape, litFor_->shape, 1.0F) || differ(habitat.air, litFor_->air, 20.0F))
+        differ(habitat.shape, litFor_->shape, 1.0F) ||
+        std::abs(clouds.shower.z - litShower_) > 20.0F)
     {
         return true;
     }
@@ -198,7 +194,7 @@ bool CloudPass::lightJumped(const gpu::HabitatUniforms& habitat) const
 }
 
 void CloudPass::prepare(SDL_GPUCommandBuffer* commands, const gpu::FrameUniforms& frame,
-                        const gpu::HabitatUniforms& habitat)
+                        const gpu::HabitatUniforms& habitat, const gpu::CloudUniforms& clouds)
 {
     if (habitat.cloud.z <= 0.001F)
     {
@@ -207,14 +203,16 @@ void CloudPass::prepare(SDL_GPUCommandBuffer* commands, const gpu::FrameUniforms
     }
     SDL_PushGPUFragmentUniformData(commands, 0, &frame, sizeof(frame));
     SDL_PushGPUFragmentUniformData(commands, 1, &habitat, sizeof(habitat));
-    const bool          all    = lightJumped(habitat);
+    const bool          all    = lightJumped(habitat, clouds);
     const std::uint32_t slices = all ? kLightSlices : kSlicesPerFrame;
     for (std::uint32_t k = 0; k < slices; ++k)
     {
-        const VolumeUniforms volume{.slice = Vec4f((static_cast<float>(nextSlice_) + 0.5F) /
-                                                       static_cast<float>(kLightSlices),
-                                                   1.0F / static_cast<float>(kLightAround),
-                                                   1.0F / static_cast<float>(kLightAlong), 0.0F)};
+        const gpu::CloudUniforms volume{
+            .shower = clouds.shower,
+            .slice =
+                Vec4f((static_cast<float>(nextSlice_) + 0.5F) / static_cast<float>(kLightSlices),
+                      1.0F / static_cast<float>(kLightAround),
+                      1.0F / static_cast<float>(kLightAlong), 0.0F)};
         SDL_PushGPUFragmentUniformData(commands, 2, &volume, sizeof(volume));
         SDL_GPUColorTargetInfo slice = target(depth_.get(), true);
         slice.load_op                = SDL_GPU_LOADOP_DONT_CARE;
@@ -232,7 +230,8 @@ void CloudPass::prepare(SDL_GPUCommandBuffer* commands, const gpu::FrameUniforms
     }
     if (all || nextSlice_ < kSlicesPerFrame)
     {
-        litFor_ = habitat;
+        litFor_    = habitat;
+        litShower_ = clouds.shower.z;
     }
 
     const SDL_GPUColorTargetInfo shade = target(shade_.get());
@@ -291,6 +290,7 @@ void CloudPass::march(SDL_GPUCommandBuffer* commands, const HabitatFrame& view, 
     SDL_BindGPUFragmentSamplers(pass, 0, inputs.data(), static_cast<Uint32>(inputs.size()));
     SDL_PushGPUFragmentUniformData(commands, 0, view.frame, sizeof(gpu::FrameUniforms));
     SDL_PushGPUFragmentUniformData(commands, 1, view.habitat, sizeof(gpu::HabitatUniforms));
+    SDL_PushGPUFragmentUniformData(commands, 2, view.clouds, sizeof(gpu::CloudUniforms));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     SDL_EndGPURenderPass(pass);
 }

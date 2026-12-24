@@ -90,6 +90,13 @@ double showerStrength(const Weather& weather)
            glm::smoothstep(0.2, 0.35, weather.cloudCover);
 }
 
+CloudUniforms makeCloudUniforms(const Weather& weather, const CloudSettings& clouds,
+                                double rainHere)
+{
+    return {.shower = Vec4f(Vec4d(clouds.showerTheta, clouds.showerZ,
+                                  clouds.showerRadiusM * showerStrength(weather), rainHere))};
+}
+
 HabitatUniforms makeHabitatUniforms(const HabitatGeometry& geometry, double openingAngle,
                                     const LightingSettings& lighting, const Weather& weather,
                                     const CloudSettings& clouds)
@@ -193,9 +200,6 @@ HabitatUniforms makeHabitatUniforms(const HabitatGeometry& geometry, double open
         clouds.metresPerUnit, std::max(1.0, std::round(2.0 * kPi * middle / cube)),
         std::max(1.0, std::round((geometry.profile().zMax() - geometry.profile().zMin()) / cube)),
         kCloudExtinctionDecks / deckM));
-    habitat.air.y       = static_cast<float>(clouds.showerTheta);
-    habitat.air.z       = static_cast<float>(clouds.showerZ);
-    habitat.air.w       = static_cast<float>(clouds.showerRadiusM * showerStrength(weather));
     // Under thick cloud the deck itself becomes the sky: a wide, even, dull light in place of the
     // far side's green glow. The beams stay as they are: every cloud throws its own shadow.
     const auto   shade    = static_cast<double>(habitat.cloud.w);

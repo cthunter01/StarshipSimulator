@@ -72,6 +72,7 @@ struct SceneView
     std::span<const Tram>          trams;
     gpu::ShadowUniforms            shadow;  // the trees' shadow map (params.x = 0: none)
     gpu::HabitatUniforms           habitat;
+    gpu::CloudUniforms             clouds;  // the passing shower
     gpu::SkyUniforms               sky;
     gpu::PlanetUniforms            planets;
     std::span<const BodyDraw>      bodies;   // farthest first

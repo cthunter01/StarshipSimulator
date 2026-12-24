@@ -1,5 +1,6 @@
 // The clouds themselves: how dense the deck is at any point of the habitat. Only the cloud passes
-// include this (clouds.frag, cloud_light.frag, cloud_shade.frag); after habitat.glsl.
+// include this (clouds.frag, cloud_light.frag, cloud_shade.frag); after habitat.glsl and
+// cloud_uniforms.glsl.
 //
 // StarshipSimulator::CloudMap says where cloud stands and how tall. From it comes a smooth body, a
 // flat-bottomed dome, measured in metres inside its outline; a cube of noise
@@ -34,15 +35,15 @@ float deckHeight(vec3 p) { return (habitat.cloud.y - length(p.xy)) / deckDepth()
 // How far a place (as cloudUv) is from the middle of the passing shower, in its own radii.
 float showerDistance(vec2 uv, float radius)
 {
-    if (habitat.air.w <= 1.0)
+    if (clouds.shower.z <= 1.0)
     {
         return 1e3;
     }
     float along = max(habitat.strips.w - habitat.strips.z, 1.0);
-    float du    = fract(uv.x - (habitat.air.y / (2.0 * PI)) + 0.5) - 0.5;
-    float dv    = uv.y - ((habitat.air.z - habitat.strips.z) / along);
+    float du    = fract(uv.x - (clouds.shower.x / (2.0 * PI)) + 0.5) - 0.5;
+    float dv    = uv.y - ((clouds.shower.y - habitat.strips.z) / along);
     dv          = fract(dv + 0.5) - 0.5;
-    return length(vec2(du * 2.0 * PI * radius, dv * along)) / habitat.air.w;
+    return length(vec2(du * 2.0 * PI * radius, dv * along)) / clouds.shower.z;
 }
 
 // The map's value a place needs for cloud to stand there.

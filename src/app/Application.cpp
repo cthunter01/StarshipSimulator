@@ -2445,6 +2445,9 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         .trams       = trams_,
         .shadow      = shadow,
         .habitat     = habitat,
+        .clouds      = gpu::makeCloudUniforms(
+            weather_, cloudSettings_,
+            showerAt(*geometry_, cloudSettings_, weather_, player_.eyePosition())),
         .sky =
             gpu::makeSkyUniforms(habitatFromSky_, static_cast<double>(hudSettings_.starBrightness),
                                  kMilkyWayScale * static_cast<double>(hudSettings_.milkyWay)),

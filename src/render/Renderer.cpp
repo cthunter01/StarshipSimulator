@@ -342,6 +342,7 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
                                     .viewProjection = viewProjection,
                                     .camera         = view.camera.position,
                                     .frustum        = &frustum,
+                                    .clouds         = &view.clouds,
                                     .shadow         = &view.shadow,
                                     .shadowMap      = shadowMap_.texture(),
                                     .shadowSampler  = shadowMap_.sampler(),
@@ -370,7 +371,7 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
         .cycle            = true,
     };
     uploadPerFrameData(commands, view, frustum);
-    passes_->clouds.prepare(commands, frame, view.habitat);
+    passes_->clouds.prepare(commands, frame, view.habitat, view.clouds);
     drawShadows(commands, view, frame);
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(commands, &color, 1, &depth);
 

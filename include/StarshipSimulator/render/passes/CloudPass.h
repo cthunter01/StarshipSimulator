@@ -35,7 +35,7 @@ public:
     [[nodiscard]] SDL_GPUSampler* shadeSampler() const { return wrapping_.get(); }
 
     void prepare(SDL_GPUCommandBuffer* commands, const gpu::FrameUniforms& frame,
-                 const gpu::HabitatUniforms& habitat);
+                 const gpu::HabitatUniforms& habitat, const gpu::CloudUniforms& clouds);
     void march(SDL_GPUCommandBuffer* commands, const HabitatFrame& view, std::uint32_t width,
                std::uint32_t height);
     void draw(SDL_GPURenderPass* pass, const HabitatFrame& view) const;
@@ -43,7 +43,8 @@ public:
 private:
     void resize(std::uint32_t width, std::uint32_t height);
     /// Whether the light in the deck has changed too much to catch up with a few slices a frame.
-    [[nodiscard]] bool lightJumped(const gpu::HabitatUniforms& habitat) const;
+    [[nodiscard]] bool lightJumped(const gpu::HabitatUniforms& habitat,
+                                   const gpu::CloudUniforms&   clouds) const;
 
     SDL_GPUDevice*       device_;
     SDL_GPUTextureFormat color_;
@@ -64,8 +65,9 @@ private:
     std::uint32_t        width_  = 0;
     std::uint32_t        height_ = 0;
 
-    std::optional<gpu::HabitatUniforms> litFor_;         // what the light volume was last full for
-    std::uint32_t                       nextSlice_ = 0;  // and where it is being renewed
+    std::optional<gpu::HabitatUniforms> litFor_;  // what the light volume was last full for
+    float                               litShower_ = 0.0F;  // and how wide the shower was then
+    std::uint32_t                       nextSlice_ = 0;     // and where it is being renewed
 };
 
 }  // namespace StarshipSimulator

@@ -8,17 +8,11 @@
 #define UNIFORM_SET 3
 #include "frame.glsl"
 #include "habitat.glsl"
+#include "cloud_uniforms.glsl"
 #include "cloud_field.glsl"
 
 layout(set = 2, binding = 0) uniform sampler2D cloudMap;
 layout(set = 2, binding = 1) uniform sampler3D cloudNoise;
-
-// Must match StarshipSimulator::CloudPass's VolumeUniforms.
-layout(std140, set = 3, binding = 2) uniform Volume
-{
-    vec4 slice;  // x: the slice's height in the deck, yz: 1 / the volume's size round and along
-}
-volume;
 
 layout(location = 0) out vec4 outColor;
 
@@ -60,10 +54,10 @@ void main()
 {
     // The volume is laid out as the clouds were before the wind moved them, so it only changes as
     // fast as the light does.
-    vec2  uv     = gl_FragCoord.xy * volume.slice.yz;
+    vec2  uv     = gl_FragCoord.xy * clouds.slice.yz;
     float along  = habitat.strips.w - habitat.strips.z;
     float angle  = (uv.x * 2.0 * PI) + habitat.season.w;
-    float radius = habitat.cloud.y - (volume.slice.x * deckDepth());
+    float radius = habitat.cloud.y - (clouds.slice.x * deckDepth());
     vec3  p      = vec3(radius * cos(angle), radius * sin(angle),
                         habitat.strips.z + mod((uv.y * along) + habitat.weather.w, along));
     vec2  depth  = vec2(0.0);

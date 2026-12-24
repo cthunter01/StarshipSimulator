@@ -62,9 +62,7 @@ struct alignas(16) HabitatUniforms
     // x: 1 when the land runs round the axis (its patterns must wrap), y: the round's length (m),
     // z: how far the cloud deck fades in from the ends of the land (m)
     Vec4f band{0.0F};
-    // x: what the dust and damp in the air scatter, per metre at the floor; y, z: where the passing
-    // shower is (turn round the axis in rad, z in m, both before the clouds' drift), w: how wide
-    // it is (m; 0: none)
+    // x: what the dust and damp in the air scatter, per metre at the floor; y, z, w: spare
     Vec4f air{3.0e-6F, 0.0F, 0.0F, 0.0F};
     // The cloud deck (see cloud_field.glsl). x: metres from a cloud's outline per unit of the
     // cloud map, y, z: how often the lumps' noise repeats round the habitat and along it, w: how
@@ -72,6 +70,18 @@ struct alignas(16) HabitatUniforms
     Vec4f deck{0.0F};
 };
 static_assert(sizeof(HabitatUniforms) == 16 * (2 + kMaxSunBeams + 13));
+
+/// Uniform slot 2 of the cloud and rain passes: see shaders/include/cloud_uniforms.glsl.
+struct alignas(16) CloudUniforms
+{
+    // Where the passing shower is, before the clouds' drift. x: turn round the axis (rad), y: z
+    // (m), z: how wide it is (m; 0: none), w: how hard it rains at the camera, 0..1
+    Vec4f shower{0.0F};
+    // For the light volume, one slice at a time (CloudPass). x: the slice's height in the deck,
+    // y, z: 1 / the volume's size round and along
+    Vec4f slice{0.0F};
+};
+static_assert(sizeof(CloudUniforms) == 32);
 static_assert(offsetof(HabitatUniforms, sunColor) == 16 * (2 + kMaxSunBeams));
 
 /// The starry sky (shaders/include/sky.glsl, block "Sky").
@@ -199,6 +209,11 @@ struct CloudSettings
 /// How much of the passing shower is left in this weather, 0..1: it belongs to a wet, broken sky,
 /// not to a dry one, nor to rain that falls everywhere.
 [[nodiscard]] double showerStrength(const Weather& weather);
+
+/// The passing shower for the cloud and rain passes; `rainHere` is how hard the shower rains on the
+/// camera (see showerAt).
+[[nodiscard]] CloudUniforms makeCloudUniforms(const Weather& weather, const CloudSettings& clouds,
+                                              double rainHere);
 
 /// How much of the mirrors' light reaches the ground on average under this much cloud (1 clear,
 /// 0.25 under a solid deck): what dims the air's glow and the eye's adaptation. The beams

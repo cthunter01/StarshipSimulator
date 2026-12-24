@@ -30,6 +30,7 @@ struct HabitatFrame
     Mat4d                       viewProjection{1.0};  // camera-relative
     Vec3d                       camera{0.0};
     const Frustum*              frustum = nullptr;
+    const gpu::CloudUniforms*   clouds  = nullptr;  // for the cloud and rain passes
     // The trees' shadow map, read by everything they shade.
     const gpu::ShadowUniforms* shadow        = nullptr;
     SDL_GPUTexture*            shadowMap     = nullptr;

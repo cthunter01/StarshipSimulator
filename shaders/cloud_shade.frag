@@ -6,6 +6,7 @@
 #define UNIFORM_SET 3
 #include "frame.glsl"
 #include "habitat.glsl"
+#include "cloud_uniforms.glsl"
 #include "cloud_field.glsl"
 
 layout(set = 2, binding = 0) uniform sampler2D cloudMap;
@@ -45,16 +46,16 @@ void main()
     // Where it rains, and where it has rained: the shower came from upwind, and what it left dries
     // over the next few kilometres of its track.
     float rained = 0.0;
-    if (habitat.air.w > 1.0)
+    if (clouds.shower.z > 1.0)
     {
-        float du   = fract(middle.x - (habitat.air.y / (2.0 * PI)) + 0.5) - 0.5;
-        float dv   = fract(middle.y - ((habitat.air.z - habitat.strips.z) / along) + 0.5) - 0.5;
+        float du   = fract(middle.x - (clouds.shower.x / (2.0 * PI)) + 0.5) - 0.5;
+        float dv   = fract(middle.y - ((clouds.shower.y - habitat.strips.z) / along) + 0.5) - 0.5;
         vec2  gap  = vec2(du * 2.0 * PI * habitat.cloud.y, dv * along);
         vec2  wind = landRunsRound() ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
         float past = -dot(gap, wind);
         float side = abs(dot(gap, wind.yx));
-        float now  = 1.0 - smoothstep(0.6, 1.1, length(gap) / habitat.air.w);
-        float wake = past > 0.0 ? exp(-past / 2400.0) * (1.0 - smoothstep(0.7, 1.5, side / habitat.air.w))
+        float now  = 1.0 - smoothstep(0.6, 1.1, length(gap) / clouds.shower.z);
+        float wake = past > 0.0 ? exp(-past / 2400.0) * (1.0 - smoothstep(0.7, 1.5, side / clouds.shower.z))
                                 : 0.0;
         rained     = max(now, wake);
     }

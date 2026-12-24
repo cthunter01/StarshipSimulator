@@ -50,7 +50,7 @@ float cloudShade(sampler2D cloudMap, vec3 p, vec3 towardSun)
 // just been, less where the sun has been on it.
 float groundWetness(sampler2D cloudMap, vec3 p)
 {
-    if (habitat.air.w <= 1.0)
+    if (habitat.cloud.z <= 0.001)
     {
         return habitat.weather.z;
     }

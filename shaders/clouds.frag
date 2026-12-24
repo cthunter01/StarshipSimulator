@@ -12,6 +12,7 @@
 #define UNIFORM_SET 3
 #include "frame.glsl"
 #include "habitat.glsl"
+#include "cloud_uniforms.glsl"
 #include "cloud_field.glsl"
 #include "clouds.glsl"
 
@@ -25,8 +26,8 @@ layout(set = 2, binding = 4) uniform sampler2D distances;   // cloud_distance.fr
 
 layout(location = 0) out vec4 outColor;  // rgb: the light from the clouds, a: how much they hide
 
-const int   NEAR_STEPS = 110;  // for the first stretch of deck a ray meets
-const int   FAR_STEPS  = 64;   // and for the far side's, kilometres away
+const int   NEAR_STEPS = 170;  // for the first stretch of deck a ray meets
+const int   FAR_STEPS  = 110;  // and for the far side's, kilometres away
 const int   RAIN_STEPS = 20;
 const float MAX_RANGE  = 16000.0;
 
@@ -170,7 +171,10 @@ void marchDeck(inout March march, vec3 eye, vec3 view, float from, float to, int
             break;  // out through a sphere's wall (or its glass): no cloud beyond it
         }
         float footprint = max(t * pixelAngle, 0.2);
-        float finest    = max(9.0 * scale, 2.2 * footprint);
+        // A ray that slides along between the clouds takes longer steps as its budget goes: a hole
+        // with a ragged edge is left where one runs out.
+        float hurry     = 1.0 + (3.0 * smoothstep(0.35, 1.0, float(i) / float(budget)));
+        float finest    = max(7.0 * scale, 1.8 * footprint) * hurry;
         float height    = deckHeight(p);
         CloudColumn column = cloudColumn(cloudMap, p, log2(max(footprint / texelM, 1.0)));
         float body    = cloudBody(column, height);
@@ -184,7 +188,9 @@ void marchDeck(inout March march, vec3 eye, vec3 view, float from, float to, int
             continue;
         }
         vec3  at   = lumpCoords(column.uv, height);
-        float lod  = log2(footprint / cubeM);  // of the biggest bulges; the smaller ones add theirs
+        // The mip that suits the biggest bulges; the smaller ones add theirs. Detail finer than the
+        // steps along the ray would come out as grain.
+        float lod  = log2(max(footprint, 0.35 * finest) / cubeM);
         float lump;
         float fray;
         float inside = cloudLumps(cloudNoise, at, body, height, max(lod, 0.0), lump, fray);
@@ -263,19 +269,19 @@ void marchDeck(inout March march, vec3 eye, vec3 view, float from, float to, int
 // (antispinward: the ground runs away from under them).
 void marchRain(inout March march, vec3 eye, vec3 view, float limit)
 {
-    float reach = habitat.air.w;
+    float reach = clouds.shower.z;
     if (reach <= 1.0)
     {
         return;
     }
     // A ball round the whole of it, to leave out the rays that miss.
     float along  = habitat.strips.w - habitat.strips.z;
-    float angle  = habitat.air.y + habitat.season.w;
+    float angle  = clouds.shower.x + habitat.season.w;
     float middle = 0.5 * (habitat.cloud.y + habitat.shape.x);
     vec3  centre = vec3(middle * cos(angle), middle * sin(angle),
-                        habitat.strips.z + mod(habitat.air.z + habitat.weather.w - habitat.strips.z, along));
+                        habitat.strips.z + mod(clouds.shower.y + habitat.weather.w - habitat.strips.z, along));
     float fallM  = habitat.shape.x - habitat.cloud.y;
-    float ball   = length(vec2(1.35 * reach + (0.14 * fallM), 0.55 * fallM));
+    float ball   = length(vec2(1.35 * reach + (rainLean() * fallM), 0.55 * fallM));
     vec3  to     = eye - centre;
     float b      = dot(to, view);
     float disc   = (b * b) - dot(to, to) + (ball * ball);
@@ -313,7 +319,7 @@ void marchRain(inout March march, vec3 eye, vec3 view, float limit)
         }
         // Where these drops left the cloud.
         vec2  uv   = cloudUv(p);
-        uv.x += 0.14 * max(below, 0.0) * fallM / (2.0 * PI * radius);
+        uv.x += rainLean() * max(below, 0.0) * fallM / (2.0 * PI * radius);
         float edge = showerDistance(uv, radius);
         if (edge >= 1.1)
         {
@@ -351,7 +357,7 @@ void main()
 
     // The shell between the deck's base and top, in up to two stretches along the ray: the near
     // side of the habitat and, beyond the axis, the far side.
-    float lowest  = habitat.cloud.y + (habitat.air.w > 1.0 ? 0.10 * deckDepth() : 0.0);
+    float lowest  = habitat.cloud.y + (clouds.shower.z > 1.0 ? 0.10 * deckDepth() : 0.0);
     float baseNear;
     float baseFar;
     bool  deck    = habitat.cloud.z > 0.001 && cylinder(eye, view, lowest, baseNear, baseFar) &&

@@ -389,6 +389,7 @@ void RainPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
 {
     SDL_BindGPUGraphicsPipeline(pass, pipeline_.get());
     pushHabitatFragmentUniforms(commands, view);
+    SDL_PushGPUFragmentUniformData(commands, 2, view.clouds, sizeof(gpu::CloudUniforms));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
 }
 
