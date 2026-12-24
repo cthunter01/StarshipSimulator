@@ -71,7 +71,7 @@ ShaderLibrary::ShaderLibrary(SDL_GPUDevice* device, std::filesystem::path direct
 {
 }
 
-GpuShader ShaderLibrary::load(std::string_view name) const
+ShaderLibrary::Code ShaderLibrary::read(std::string_view name) const
 {
     const std::filesystem::path path     = directory_ / (std::string(name) + ".spv");
     const std::string           pathText = utf8String(path);
@@ -105,29 +105,38 @@ GpuShader ShaderLibrary::load(std::string_view name) const
         throw std::runtime_error(message);
     }
 
-    // On Metal the SPIR-V is only the source of the MSL that SDL_GPU compiles.
-    std::span<const Uint8> code(static_cast<const Uint8*>(data.get()), size);
-    std::string            entryPoint = reflection->entryPoint;
-    std::vector<Uint8>     msl;
+    Code code{
+        .path = pathText, .bytes = {}, .entryPoint = reflection->entryPoint, .reflection = {}};
     if (format_ == SDL_GPU_SHADERFORMAT_MSL)
     {
+        // On Metal the SPIR-V is only the source of the MSL that SDL_GPU compiles.
         const auto metal = gpu::translateToMetal(*words, *reflection);
         if (!metal)
         {
             throw std::runtime_error(std::format("{}: {}", pathText, metal.error()));
         }
-        msl.assign(metal->source.begin(), metal->source.end());
-        code       = msl;
-        entryPoint = metal->entryPoint;
+        code.bytes.assign(metal->source.begin(), metal->source.end());
+        code.entryPoint = metal->entryPoint;
     }
+    else
+    {
+        const auto* first = static_cast<const Uint8*>(data.get());
+        code.bytes.assign(first, first + size);
+    }
+    code.reflection = std::move(*reflection);
+    return code;
+}
 
-    const gpu::ResourceCounts     counts = reflection->counts();
+GpuShader ShaderLibrary::load(std::string_view name) const
+{
+    const Code                    code   = read(name);
+    const gpu::ResourceCounts     counts = code.reflection.counts();
     const SDL_GPUShaderCreateInfo info{
-        .code_size            = code.size(),
-        .code                 = code.data(),
-        .entrypoint           = entryPoint.c_str(),
+        .code_size            = code.bytes.size(),
+        .code                 = code.bytes.data(),
+        .entrypoint           = code.entryPoint.c_str(),
         .format               = format_,
-        .stage                = toSdlStage(reflection->stage, pathText),
+        .stage                = toSdlStage(code.reflection.stage, code.path),
         .num_samplers         = counts.samplers,
         .num_storage_textures = counts.readOnlyStorageTextures,
         .num_storage_buffers  = counts.readOnlyStorageBuffers,
@@ -138,9 +147,42 @@ GpuShader ShaderLibrary::load(std::string_view name) const
     if (shader == nullptr)
     {
         throw std::runtime_error(
-            std::format("Cannot create shader {}: {}", pathText, SDL_GetError()));
+            std::format("Cannot create shader {}: {}", code.path, SDL_GetError()));
     }
     return {device_, shader};
+}
+
+GpuComputePipeline ShaderLibrary::loadCompute(std::string_view name) const
+{
+    const Code code = read(name);
+    if (code.reflection.stage != gpu::ShaderStage::COMPUTE)
+    {
+        throw std::runtime_error(std::format("{}: not a compute shader", code.path));
+    }
+    const gpu::ResourceCounts              counts = code.reflection.counts();
+    const SDL_GPUComputePipelineCreateInfo info{
+        .code_size                      = code.bytes.size(),
+        .code                           = code.bytes.data(),
+        .entrypoint                     = code.entryPoint.c_str(),
+        .format                         = format_,
+        .num_samplers                   = counts.samplers,
+        .num_readonly_storage_textures  = counts.readOnlyStorageTextures,
+        .num_readonly_storage_buffers   = counts.readOnlyStorageBuffers,
+        .num_readwrite_storage_textures = counts.readWriteStorageTextures,
+        .num_readwrite_storage_buffers  = counts.readWriteStorageBuffers,
+        .num_uniform_buffers            = counts.uniformBuffers,
+        .threadcount_x                  = code.reflection.localSize[0],
+        .threadcount_y                  = code.reflection.localSize[1],
+        .threadcount_z                  = code.reflection.localSize[2],
+        .props                          = 0,
+    };
+    SDL_GPUComputePipeline* pipeline = SDL_CreateGPUComputePipeline(device_, &info);
+    if (pipeline == nullptr)
+    {
+        throw std::runtime_error(
+            std::format("Cannot create compute pipeline {}: {}", code.path, SDL_GetError()));
+    }
+    return {device_, pipeline};
 }
 
 std::filesystem::path defaultShaderDirectory()

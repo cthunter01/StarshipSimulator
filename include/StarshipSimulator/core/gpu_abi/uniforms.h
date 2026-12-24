@@ -161,21 +161,34 @@ struct alignas(16) MaterialUniforms
 };
 static_assert(sizeof(MaterialUniforms) == 32);
 
-/// One draw of what covers the ground (shaders/include/cover.glsl, block "Cover").
+/// One run of tiles for cover.comp to place grass, reeds, stones or the like on
+/// (shaders/include/cover.glsl, block "Cover").
 struct alignas(16) CoverUniforms
 {
-    // x: a tile's metres round the axis, y: along the profile, z: instances per tile in this draw,
-    // w: the draw's first tile
+    // x: a tile's metres round the axis, y: along the profile, z: instances per tile looked at,
+    // w: the first tile
     Vec4f tile{1.0F};
     // x: instances in a full tile, y: full out to here (m), z: the power of the distance by which
     // they thin out beyond, w: none beyond here (m)
     Vec4f thin{1.0F};
-    // x: which of a kind's meshes, y: how many share the instances, z: CoverKind, w: density 0..1
-    Vec4f variant{0.0F, 1.0F, 0.0F, 1.0F};
-    Vec4f wind{1.0F, 0.0F, 0.0F, 0.0F};  // xy: its direction (round, along), z: m/s
-    Vec4f extra{0.0F};  // x: segments of a blade of grass, y: 1 with a gravel path round the lakes
+    // x: CoverKind, y: how many meshes share the instances, z: density 0..1, w: 1 with a gravel
+    // path round the lakes
+    Vec4f kind{0.0F, 1.0F, 1.0F, 0.0F};
+    // x: the finest mesh to here (m), y: the next to there, z: the kind's first draw, w: its draw
+    // of contact shadows, or 0
+    Vec4f mesh{0.0F};
+    // xy: the wind's direction (round, along), z: m/s, w: instances to look at in all
+    Vec4f wind{1.0F, 0.0F, 0.0F, 0.0F};
 };
 static_assert(sizeof(CoverUniforms) == 80);
+
+/// One draw of what covers the ground (shaders/include/cover_draw.glsl, block "CoverDraw").
+struct alignas(16) CoverDrawUniforms
+{
+    // x: CoverKind, y: which of its meshes, z: segments of a blade of grass, w: none beyond (m)
+    Vec4f what{0.0F};
+};
+static_assert(sizeof(CoverDrawUniforms) == 16);
 
 /// Tonemapping (shaders/tonemap.frag, block "Tonemap").
 struct alignas(16) TonemapUniforms

@@ -1,0 +1,346 @@
+#version 450
+
+// Works out what covers the ground round the camera, so that the vertex shaders need not: for each
+// tile the CPU picked, each instance's place, size, colour and light, if it is there at all and in
+// view. Adds each to the list of the mesh it is drawn with, whose length is the draw's number of
+// instances (StarshipSimulator::GpuGroundCover, CoverPass).
+layout(local_size_x = 64) in;
+
+#define UNIFORM_SET 2
+#include "frame.glsl"
+#include "habitat.glsl"
+#include "landscape.glsl"
+#include "no_pixels.glsl"
+#include "noise.glsl"
+#include "clouds.glsl"
+#include "cover_instance.glsl"
+#include "cover.glsl"
+#include "cover_ground.glsl"
+
+// SDL_GPUIndexedIndirectDrawCommand: index count, instance count, first index, vertex offset, first
+// instance. The first slot only counts what has been placed.
+layout(std430, set = 1, binding = 0) buffer CoverArguments { uint arguments[]; };
+layout(std430, set = 1, binding = 1) writeonly buffer CoverInstances { CoverInstance placed[]; };
+layout(std430, set = 1, binding = 2) writeonly buffer CoverLists { uint listed[]; };
+
+const uint ARGUMENTS = 5u;
+const uint INSTANCES = 1u;
+const uint FIRST     = 4u;
+
+void enlist(uint slot, uint instance)
+{
+    uint at = atomicAdd(arguments[slot * ARGUMENTS + INSTANCES], 1u);
+    listed[arguments[slot * ARGUMENTS + FIRST] + at] = instance;
+}
+
+// Whether a sphere is in view (its centre from the camera).
+bool inView(vec3 centre, float radius)
+{
+    mat4 rows = transpose(frame.viewProjection);
+    vec4 at   = vec4(centre, 1.0);
+    for (int i = 0; i < 2; ++i)
+    {
+        vec4 low  = rows[3] + rows[i];
+        vec4 high = rows[3] - rows[i];
+        if (dot(low, at) < -radius * length(low.xyz) || dot(high, at) < -radius * length(high.xyz))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// ---- Grass --------------------------------------------------------------------------------------
+
+// Whether a tuft stands here, and what it is like. sheen: how much of the wet meadow's shine it has.
+bool placeGrass(CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, inout CoverInstance it,
+                out vec3 ground, out float far, out float sheen)
+{
+    ground = vec3(0.0);
+    far    = 0.0;
+    sheen  = 0.0;
+    if (spot.depth > -0.03)
+    {
+        return false;
+    }
+    // Where it may grow, and how tall: not on the path or the streets, short where feet go, long
+    // and lush by the water, thin in the woods.
+    float clump  = valueNoise(spot.uv / 0.55);
+    float middle = valueNoise(spot.uv / 3.9 + 31.0);
+    float broad  = valueNoise(spot.uv / 19.0 + 7.0);
+    float woods  = smoothstep(0.35, 0.7, spot.cover.r);
+    float lush   = 1.0 - smoothstep(3.0, 17.0, spot.shore);
+    float height = mix(0.13, 0.40, 0.55 * clump + 0.45 * middle) * mix(0.85, 1.2, broad) *
+                   mix(1.0, 1.35, lush);
+    float turf   = smoothstep(0.03, 0.16, -spot.depth);
+    float trod   = 0.0;  // by the feet that keep to the path's edge, more or less
+    if (spot.shore < 12.0)
+    {
+        float beach = beachEdge(spot.uv, spot.shore);
+        turf *= 1.0 - smoothstep(-0.75, 0.55, beach);
+    }
+    if (cover.kind.w > 0.5 && spot.shore < SHORE_PATH + 4.0)
+    {
+        float outside = pathEdge(spot.uv, spot.shore);
+        turf *= smoothstep(-0.12, 0.06, outside);
+        trod = 1.0 - smoothstep(0.0, 1.5, outside + 1.1 * (middle - 0.5));
+        height *= mix(1.0, 0.24, trod);
+    }
+    float paving = town.x;
+    turf *= smoothstep(0.0, 0.25, paving);
+    float mown = smoothstep(0.2, 0.6, town.z);
+    height     = mix(height, 0.055, mown);
+    turf *= 1.0 - 0.72 * woods;
+    if (pick.x >= turf)
+    {
+        return false;
+    }
+
+    // What the tuft is made of: fine grass, broad lush blades, or dry stalks left from last year.
+    ground       = coverGroundColor(spot, town);
+    float bare   = smoothstep(0.92, 1.25, ground.r / max(ground.g, 1e-3));  // ploughed, or ripe
+    float grain  = 1.0 - bare * smoothstep(0.16, 0.10, ground.g);
+    height *= grain;
+    if (height < 0.02)
+    {
+        return false;
+    }
+    float dryness  = 0.10 + 0.55 * smoothstep(0.50, 0.9, valueNoise(spot.uv / 7.3 + 19.0));
+    far   = smoothstep(14.0, 0.74 * cover.thin.w, spot.distance);
+    sheen = far * (1.0 - woods);
+    it.foot.w = height;
+    it.own.xy = packFour(vec4(trod, lush, mown > 0.5 ? 0.0 : dryness, middle));
+    return true;
+}
+
+// ---- Plants -------------------------------------------------------------------------------------
+
+// What a kind of plant asks of its place.
+struct Growth
+{
+    float chance;  // that one stands here, 0 .. 1
+    float height;  // m
+    float dead;    // how much of it is last year's
+};
+
+// Reed beds: patches along the shore, twenty or thirty paces long, with open water between.
+float reedBed(vec2 uv)
+{
+    float broad = valueNoise(uv / 26.0 + 3.7);
+    float fine  = valueNoise(uv / 5.3 + 13.1);
+    float lead  = smoothstep(0.24, 0.40, valueNoise(uv / vec2(4.6, 7.1) + 57.0));  // ways in through it
+    return smoothstep(0.50, 0.63, broad + 0.20 * (fine - 0.5)) * lead;
+}
+
+Growth growthAt(int kind, int variant, CoverSpot spot, vec3 pick)
+{
+    Growth g    = Growth(0.0, 0.0, 0.0);
+    float beach = beachEdge(spot.uv, spot.shore);
+    float woods = smoothstep(0.35, 0.7, spot.cover.r);
+    float path  = cover.kind.w > 0.5 ? pathEdge(spot.uv, spot.shore) : 10.0;
+    if (kind == KIND_REEDS)
+    {
+        // From just above the waterline to waist depth, thickest in the shallows.
+        float wading = smoothstep(-0.10, 0.02, spot.depth) * (1.0 - smoothstep(0.42, 0.95, spot.depth));
+        bool  rushes = valueNoise(spot.uv / 9.5 + 47.0) > 0.60;  // bulrushes keep to themselves
+        g.chance     = reedBed(spot.uv) * wading * ((variant == 3) == rushes ? 1.0 : 0.0);
+        g.chance *= 0.45 + 0.55 * valueNoise(spot.uv / 1.3 + 5.0);
+        g.chance *= variant == 2 ? 0.45 : 1.0;
+        float stature = 0.50 + 0.80 * valueNoise(spot.uv / 5.0 + 61.0);
+        g.height = (variant == 3 ? 1.75 : 2.15) * stature * mix(0.72, 1.12, pick.y) + max(spot.depth, 0.0) * 0.6;
+        g.dead   = variant == 2 ? 1.0 : (variant == 1 ? 0.75 * step(0.8, pick.z) : 0.08);
+        g.height *= variant == 2 ? 0.92 : 1.0;
+    }
+    else if (kind == KIND_SEDGE)
+    {
+        float edge = smoothstep(-0.55, 0.0, spot.shore) * (1.0 - smoothstep(2.0, 6.5, spot.shore));
+        float bed  = smoothstep(0.42, 0.62, valueNoise(spot.uv / 11.0 + 83.0) + 0.22 * (valueNoise(spot.uv / 2.1) - 0.5));
+        g.chance   = edge * bed * (1.0 - smoothstep(0.10, 0.25, spot.depth)) * smoothstep(0.1, 0.5, path);
+        bool rushy = valueNoise(spot.uv / 6.0 + 23.0) > 0.55;
+        g.chance *= (variant == 1) == rushy ? 1.0 : 0.12;
+        g.height = mix(0.34, 0.72, pick.y) * (variant == 1 ? 1.05 : 1.0);
+        g.dead   = 0.25;
+    }
+    else if (kind == KIND_FLOWERS)
+    {
+        // Each kind has its own patches; feet and shade keep them away.
+        float here = valueNoise(spot.uv / 5.5 + float(variant) * 17.3) + 0.35 * (valueNoise(spot.uv / 1.4 + float(variant) * 5.1) - 0.5);
+        float rare = variant == 4 ? 0.36 : (variant == 1 ? 0.52 : (variant == 5 ? 0.70 : 0.60));
+        g.chance   = smoothstep(rare, rare + 0.22, here) * (variant == 4 ? 0.9 : (variant == 5 ? 0.3 : 0.55));
+        g.chance *= smoothstep(-0.2, 1.0, -beach) * smoothstep(0.35, 1.6, path) * (1.0 - 0.9 * woods);
+        const float TALL[6] = float[](0.46, 0.38, 0.48, 0.30, 0.62, 0.86);
+        g.height = TALL[variant] * mix(0.75, 1.15, pick.y);
+        g.dead   = variant == 4 ? 0.75 * step(0.35, pick.z) : 0.0;
+    }
+    else if (kind == KIND_FERNS)
+    {
+        float patches = smoothstep(0.45, 0.68, valueNoise(spot.uv / 6.0 + float(variant) * 29.0) + 0.2 * (pick.x - 0.5));
+        g.chance = woods * patches * (variant == 0 ? 1.0 : 0.6);
+        g.height = (variant == 0 ? 0.62 : (variant == 1 ? 0.42 : 0.26)) * mix(0.65, 1.2, pick.y);
+    }
+    else if (kind == KIND_LITTER)
+    {
+        g.chance = smoothstep(0.30, 0.6, spot.cover.r);
+        g.height = mix(0.035, 0.075, pick.y);
+    }
+    return g;
+}
+
+bool placePlant(int kind, CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, float presence,
+                inout CoverInstance it)
+{
+    bool wet = kind == KIND_REEDS || kind == KIND_SEDGE;
+    if (!wet && spot.depth > -0.05)
+    {
+        return false;
+    }
+    Growth growth = growthAt(kind, seed.variant, spot, pick);
+    growth.chance *= smoothstep(0.1, 0.6, town.x) * (1.0 - smoothstep(0.1, 0.4, town.z));
+    if (pick.x >= growth.chance)
+    {
+        return false;
+    }
+    it.foot.w = growth.height * mix(0.5, 1.0, presence);
+    it.own.xy = packFour(vec4(growth.dead, 0.0, 0.0, 0.0));
+    return true;
+}
+
+// ---- Stones and driftwood -----------------------------------------------------------------------
+
+bool placeStone(int kind, CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, float presence,
+                inout CoverInstance it)
+{
+    vec3 more = coverRandomOf(seed.who, 1u);
+
+    // Bigger stones have the lower ranks: the small ones are the first to go with distance.
+    float beach  = beachEdge(spot.uv, spot.shore);
+    float path   = cover.kind.w > 0.5 ? pathEdge(spot.uv, spot.shore) : 10.0;
+    float small  = 1.0 - seed.rank;
+    float chance = 0.0;
+    float size   = 0.0;
+    float sunk   = mix(0.18, 0.46, more.x);  // how much of its height is in the ground
+    if (kind == KIND_GRAVEL)
+    {
+        chance = smoothstep(-0.55, 0.35, beach) * (1.0 - smoothstep(0.30, 0.75, spot.depth));
+        // Kicked off the path into its edges, and a few left lying on it.
+        float edge = smoothstep(-0.42, -0.08, path) * (1.0 - smoothstep(-0.02, 0.26, path));
+        chance     = max(chance, path < 9.0 ? max(0.50 * edge, 0.20 * (1.0 - smoothstep(-0.2, 0.0, path))) : 0.0);
+        size       = mix(0.011, 0.050, small * small);
+    }
+    else if (kind == KIND_COBBLES)
+    {
+        // Washed into drifts, big ones and small ones together.
+        float heaps = valueNoise(spot.uv / 2.7 + 9.0) * 0.6 + valueNoise(spot.uv / 9.0 + 71.0) * 0.5;
+        chance = smoothstep(-0.5, 0.6, beach) * smoothstep(0.30, 0.85, heaps) * (1.0 - smoothstep(0.6, 1.3, spot.depth));
+        // One here and there that the path was edged with.
+        chance = max(chance, path < 9.0 ? 0.05 * smoothstep(-0.12, 0.04, path) * (1.0 - smoothstep(0.12, 0.32, path)) : 0.0);
+        size   = 0.034 + 0.185 * pow(small, 7.0);
+    }
+    else if (kind == KIND_BOULDERS)
+    {
+        float heaps = valueNoise(spot.uv / 14.0 + 41.0) + 0.3 * (valueNoise(spot.uv / 3.1) - 0.5);
+        chance = smoothstep(-0.9, 0.4, beach) * smoothstep(0.42, 0.72, heaps) * (1.0 - smoothstep(0.7, 1.3, spot.depth));
+        size   = mix(0.24, 0.85, small * small * small);
+        sunk   = mix(0.22, 0.45, more.x);
+    }
+    else
+    {
+        // Left where the water last stood high.
+        chance = smoothstep(0.0, 0.7, beach) * smoothstep(0.3, 1.0, spot.shore) * (1.0 - smoothstep(2.6, 4.2, spot.shore));
+        size   = mix(0.55, 2.3, small * small);
+        sunk   = 0.0;
+    }
+    chance *= smoothstep(0.1, 0.4, town.x);
+    if (pick.x * 0.98 >= chance)
+    {
+        return false;
+    }
+
+    // Lying as the ground lies, a little askew.
+    vec3 up   = normalize(spot.normal + (kind == KIND_DRIFTWOOD ? 0.0 : 0.38) *
+                                            (spot.round * (more.y - 0.5) + spot.along * (more.z - 0.5)));
+    it.foot.w = size * mix(0.4, 1.0, presence);
+    it.own.x  = packUnit(up);
+    it.own.y  = packHalf2x16(vec2(sunk, spot.depth));
+    return true;
+}
+
+// ---- All of it ----------------------------------------------------------------------------------
+
+void main()
+{
+    uint number = gl_GlobalInvocationID.x;
+    if (number >= uint(cover.wind.w + 0.5))
+    {
+        return;
+    }
+    int       kind = int(cover.kind.x + 0.5);
+    CoverSeed seed = coverSeed(number);
+    CoverSpot spot = coverSpot(seed.tile, seed.at);
+    float presence = coverPresence(seed.rank, spot.distance);
+    if (presence <= 0.0 || spot.barred || !inView(spot.relative, kind == KIND_REEDS ? 3.6 : 1.5) || distanceToWindow(spot.p) < 34.0)
+    {
+        return;
+    }
+    vec3 pick = coverRandomOf(seed.who, 0u);
+    vec4 town = coverTown(spot);
+
+    CoverInstance it;
+    it.foot      = vec4(spot.relative, 0.0);
+    it.who       = uvec4(seed.who, packUnit(spot.normal), 0u);
+    it.own       = uvec4(0u);
+    vec3  ground = vec3(0.0);
+    float far    = 0.0;
+    float sheen  = 0.0;
+    float seenAt = spot.distance;  // the finer meshes are for what is near, or big
+    if (kind == KIND_GRASS)
+    {
+        if (!placeGrass(seed, spot, pick, town, it, ground, far, sheen))
+        {
+            return;
+        }
+    }
+    else if (kind >= KIND_GRAVEL && kind <= KIND_DRIFTWOOD)
+    {
+        if (!placeStone(kind, seed, spot, pick, town, presence, it))
+        {
+            return;
+        }
+        const float USUAL[4] = float[](0.025, 0.08, 0.45, 1.2);
+        seenAt *= USUAL[kind - KIND_GRAVEL] / max(it.foot.w, 0.01);
+    }
+    else
+    {
+        if (!placePlant(kind, seed, spot, pick, town, presence, it))
+        {
+            return;
+        }
+        ground = coverGroundColor(spot, town);
+        far    = smoothstep(0.35 * cover.thin.w, cover.thin.w, spot.distance);
+    }
+
+    CoverLight light = coverLight(spot);
+    // The meadow far off has a sheen on it, seen aslant after the rain (wetGround in land.glsl).
+    float aslant = 1.0 - clamp(dot(-spot.relative / spot.distance, spot.normal), 0.0, 1.0);
+    light.inscatter += light.transmittance * habitat.ambientUp.rgb *
+                       (0.75 * (0.022 + 0.293 * pow(aslant, 5.0)) * 0.14 * habitat.weather.z * sheen);
+    it.who.w    = packColor(ground);
+    it.light.xy = packFour(vec4(light.sun, light.towardSun.w));
+    it.light.zw = packFour(vec4(light.fill, presence));
+    it.air.xy   = packFour(vec4(light.transmittance, gust(spot.uv)));
+    it.air.zw   = packFour(vec4(light.inscatter, far));
+
+    uint instance = atomicAdd(arguments[INSTANCES], 1u);
+    if (instance >= uint(placed.length()))
+    {
+        return;  // full: go without
+    }
+    placed[instance] = it;
+    uint detail      = seenAt < cover.mesh.x ? 0u : (seenAt < cover.mesh.y ? 1u : 2u);
+    enlist(uint(cover.mesh.z + 0.5) + 3u * uint(seed.variant) + detail, instance);
+    if (cover.mesh.w > 0.5 && 2.0 * it.foot.w > pixelSize(spot.distance) &&
+        spot.distance < 0.9 * cover.thin.w)
+    {
+        enlist(uint(cover.mesh.w + 0.5), instance);
+    }
+}

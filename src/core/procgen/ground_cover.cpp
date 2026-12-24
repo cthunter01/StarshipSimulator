@@ -129,6 +129,12 @@ const CoverRecipe& coverRecipe(CoverKind kind)
     return kRecipes.at(static_cast<std::size_t>(kind));
 }
 
+bool isStone(CoverKind kind)
+{
+    return kind == CoverKind::GRAVEL || kind == CoverKind::COBBLES || kind == CoverKind::BOULDERS ||
+           kind == CoverKind::DRIFTWOOD;
+}
+
 double coverStepShare(std::size_t step)
 {
     return std::pow(kStepRatio, static_cast<double>(step));
@@ -395,9 +401,8 @@ void GroundCover::select(const Vec3d& camera, const Frustum& frustum, const Cove
     selectFrom(true, camera, frustum, settings);
     for (std::size_t k = 0; k < kCoverKindCount; ++k)
     {
-        const auto          kind   = static_cast<CoverKind>(k);
-        const CoverRecipe&  recipe = kRecipes.at(k);
-        const std::uint32_t full   = fullTile(kind);
+        const auto          kind = static_cast<CoverKind>(k);
+        const std::uint32_t full = fullTile(kind);
         for (std::size_t step = 0; step < kSteps; ++step)
         {
             const std::vector<Vec4f>& bucket = buckets_.at(k).at(step);
@@ -405,18 +410,8 @@ void GroundCover::select(const Vec3d& camera, const Frustum& frustum, const Cove
             {
                 continue;
             }
-            // The nearest that tiles thinned this much can be, which settles how detailed they are.
             const double share = coverStepShare(step);
-            const double closest =
-                recipe.fullOutToM *
-                std::pow(share / std::min(settings.density, 1.0), -1.0 / recipe.thinPower);
-            std::uint32_t detail = 0;
-            for (const double end : recipe.detailEndM)
-            {
-                detail += closest > end ? 1U : 0U;
-            }
             out.batches.push_back({.kind             = kind,
-                                   .detail           = detail,
                                    .firstTile        = static_cast<std::uint32_t>(out.tiles.size()),
                                    .tileCount        = static_cast<std::uint32_t>(bucket.size()),
                                    .instancesPerTile = std::min(

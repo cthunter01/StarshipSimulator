@@ -2,15 +2,12 @@
 
 // Gravel, stones, boulders and driftwood: on the beach and in the shallows, and loose along the
 // gravel path. One of a few meshes each (cover_meshes.cpp), stretched, turned and bedded in the
-// ground; where each lies follows from the ground alone (cover.glsl).
+// ground; where each lies comes from cover.comp.
 #define UNIFORM_SET 1
 #include "frame.glsl"
 #include "habitat.glsl"
-#include "landscape.glsl"
-#include "no_pixels.glsl"
-#include "noise.glsl"
-#include "clouds.glsl"
-#include "cover.glsl"
+#include "cover_instance.glsl"
+#include "cover_draw.glsl"
 #include "stones.glsl"
 
 // Must match StarshipSimulator::Vertex.
@@ -34,32 +31,24 @@ layout(location = 10) flat out vec3 outUp;
 
 void main()
 {
-    gl_Position = NOWHERE;
-
-    int       kind = int(coverDraw.variant.z + 0.5);
-    CoverSeed seed = coverSeed(gl_InstanceIndex);
-    CoverSpot spot = coverSpot(seed.tile, seed.at, vec2(0.0));
-    StonePlace stone = stonePlace(kind, seed, spot);
-    if (!stone.here)
-    {
-        return;
-    }
-    vec3 local = inPosition * stone.shape * stone.size;
-    vec3 from  = stone.x * local.x + stone.y * local.y + stone.z * local.z + spot.up * stone.lift;
-    vec3 n     = inNormal / stone.shape;
+    int       kind  = int(coverDraw.what.x + 0.5);
+    CoverFoot foot  = coverFoot(gl_InstanceIndex);
+    Stone     stone = stoneOf(kind, foot);
+    vec3      local = inPosition * stone.shape * foot.size;
+    vec3      from  = stone.x * local.x + stone.y * local.y + stone.z * local.z + foot.up * stone.lift;
+    vec3      n     = inNormal / stone.shape;
 
     outNormal         = normalize(stone.x * n.x + stone.y * n.y + stone.z * n.z);
-    outCameraRelative = spot.relative + from;
+    outCameraRelative = foot.relative + from;
     outOn             = local + stone.more * 40.0;
-    outPlace          = vec3(dot(from, spot.normal), dot(from, spot.up) - spot.depth, stone.size);
-    CoverLight light  = coverLight(spot);
-    outSun            = light.sun;
-    outTowardSun      = light.towardSun;
-    outFill           = light.fill;
-    outTransmittance  = light.transmittance;
-    outInscatter      = light.inscatter;
+    outPlace          = vec3(dot(from, foot.normal), dot(from, foot.up) - stone.depth, foot.size);
+    outSun            = foot.sun;
+    outTowardSun      = foot.towardSun;
+    outFill           = foot.fill;
+    outTransmittance  = foot.transmittance;
+    outInscatter      = foot.inscatter;
     outStone          = vec4(stone.more.z, fract(stone.pick.y * 37.1 + stone.more.x), stone.pick.z,
                              kind == KIND_DRIFTWOOD ? 1.0 : 0.0);
-    outUp             = spot.up;
+    outUp             = foot.up;
     gl_Position       = frame.viewProjection * vec4(outCameraRelative, 1.0);
 }

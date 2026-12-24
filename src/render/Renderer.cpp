@@ -404,6 +404,12 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
         .cycle            = true,
     };
     uploadPerFrameData(commands, view, frustum);
+    if (view.landscape != nullptr && view.cover != nullptr)
+    {
+        passes_->cover.place(commands, *view.cover, *view.landscape,
+                             view.settlements != nullptr ? *view.settlements : *noSettlements_,
+                             habitatFrame);
+    }
     drawShadows(commands, view, frame);
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(commands, &color, 1, &depth);
 
@@ -503,14 +509,12 @@ DrawStats Renderer::drawLand(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
     {
         if (view.cover != nullptr)
         {
-            add(passes_->cover.draw(commands, pass, *view.cover, *view.landscape, settlements,
-                                    habitatFrame));
+            add(passes_->cover.draw(commands, pass, *view.cover, habitatFrame));
         }
         add(passes_->landscape.draw(commands, pass, *view.landscape, settlements, habitatFrame));
         if (view.cover != nullptr)
         {
-            passes_->cover.drawContacts(commands, pass, *view.cover, *view.landscape, settlements,
-                                        habitatFrame);
+            passes_->cover.drawContacts(commands, pass, *view.cover, habitatFrame);
         }
         add(passes_->buildings.draw(commands, pass, settlements, *view.landscape, habitatFrame));
         if (view.props != nullptr)

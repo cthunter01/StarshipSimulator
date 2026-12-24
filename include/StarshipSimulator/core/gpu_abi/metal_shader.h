@@ -25,21 +25,22 @@ struct MetalBinding
     std::uint32_t sampler = 0;  // [[sampler(n)]]
 };
 
-/// SDL_GPU's Metal layout for a vertex or fragment shader laid out for Vulkan (validateSdlGpuLayout
-/// passes): [[texture]] sampled textures, then storage textures; [[sampler]] one per sampled
-/// texture, same index; [[buffer]] uniform buffers, then storage buffers. Vertex buffers come in
+/// SDL_GPU's Metal layout for a shader laid out for Vulkan (validateSdlGpuLayout passes):
+/// [[texture]] sampled textures, then storage textures; [[sampler]] one per sampled texture, same
+/// index; [[buffer]] uniform buffers, then storage buffers. In a compute shader, storage it only
+/// reads comes before storage it writes. Vertex buffers come in
 /// through [[stage_in]] (SDL puts them at [[buffer(14)]] and up). Each kind keeps its Vulkan order.
 [[nodiscard]] std::vector<MetalBinding> metalBindings(const ShaderReflection& reflection);
 
-/// A vertex or fragment shader in MSL.
+/// A shader in MSL.
 struct MetalShader
 {
     std::string source;
     std::string entryPoint;  // SPIRV-Cross renames main, which Metal reserves, to main0
 };
 
-/// Translates a SPIR-V vertex or fragment shader (with its own reflection, from reflectSpirv) into
-/// MSL 2.1 for macOS, its resources numbered as metalBindings() says. Compute shaders are refused.
+/// Translates a SPIR-V shader (with its own reflection, from reflectSpirv) into MSL 2.1 for macOS,
+/// its resources numbered as metalBindings() says.
 [[nodiscard]] std::expected<MetalShader, std::string> translateToMetal(
     std::span<const std::uint32_t> spirv, const ShaderReflection& reflection);
 

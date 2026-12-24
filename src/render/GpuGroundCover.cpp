@@ -1,12 +1,16 @@
 #include "StarshipSimulator/render/GpuGroundCover.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <span>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
+#include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>
 
 #include "StarshipSimulator/core/Frustum.h"
@@ -23,19 +27,49 @@ namespace StarshipSimulator
 namespace
 {
 
-constexpr std::uint32_t kMostTiles = 32768;
+constexpr std::uint32_t kMostTiles  = 32768;
+constexpr std::uint32_t kMostPlaced = 200000;   // instances in view at once: about 80000 on a shore
+constexpr std::uint32_t kMostListed = 3000000;  // room in the lists, for all that might be there
+constexpr std::uint32_t kKindDraws  = GpuGroundCover::kMostVariants * GpuGroundCover::kDetails;
+constexpr std::uint32_t kDraws      = 1 + (kCoverKindCount * (kKindDraws + 1));
 
-bool isStone(CoverKind kind)
+GpuBuffer createWritable(SDL_GPUDevice* device, std::uint32_t bytes)
 {
-    return kind == CoverKind::GRAVEL || kind == CoverKind::COBBLES || kind == CoverKind::BOULDERS;
+    const SDL_GPUBufferCreateInfo info{.usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE |
+                                                SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ,
+                                       .size  = bytes,
+                                       .props = 0};
+    GpuBuffer                     buffer(device, SDL_CreateGPUBuffer(device, &info));
+    if (!buffer.valid())
+    {
+        throw std::runtime_error(
+            std::format("Cannot create a buffer of {} bytes: {}", bytes, SDL_GetError()));
+    }
+    return buffer;
 }
 
 }  // namespace
 
+std::uint32_t GpuGroundCover::drawSlot(CoverKind kind, std::uint32_t variant, std::uint32_t detail)
+{
+    return 1 + (static_cast<std::uint32_t>(kind) * kKindDraws) + (variant * kDetails) + detail;
+}
+
+std::uint32_t GpuGroundCover::contactSlot(CoverKind kind)
+{
+    return 1 + (static_cast<std::uint32_t>(kCoverKindCount) * kKindDraws) +
+           static_cast<std::uint32_t>(kind);
+}
+
 GpuGroundCover::GpuGroundCover(SDL_GPUDevice* device, GroundCover cover)
   : cover_(std::move(cover)),
-    tiles_(device, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ,
-           static_cast<std::uint32_t>(kMostTiles * sizeof(Vec4f)))
+    emptyDraws_(kDraws),
+    instances_(createWritable(device, kMostPlaced * static_cast<std::uint32_t>(kInstanceBytes))),
+    lists_(createWritable(device, kMostListed * static_cast<std::uint32_t>(sizeof(std::uint32_t)))),
+    tiles_(device, SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ,
+           static_cast<std::uint32_t>(kMostTiles * sizeof(Vec4f))),
+    arguments_(device, SDL_GPU_BUFFERUSAGE_INDIRECT | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE,
+               static_cast<std::uint32_t>(kDraws * sizeof(SDL_GPUIndexedIndirectDrawCommand)))
 {
     std::vector<PlantVertex>   plants;
     std::vector<Vertex>        stones;
@@ -53,26 +87,40 @@ GpuGroundCover::GpuGroundCover(SDL_GPUDevice* device, GroundCover cover)
         {
             for (std::uint32_t detail = 0; detail < kDetails; ++detail)
             {
-                MeshRange& range = meshes_.at(k).at((variant * kDetails) + detail);
-                range.firstIndex = static_cast<std::uint32_t>(indices.size());
+                SDL_GPUIndexedIndirectDrawCommand& draw =
+                    emptyDraws_.at(drawSlot(kind, variant, detail));
+                draw.first_index = static_cast<std::uint32_t>(indices.size());
                 if (kind == CoverKind::GRASS)
                 {
                     const auto tuft = makeTuftIndices(kBladesPerTuft, bladeSegments(detail));
                     indices.insert(indices.end(), tuft.begin(), tuft.end());
                 }
-                else if (isStone(kind) || kind == CoverKind::DRIFTWOOD)
+                else if (kind == CoverKind::DRIFTWOOD)
                 {
-                    range.vertexOffset =
-                        append(stones, isStone(kind) ? makeStoneMesh(kind, variant, detail)
-                                                     : makeDriftwoodMesh(variant, detail));
+                    draw.vertex_offset = append(stones, makeDriftwoodMesh(variant, detail));
+                }
+                else if (isStone(kind))
+                {
+                    draw.vertex_offset = append(stones, makeStoneMesh(kind, variant, detail));
                 }
                 else
                 {
-                    range.vertexOffset = append(plants, makePlantMesh(kind, variant, detail));
+                    draw.vertex_offset = append(plants, makePlantMesh(kind, variant, detail));
                 }
-                range.indexCount = static_cast<std::uint32_t>(indices.size()) - range.firstIndex;
+                draw.num_indices = static_cast<std::uint32_t>(indices.size()) - draw.first_index;
             }
         }
+        // A stone's shade is one square on the ground.
+        SDL_GPUIndexedIndirectDrawCommand& contact = emptyDraws_.at(contactSlot(kind));
+        contact.first_index                        = static_cast<std::uint32_t>(indices.size());
+        contact.num_indices                        = 6;
+    }
+    // All the squares are the same six corners, at the end.
+    const auto square = static_cast<std::uint32_t>(indices.size());
+    indices.insert(indices.end(), {0, 1, 2, 2, 1, 3});
+    for (std::size_t k = 0; k < kCoverKindCount; ++k)
+    {
+        emptyDraws_.at(contactSlot(static_cast<CoverKind>(k))).first_index = square;
     }
     plantVertices_ =
         createBufferWithData(device, SDL_GPU_BUFFERUSAGE_VERTEX, std::as_bytes(std::span(plants)));
@@ -87,18 +135,41 @@ void GpuGroundCover::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const F
 {
     settings_ = settings;
     cover_.select(camera, frustum, settings, selection_);
-    tiles_.upload(copy, std::as_bytes(std::span(selection_.tiles)));
-    // More tiles than there is room for (it does not happen on the ground): draw what fits.
-    std::erase_if(selection_.batches, [](const CoverBatch& batch) {
-        return batch.firstTile + batch.tileCount > kMostTiles;
-    });
-}
 
-const GpuGroundCover::MeshRange& GpuGroundCover::mesh(CoverKind kind, std::uint32_t variant,
-                                                      std::uint32_t detail) const
-{
-    return meshes_.at(static_cast<std::size_t>(kind))
-        .at((variant * kDetails) + std::min(detail, kDetails - 1));
+    // Room in the lists for every instance looked at, whichever detail it turns out to need. More
+    // than there is room for does not happen; if it did, the last batches would go without.
+    std::array<std::uint32_t, kCoverKindCount> candidates{};
+    std::uint32_t                              room = kMostListed;
+    std::erase_if(selection_.batches, [&](const CoverBatch& batch) {
+        const std::uint32_t variants = coverRecipe(batch.kind).variants;
+        const std::uint32_t each =
+            batch.tileCount * ((batch.instancesPerTile + variants - 1) / variants);
+        const std::uint32_t needed = each * ((variants * kDetails) + variants);
+        if (batch.firstTile + batch.tileCount > kMostTiles || needed > room)
+        {
+            return true;
+        }
+        room -= needed;
+        candidates.at(static_cast<std::size_t>(batch.kind)) += each;
+        return false;
+    });
+    draws_              = emptyDraws_;
+    std::uint32_t first = 0;
+    for (std::size_t k = 0; k < kCoverKindCount; ++k)
+    {
+        const auto          kind     = static_cast<CoverKind>(k);
+        const std::uint32_t variants = coverRecipe(kind).variants;
+        present_.at(k)               = candidates.at(k) > 0;
+        for (std::uint32_t draw = 0; draw < variants * kDetails; ++draw)
+        {
+            draws_.at(drawSlot(kind, 0, 0) + draw).first_instance = first;
+            first += candidates.at(k);
+        }
+        draws_.at(contactSlot(kind)).first_instance = first;
+        first += candidates.at(k) * variants;
+    }
+    tiles_.upload(copy, std::as_bytes(std::span(selection_.tiles)));
+    arguments_.upload(copy, std::as_bytes(std::span(draws_)));
 }
 
 }  // namespace StarshipSimulator

@@ -75,8 +75,10 @@ GpuSettlements::GpuSettlements(SDL_GPUDevice* device, std::span<const Settlement
                                       .format  = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
                                       .pixels  = std::as_bytes(std::span(atlas.pixels)),
                                       .mipmaps = true});
-    records_ = createBufferWithData(device, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ,
-                                    std::as_bytes(std::span(atlas.records)));
+    records_ = createBufferWithData(
+        device,
+        SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ,
+        std::as_bytes(std::span(atlas.records)));
     const SDL_GPUSamplerCreateInfo info{
         .min_filter     = SDL_GPU_FILTER_LINEAR,
         .mag_filter     = SDL_GPU_FILTER_LINEAR,

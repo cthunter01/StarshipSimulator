@@ -16,13 +16,13 @@
 // What covers the ground within a stone's throw of the eye and is smaller than a bush: grass,
 // reeds, flowers, ferns, stones and driftwood. There are hundreds of millions of blades of grass in
 // a habitat, so none of them is stored: the land is divided into tiles, and what stands in a tile
-// follows from the tile's numbers and the maps of the land, worked out in the vertex shaders
-// (shaders/include/cover.glsl). Here is only what the CPU decides: which tiles are drawn, how many
+// follows from the tile's numbers and the maps of the land, worked out on the GPU
+// (shaders/cover.comp). Here is only what the CPU decides: which tiles are drawn, how many
 // instances of each, and in how much detail.
 namespace StarshipSimulator
 {
 
-/// Must match the KIND_ constants in shaders/include/cover.glsl.
+/// Must match the KIND_ constants in shaders/include/cover_instance.glsl.
 enum class CoverKind : std::uint8_t
 {
     GRASS,
@@ -46,10 +46,14 @@ struct CoverRecipe
     double fullOutToM = 5.0;    // as dense as that out to here
     double thinPower  = 1.5;    // beyond, by this power of the distance
     double reachM     = 75.0;   // and none from here on
-    std::array<double, 2> detailEndM{8.0, 22.0};  // the finest mesh to here, the next to there
+    // The finest mesh to here, the next to there: for a stone of the usual size of its kind.
+    std::array<double, 2> detailEndM{8.0, 22.0};
     std::uint32_t         variants = 1;  // meshes that share the instances (cover_meshes.h)
 };
 [[nodiscard]] const CoverRecipe& coverRecipe(CoverKind kind);
+
+/// Stones of any size, and driftwood: lying on the ground, not growing out of it.
+[[nodiscard]] bool isStone(CoverKind kind);
 
 struct CoverSettings
 {
@@ -57,12 +61,11 @@ struct CoverSettings
     double windMS  = 4.0;
 };
 
-/// A run of tiles drawn alike: `tileCount` of them from `firstTile` in CoverSelection::tiles, each
-/// with the first `instancesPerTile` of its instances.
+/// A run of tiles thinned out alike: `tileCount` of them from `firstTile` in CoverSelection::tiles,
+/// each with the first `instancesPerTile` of its instances.
 struct CoverBatch
 {
     CoverKind     kind             = CoverKind::GRASS;
-    std::uint32_t detail           = 0;  // 0 the finest mesh .. 2
     std::uint32_t firstTile        = 0;
     std::uint32_t tileCount        = 0;
     std::uint32_t instancesPerTile = 0;
