@@ -507,7 +507,19 @@ double HabitatGeometry::forestDensity(double z, double theta) const
     const double treeLine    = floorCurves()
                                    ? 1.0 - glm::smoothstep(0.3, 0.7, arcBeyondLand(z) / slopeArcM())
                                    : 1.0 - glm::smoothstep(0.35, 0.6, beyondFloor / spec_.radiusM);
-    return landscape_.woodland(z, theta) * walkway * water * treeLine;
+    double       woods       = landscape_.woodland(z, theta) * walkway * water * treeLine;
+    for (const GladeSpec& glade : spec_.terrain.glades)
+    {
+        const LandBand& band = bands_.front();
+        Vec2d           off  = band.toPlan(z, theta) - Vec2d(glade.acrossM, glade.alongM);
+        if (band.axis == BandAxis::AROUND)
+        {
+            off.y -= band.alongLengthM() * std::round(off.y / band.alongLengthM());
+        }
+        const double far = glm::length(off);
+        woods *= glm::smoothstep(0.85, 1.25, far / std::max(glade.radiusM, 1.0));
+    }
+    return woods;
 }
 
 double HabitatGeometry::waterDepth(double z, double theta) const

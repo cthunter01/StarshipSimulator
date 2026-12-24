@@ -37,8 +37,10 @@ add_library(StarshipSimulator_core STATIC
     procgen/buildings.cpp
     procgen/clouds.cpp
     procgen/enclosure_mesh.cpp
+    procgen/field_pattern.cpp
     procgen/habitat_mesher.cpp
     procgen/hull_mesh.cpp
+    procgen/leaf_atlas.cpp
     procgen/mesh.cpp
     procgen/SimplexNoise.cpp
     procgen/people.cpp
@@ -48,7 +50,9 @@ add_library(StarshipSimulator_core STATIC
     procgen/terrain_grid.cpp
     procgen/TerrainLod.cpp
     procgen/transit.cpp
+    procgen/tree_models.cpp
     procgen/trees.cpp
+    procgen/Woodland.cpp
     scenario/scenario.cpp)
 add_library(StarshipSimulator::core ALIAS StarshipSimulator_core)
 target_include_directories(StarshipSimulator_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
@@ -73,5 +77,9 @@ set_source_files_properties(
     procgen/birds.cpp procgen/clouds.cpp procgen/SimplexNoise.cpp procgen/people.cpp procgen/settlements.cpp procgen/terrain_grid.cpp
     procgen/TerrainLod.cpp
     procgen/transit.cpp
+    procgen/field_pattern.cpp
+    procgen/leaf_atlas.cpp
+    procgen/tree_models.cpp
     procgen/trees.cpp
+    procgen/Woodland.cpp
     PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")

@@ -22,7 +22,8 @@ add_library(StarshipSimulator_render STATIC
     passes/MarkerPass.cpp
     passes/sky_passes.cpp
     passes/TonemapPass.cpp
-    passes/town_passes.cpp)
+    passes/town_passes.cpp
+    passes/TreePass.cpp)
 add_library(StarshipSimulator::render ALIAS StarshipSimulator_render)
 target_link_libraries(StarshipSimulator_render PUBLIC StarshipSimulator::core SDL3::SDL3 StarshipSimulator_imgui)
 add_dependencies(StarshipSimulator_render StarshipSimulator_shaders)

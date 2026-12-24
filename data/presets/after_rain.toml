@@ -72,6 +72,49 @@ half_along_m = 400.0
 half_across_m = 620.0
 height_m = 60.0
 
+# Ground kept open: about the first view, and between the lake and the town above the narrows.
+[[habitat.terrain.glades]]
+along_m = 1446.0
+across_m = 660.0
+radius_m = 30.0
+
+[[habitat.terrain.glades]]
+along_m = 1822.0
+across_m = 892.0
+radius_m = 55.0
+
+[[habitat.terrain.glades]]
+along_m = 1890.0
+across_m = 940.0
+radius_m = 80.0
+
+[[habitat.terrain.glades]]
+along_m = 1975.0
+across_m = 990.0
+radius_m = 125.0
+
+# The trees that frame the first view: two birches by the water to the right, a willow to the left.
+[[habitat.terrain.trees]]
+along_m = 1463.2
+across_m = 654.6
+species = "birch"
+height_m = 17.0
+turn_deg = 70.0
+
+[[habitat.terrain.trees]]
+along_m = 1465.0
+across_m = 650.6
+species = "birch"
+height_m = 13.0
+turn_deg = 200.0
+
+[[habitat.terrain.trees]]
+along_m = 1456.6
+across_m = 678.0
+species = "willow"
+height_m = 8.5
+turn_deg = 120.0
+
 [habitat.settlements]
 towns_per_valley = 5
 town_radius_m = 170.0

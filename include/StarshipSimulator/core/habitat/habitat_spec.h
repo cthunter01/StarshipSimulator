@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "StarshipSimulator/core/habitat/tree_species.h"
 #include "StarshipSimulator/core/units.h"
 
 namespace StarshipSimulator
@@ -128,6 +129,24 @@ struct HillSpec
     double heightM     = 40.0;
 };
 
+/// A tree planted by hand, where a view wants one.
+struct TreeSite
+{
+    double      alongM  = 0.0;
+    double      acrossM = 0.0;
+    TreeSpecies species = TreeSpecies::BROADLEAF;
+    double      heightM = 16.0;
+    double      turnDeg = 0.0;  // which way round it stands
+};
+
+/// Ground kept free of trees other than those planted by hand, to leave a view open.
+struct GladeSpec
+{
+    double alongM  = 0.0;
+    double acrossM = 0.0;
+    double radiusM = 20.0;
+};
+
 struct TerrainSpec
 {
     std::uint64_t seed            = 1975;
@@ -139,12 +158,14 @@ struct TerrainSpec
     double        lakeRadiusM     = 300.0;  // typical lake half-width across the band
     double        forestCover     = 0.35;   // share of the floor under woods
     // What a file can add by hand on land that runs round the axis.
-    double                lakeDepthM  = 1.1;    // the deepest water, far from any shore
-    double                floodplainM = 220.0;  // how far the level meadows by the water reach
-    double                rimHeightM  = 0.0;    // ranges of mountains along the glass ends; 0: none
-    double                rimWidthM   = 900.0;  // how far in from the glass they reach
-    std::vector<LakeSpec> lakes;
-    std::vector<HillSpec> hills;
+    double                 lakeDepthM  = 1.1;    // the deepest water, far from any shore
+    double                 floodplainM = 220.0;  // how far the level meadows by the water reach
+    double                 rimHeightM  = 0.0;  // ranges of mountains along the glass ends; 0: none
+    double                 rimWidthM   = 900.0;  // how far in from the glass they reach
+    std::vector<LakeSpec>  lakes;
+    std::vector<HillSpec>  hills;
+    std::vector<TreeSite>  trees;
+    std::vector<GladeSpec> glades;
 };
 
 /// Towns and farms: villages of houses along the rivers, farmsteads out in the fields.

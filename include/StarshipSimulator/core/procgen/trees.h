@@ -7,32 +7,14 @@
 #include <vector>
 
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
+#include "StarshipSimulator/core/habitat/tree_species.h"
 #include "StarshipSimulator/core/math.h"
-#include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 
-// Trees: a few procedural species in the rounded, painterly shapes of the 1970s habitat paintings,
-// planted over the habitat's woods, river banks and fields.
+// Trees: a few species, planted over the habitat's woods, river banks and fields. What they look
+// like is in tree_models.h.
 namespace StarshipSimulator
 {
-
-enum class TreeSpecies : std::uint8_t
-{
-    BROADLEAF,  // oak-like: a clump of rounded crowns
-    CONIFER,    // pine-like: stacked cones
-    POPLAR,     // tall, narrow: along rivers
-};
-inline constexpr std::size_t kTreeSpeciesCount = 3;
-
-/// Vertex materials of tree meshes (Vertex::material).
-namespace tree_material
-{
-inline constexpr std::uint32_t kBark   = 0;
-inline constexpr std::uint32_t kLeaves = 1;
-}  // namespace tree_material
-
-/// A tree mesh one unit tall, trunk base at the origin, growing along +Y.
-[[nodiscard]] CpuMesh makeTreeMesh(TreeSpecies species, bool detailed);
 
 /// One tree as the GPU draws it: 16 bytes. Position relative to its tile's origin (m); the packed
 /// word holds the height (dm, 12 bits), turn (8 bits), species (4 bits) and a tint (8 bits).

@@ -60,7 +60,7 @@ struct SceneView
     Camera                         camera;
     const GpuWorld*                world     = nullptr;  // the habitat; nothing but the sky if null
     GpuLandscape*                  landscape = nullptr;  // its terrain (patches picked per frame)
-    const GpuTrees*                trees     = nullptr;  // its trees
+    GpuTrees*                      trees     = nullptr;  // its trees
     const GpuSettlements*          settlements = nullptr;  // its towns and farms
     GpuProps*                      props = nullptr;  // loose props (instances picked per frame)
     std::span<const PropPlacement> propPoses;        // where each prop is now
@@ -160,7 +160,7 @@ private:
     DrawStats   drawLand(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
                          const SceneView& view, const HabitatFrame& habitatFrame);
     static void uploadPerFrameData(SDL_GPUCommandBuffer* commands, const SceneView& view,
-                                   const Frustum& frustum);
+                                   const Frustum& frustum, std::uint32_t height);
     /// Adds this frame to the long exposure and returns what the display should show.
     SDL_GPUTexture* accumulate(SDL_GPUCommandBuffer* commands, const FrameOptions& options,
                                std::uint32_t width, std::uint32_t height);

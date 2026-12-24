@@ -297,49 +297,6 @@ TEST(TerrainLod, MorphBandsGrowWithDistance)
 // ---- Trees
 // ----------------------------------------------------------------------------------------
 
-TEST(Trees, MeshesFaceOutwardAndStandOneUnitTall)
-{
-    for (const TreeSpecies species :
-         {TreeSpecies::BROADLEAF, TreeSpecies::CONIFER, TreeSpecies::POPLAR})
-    {
-        std::size_t triangles = 0;
-        for (const bool detailed : {false, true})
-        {
-            const CpuMesh mesh = makeTreeMesh(species, detailed);
-            ASSERT_FALSE(mesh.indices.empty());
-            float top = 0.0F;
-            for (const Vertex& v : mesh.vertices)
-            {
-                top = std::max(top, v.position.y);
-                EXPECT_GE(v.position.y, 0.0F);
-            }
-            EXPECT_GT(top, 0.8F);
-            EXPECT_LE(top, 1.1F);
-            for (std::size_t i = 0; i < mesh.indices.size(); i += 3)
-            {
-                const Vertex& a = mesh.vertices[mesh.indices[i]];
-                const Vertex& b = mesh.vertices[mesh.indices[i + 1]];
-                const Vertex& c = mesh.vertices[mesh.indices[i + 2]];
-                const Vec3f   n = glm::cross(b.position - a.position, c.position - a.position);
-                if (glm::length(n) > 1e-9F)
-                {
-                    EXPECT_GT(glm::dot(n, a.normal + b.normal + c.normal), 0.0F);
-                }
-            }
-            // The distant version is much cheaper.
-            if (!detailed)
-            {
-                triangles = mesh.indices.size() / 3;
-                EXPECT_LT(triangles, 40U);
-            }
-            else
-            {
-                EXPECT_GT(mesh.indices.size() / 3, triangles);
-            }
-        }
-    }
-}
-
 TEST(Trees, PackingKeepsHeightAndSpecies)
 {
     const std::uint32_t packed = packTree(18.3, 0.5, TreeSpecies::POPLAR, 1.0);

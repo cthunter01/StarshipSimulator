@@ -35,6 +35,13 @@ StarshipSimulator_add_shaders(StarshipSimulator_shaders
         tonemap.frag
         transit.frag
         transit.vert
-        tree.frag
+        canopy.frag
+        canopy_shadow.frag
+        canopy_shadow.vert
+        canopy.vert
+        tree_bark.frag
+        tree_leaves.frag
+        tree_shadow.frag
+        tree_shadow.vert
         tree.vert
         water.frag)
