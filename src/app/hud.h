@@ -116,32 +116,33 @@ struct HudModel
 /// Settings the HUD edits in place.
 struct HudSettings
 {
-    float        mirrorAngleDeg = 60.0F;
-    bool         followSchedule = true;  // mirrors swing with the day schedule
-    double       timeScale      = 1.0;   // simulated seconds per real second
-    bool         timePaused     = false;
-    float        exposure       = 1.0F;  // on top of the automatic exposure
-    bool         autoExposure   = true;  // brighten the view at night
-    float        haze           = 1.0F;
-    float        starBrightness = 2.0F;
-    float        milkyWay       = 1.0F;
-    float        fieldOfViewDeg = 70.0F;  // vertical
-    float        grade          = 0.0F;   // painterly colour grade
-    float        volume         = 0.8F;
-    LightQuality lightQuality;          // shadow maps and ambient occlusion
-    bool         forceWeather = false;  // hold the weather still, for looking at it
-    float        cloudCover   = 0.45F;
-    float        rain         = 0.0F;
-    float        wetness      = 0.0F;
-    float        mist         = 0.0F;
-    float        windSpeedMS  = 3.0F;
-    bool         forceSeason  = false;  // hold the year still as well
-    float        season       = 0.2F;   // 0 spring, 0.25 summer, 0.5 autumn
-    bool         showHelp     = true;
-    bool         showEditor   = false;
-    bool         showGallery  = false;
-    bool         showAlmanac  = false;
-    int          almanacPage  = 0;
+    float  mirrorAngleDeg = 60.0F;
+    bool   followSchedule = true;  // mirrors swing with the day schedule
+    double timeScale      = 1.0;   // simulated seconds per real second
+    bool   timePaused     = false;
+    float  exposure       = 1.0F;  // on top of the automatic exposure
+    bool   autoExposure   = true;  // brighten the view at night
+    float  haze           = 1.0F;
+    float  starBrightness = 2.0F;
+    float  milkyWay       = 1.0F;
+    float  fieldOfViewDeg = 70.0F;  // vertical
+    float  grade          = 0.0F;   // painterly colour grade
+    float  volume         = 0.8F;
+    bool   forceWeather   = false;  // hold the weather still, for looking at it
+    float  cloudCover     = 0.45F;
+    float  rain           = 0.0F;
+    float  wetness        = 0.0F;
+    float  mist           = 0.0F;
+    float  windSpeedMS    = 3.0F;
+    bool   forceSeason    = false;  // hold the year still as well
+    float  season         = 0.2F;   // 0 spring, 0.25 summer, 0.5 autumn
+    bool   showHelp       = true;
+    bool   showEditor     = false;
+    bool   showGallery    = false;
+    bool   showAlmanac    = false;
+    int    almanacPage    = 0;
+    // How finely shadows are drawn, and how dark corners are.
+    LightQuality lightQuality;
     // Photo mode: the HUD out of the way, and a long exposure to draw star trails with.
     bool                 photoMode    = false;
     bool                 trails       = false;

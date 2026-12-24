@@ -60,32 +60,34 @@ struct BodyDraw
 /// What to draw this frame.
 struct SceneView
 {
-    Camera                          camera;
-    const GpuWorld*                 world = nullptr;  // the habitat; nothing but the sky if null
-    GpuLandscape*                   landscape = nullptr;  // its terrain (patches picked per frame)
-    const GpuTrees*                 trees     = nullptr;  // its trees
-    const GpuSettlements*           settlements = nullptr;  // its towns and farms
-    GpuProps*                       props = nullptr;  // loose props (instances picked per frame)
-    std::span<const PropPlacement>  propPoses;        // where each prop is now
-    GpuBirds*                       birds = nullptr;  // the flocks over the valleys
-    std::span<const Bird>           birdPoses;
-    GpuPeople*                      people = nullptr;  // the people about the towns and farms
-    std::span<const Person>         peoplePoses;
-    GpuTransit*                     transit = nullptr;  // the tramway
-    std::span<const Tram>           trams;
-    const HabitatGeometry*          geometry = nullptr;  // the habitat's shape, for its shadows
-    std::optional<gpu::ShadowLight> shadowLight;         // the beam that casts them, if any
+    Camera                         camera;
+    const GpuWorld*                world     = nullptr;  // the habitat; nothing but the sky if null
+    GpuLandscape*                  landscape = nullptr;  // its terrain (patches picked per frame)
+    const GpuTrees*                trees     = nullptr;  // its trees
+    const GpuSettlements*          settlements = nullptr;  // its towns and farms
+    GpuProps*                      props = nullptr;  // loose props (instances picked per frame)
+    std::span<const PropPlacement> propPoses;        // where each prop is now
+    GpuBirds*                      birds = nullptr;  // the flocks over the valleys
+    std::span<const Bird>          birdPoses;
+    GpuPeople*                     people = nullptr;  // the people about the towns and farms
+    std::span<const Person>        peoplePoses;
+    GpuTransit*                    transit = nullptr;  // the tramway
+    std::span<const Tram>          trams;
+    gpu::HabitatUniforms           habitat;
+    gpu::SkyUniforms               sky;
+    gpu::PlanetUniforms            planets;
+    std::span<const BodyDraw>      bodies;   // farthest first
+    std::optional<Mat4d>           partner;  // the partner cylinder: its frame -> the habitat frame
+    std::span<const Marker>        markers;
+    float                          exposure = 1.0F;
+    float                          grade    = 1.0F;  // strength of the painterly colour grade
+    double                         animationSeconds = 0.0;  // real time, for ripples and the like
+    // For the shadows: the habitat's shape, the beam that casts them (if any), how high the eye is
+    // over the ground, and how finely to draw them.
+    const HabitatGeometry*          geometry = nullptr;
+    std::optional<gpu::ShadowLight> shadowLight;
     double                          eyeAboveGroundM = 1.7;
     LightQuality                    quality;
-    gpu::HabitatUniforms            habitat;
-    gpu::SkyUniforms                sky;
-    gpu::PlanetUniforms             planets;
-    std::span<const BodyDraw>       bodies;  // farthest first
-    std::optional<Mat4d>    partner;         // the partner cylinder: its frame -> the habitat frame
-    std::span<const Marker> markers;
-    float                   exposure         = 1.0F;
-    float                   grade            = 1.0F;  // strength of the painterly colour grade
-    double                  animationSeconds = 0.0;   // real time, for ripples and the like
 };
 
 /// The sky's images, decoded on the CPU. Missing ones keep their placeholders.
@@ -194,6 +196,9 @@ private:
     bool                 trailsClear_  = true;
     SkyTextures          skyTextures_;
     ShadowMap            shadowMap_;
+    GpuMesh              hull_;
+    GpuTexture           cloudMap_;  // the habitat's clouds, wrapped round it
+    GpuSampler           cloudSampler_;
     // What the shadow maps that are kept from frame to frame hold.
     struct KeptShadows
     {
@@ -206,9 +211,6 @@ private:
         [[nodiscard]] bool operator==(const KeptShadows&) const = default;
     };
     std::optional<KeptShadows> keptShadows_;
-    GpuMesh                    hull_;
-    GpuTexture                 cloudMap_;  // the habitat's clouds, wrapped round it
-    GpuSampler                 cloudSampler_;
     // Bound for the landscape when there are no settlements (an empty ground-map atlas).
     std::unique_ptr<GpuSettlements> noSettlements_;
     std::unique_ptr<Passes>         passes_;

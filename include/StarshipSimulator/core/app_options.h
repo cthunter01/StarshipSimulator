@@ -50,8 +50,7 @@ struct AppOptions
     std::optional<std::string>           weather;         // holds the weather: see weatherNamed()
     bool                                 benchmark = false;
     bool                                 mute      = false;
-    bool                                 lighter   = false;  // coarser shadows, no occlusion
-    std::optional<std::filesystem::path> capturePath;        // render, save a PNG, then exit
+    std::optional<std::filesystem::path> capturePath;  // render, save a PNG, then exit
     int                                  captureFrames = 90;
     std::optional<int>       captureScale;      // supersampling, 1..4 (default: photo mode's)
     int                      captureCount = 1;  // pictures to save: over 1, a numbered sequence
@@ -59,6 +58,8 @@ struct AppOptions
     bool                     captureUi    = false;
     std::vector<std::string> panels;  // opened at startup: editor, gallery, almanac
     std::optional<std::string> tour;  // a guided tour to set off on: a number or name
+    // Coarser shadows and no ambient occlusion, for slower machines.
+    bool lighter = false;
 };
 
 /// The weather a `--weather` name asks for ("clear", "fair", "cloudy", "overcast", "rain",

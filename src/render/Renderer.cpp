@@ -637,7 +637,8 @@ gpu::ShadowUniforms Renderer::drawShadows(SDL_GPUCommandBuffer* commands, const 
     }
     if (!view.shadowLight || view.geometry == nullptr)
     {
-        return {};  // no light, no shadows: the shaders will not look at the maps
+        keptShadows_.reset();  // by the next light, what stood there may be gone
+        return {};             // no light, no shadows: the shaders will not look at the maps
     }
     const gpu::ShadowLight&  light  = *view.shadowLight;
     const Vec3d&             camera = view.camera.position;
