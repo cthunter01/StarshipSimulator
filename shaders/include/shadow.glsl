@@ -4,9 +4,10 @@
 // frame.glsl before this.
 //
 //   treeShadow(cameraRelative, normal, beam)   everything that stands on the ground
+//   crownShadow(cameraRelative, normal, beam)  the same for the crowns of trees
 //   hillShade(cameraRelative, beam)            the hills themselves, for what is not the ground
 //                                              (the ground marches for its own: terrainShadow)
-// Both say how much of the beam gets past, 1 = all of it.
+// All say how much of the beam gets past, 1 = all of it.
 
 const int SHADOW_CASCADES = 4;
 const int HILL_LAYER      = 4;  // after the cascades: how high the hills' shade reaches
@@ -173,6 +174,18 @@ float treeShadow(vec3 cameraRelative, vec3 normal, int beam)
         }
     }
     return clamp(1.0 - stopped, 0.0, 1.0);
+}
+
+// treeShadow for the crowns of trees, and other things drawn more simply far away than near: there
+// the shadow maps hold a rougher shape than the one in view, which would throw blotches on itself.
+// So the point is taken from a little nearer the sun, by more the farther away it is.
+float crownShadow(vec3 cameraRelative, vec3 normal, int beam)
+{
+    vec4  c     = shadow.lightFromCameraRelative * vec4(cameraRelative, 1.0);
+    vec2  ray   = shadow.forward.w * (c.xy / c.w + vec2(shadow.right.w, shadow.up.w));
+    vec3  away  = normalize(ray.x * shadow.right.xyz + ray.y * shadow.up.xyz + shadow.forward.xyz);
+    float reach = mix(0.1, 1.6, smoothstep(60.0, 260.0, length(cameraRelative)));
+    return treeShadow(cameraRelative - reach * away, normal, beam);
 }
 
 // How much of beam `beam` gets over the hills to a point: the map holds, for every place on the

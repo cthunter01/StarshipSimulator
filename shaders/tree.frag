@@ -63,7 +63,7 @@ void main()
             vec3 beam = beamLight(p, n, i) * 0.85 + beamLight(p, -n, i) * 0.2;
             if (max(beam.r, max(beam.g, beam.b)) > 0.0)
             {
-                light += beam * treeShadow(inCameraRelative, n, i) *
+                light += beam * crownShadow(inCameraRelative, n, i) * hillShade(inCameraRelative, i) *
                          cloudShade(cloudMap, p, beamDirection(p, i));
             }
         }
@@ -74,7 +74,7 @@ void main()
         vec3 light = vec3(0.0);
         for (int i = 0; i < beamCount(); ++i)
         {
-            light += beamLight(p, n, i) * treeShadow(inCameraRelative, n, i) *
+            light += beamLight(p, n, i) * treeShadow(inCameraRelative, n, i) * hillShade(inCameraRelative, i) *
                      cloudShade(cloudMap, p, beamDirection(p, i));
         }
         color = BARK * (light + ambientLight(p, n)) * 0.7;
