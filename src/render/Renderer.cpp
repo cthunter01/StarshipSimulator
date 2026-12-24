@@ -126,7 +126,7 @@ GpuSampler createWrappingSampler(SDL_GPUDevice* device)
     return sampler;
 }
 constexpr double kPropRange    = 400.0;   // m: props farther away are too small to see
-constexpr double kTransitRange = 2500.0;  // the track runs the length of the valley
+constexpr double kTransitRange = 9000.0;  // each stretch of track knows how far off it shows
 
 std::optional<SDL_PixelFormat> pixelFormatOf(SDL_GPUTextureFormat format)
 {
@@ -440,6 +440,10 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
             passes_->water.draw(commands, pass, *view.landscape, habitatFrame);
         }
         const DrawStats glass = passes_->glass.draw(commands, pass, *view.world, habitatFrame);
+        if (view.transit != nullptr)
+        {
+            passes_->transit.drawWires(commands, pass, *view.transit, habitatFrame);
+        }
         // The clouds and the rain are inside the glass, in front of everything they cover.
         passes_->clouds.draw(commands, pass, habitatFrame);
         passes_->rain.draw(commands, pass, habitatFrame);

@@ -40,13 +40,18 @@ add_library(StarshipSimulator_core STATIC
     procgen/habitat_mesher.cpp
     procgen/hull_mesh.cpp
     procgen/mesh.cpp
+    procgen/MeshWriter.cpp
     procgen/SimplexNoise.cpp
     procgen/people.cpp
     procgen/props.cpp
+    procgen/rail_station.cpp
+    procgen/railway.cpp
+    procgen/railway_mesh.cpp
     procgen/settlements.cpp
     procgen/star_field.cpp
     procgen/terrain_grid.cpp
     procgen/TerrainLod.cpp
+    procgen/train_mesh.cpp
     procgen/transit.cpp
     procgen/trees.cpp
     scenario/scenario.cpp)
@@ -72,6 +77,7 @@ set_source_files_properties(
     habitat/HabitatGeometry.cpp habitat/Landscape.cpp habitat/MeridianProfile.cpp
     procgen/birds.cpp procgen/clouds.cpp procgen/SimplexNoise.cpp procgen/people.cpp procgen/settlements.cpp procgen/terrain_grid.cpp
     procgen/TerrainLod.cpp
+    procgen/railway.cpp procgen/railway_mesh.cpp
     procgen/transit.cpp
     procgen/trees.cpp
     PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")

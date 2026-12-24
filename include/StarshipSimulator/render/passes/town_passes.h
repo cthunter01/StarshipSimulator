@@ -51,9 +51,15 @@ public:
     void drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
                     const GpuTransit& transit, const gpu::FrameUniforms& light) const;
 
+    /// The overhead wires, thinner than a pixel most of the way off: blended over the finished
+    /// picture, so call it after everything they can be seen against.
+    void drawWires(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                   const GpuTransit& transit, const HabitatFrame& view) const;
+
 private:
     GpuGraphicsPipeline pipeline_;
     GpuGraphicsPipeline shadow_;
+    GpuGraphicsPipeline wires_;
 };
 
 /// The people of the towns and farms, instanced: one mesh, bent into a stride by the shader.

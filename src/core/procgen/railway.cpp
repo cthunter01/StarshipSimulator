@@ -1,0 +1,1481 @@
+#include "StarshipSimulator/core/procgen/railway.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include "StarshipSimulator/core/habitat/HabitatGeometry.h"
+#include "StarshipSimulator/core/habitat/habitat_spec.h"
+#include "StarshipSimulator/core/habitat/land_layout.h"
+#include "StarshipSimulator/core/math.h"
+#include "StarshipSimulator/core/procgen/settlements.h"
+#include "StarshipSimulator/core/procgen/terrain_grid.h"
+#include "StarshipSimulator/core/procgen/transit.h"
+
+namespace StarshipSimulator
+{
+
+namespace
+{
+
+constexpr double kStepM = 4.0;  // between points on the track: rails are straight between them
+
+// The alignment: how steep it may be, and how far it may leave the ground.
+constexpr double kMaxGrade      = 0.035;  // adhesion lines in the Alps take twice this
+constexpr double kPlatformGrade = 0.006;
+constexpr double kMaxCutM       = 8.0;
+constexpr double kMaxBankM      = 7.0;    // above that it goes on arches
+constexpr int    kIronPasses    = 420;    // of smoothing the land into what a line could follow
+constexpr int    kRoundPasses   = 70;     // and of rounding its corners into vertical curves
+constexpr double kTightestM     = 120.0;  // the smallest radius a curve is left with
+
+// Earthworks.
+constexpr double kFormationHalfM = 2.9;   // half the level strip the track lies on
+constexpr double kBankSlope      = 1.55;  // metres out for each metre up or down
+constexpr double kCutSlope       = 1.15;  // cuttings stand steeper than banks ...
+constexpr double kRockFromM      = 4.0;   // ... and are down to the rock this far out,
+constexpr double kRockSlope      = 0.45;  // which stands steeper still
+constexpr double kVergeM         = 4.5;   // the woods stand back this far from the earthworks
+
+// Bridges.
+constexpr double kViaductFromM   = 40.0;  // water wider than this is crossed on arches
+constexpr double kViaductBankM   = 10.0;  // which start this far back from the water
+constexpr double kGirderBankM    = 4.0;
+constexpr double kSpringingM     = 1.15;  // the arches spring from this far above the water
+constexpr double kArchPitchM     = 11.0;  // from pier to pier, about
+constexpr double kGirderDropM    = 0.95;  // from the rail head to the bottom of a girder
+constexpr double kGirderClearM   = 1.6;   // which is this far above the water
+constexpr double kGirderSpanM    = 36.0;  // the longest
+constexpr double kDryArchFromM   = 6.4;   // a hollow deeper than this is crossed on arches ...
+constexpr double kDryArchEndM    = 4.2;   // ... from where the bank is this high
+constexpr double kDryArchLengthM = 34.0;  // if it is this long
+
+// Stations.
+constexpr double kTownReachM     = 330.0;  // a drawn town this near gets a station
+constexpr double kHaltEveryM     = 3000.0;
+constexpr double kPlatformSpareM = 6.0;   // the platform is this much longer than the train
+constexpr double kStationDepthM  = 14.5;  // the level ground behind the edge of its platform
+constexpr double kHaltDepthM     = 7.5;
+constexpr double kRaisedFromM    = 3.3;  // where the ground behind the edge comes up to it
+
+// Trains.
+constexpr double kLineSpeedMS = 19.0;
+constexpr double kSpeedUpMS2  = 0.75;
+constexpr double kSlowDownMS2 = 0.65;
+constexpr double kSideMS2     = 0.95;  // how hard a curve may push the passengers sideways
+constexpr double kStationS    = 26.0;
+constexpr double kHaltS       = 14.0;
+constexpr double kHeadwayS    = 240.0;   // about how far apart the trains run
+constexpr double kClockRoundS = 3600.0;  // the animation clock starts again after this
+
+/// What the line knows about the land at each of its points while it is planned.
+struct Sounding
+{
+    Vec2d  plan{0.0};
+    double ground    = 0.0;  // above the meridian profile, as is everything here
+    double water     = 0.0;  // the surface, where it is wet
+    bool   wet       = false;
+    double curvature = 0.0;  // 1 / radius, positive to the left
+    double low       = 0.0;  // the rail head may lie between these
+    double high      = 0.0;
+    double grade     = kMaxGrade;
+};
+
+std::size_t wrapped(std::ptrdiff_t i, std::size_t count)
+{
+    const auto n = static_cast<std::ptrdiff_t>(count);
+    return static_cast<std::size_t>(((i % n) + n) % n);
+}
+
+// ---- The route ----------------------------------------------------------------------------------
+
+/// The second derivatives of the cubic spline through `values` at knots `h` apart that runs back
+/// into itself: the smoothest curve there is through the points, so the track's curves tighten and
+/// ease off gradually, as they have to.
+std::vector<double> splineBends(const std::vector<double>& steps, const std::vector<double>& h)
+{
+    const std::size_t   n = h.size();
+    std::vector<double> bend(n, 0.0);
+    // The system is dominated by its diagonal, so relaxing it settles quickly.
+    for (int pass = 0; pass < 120; ++pass)
+    {
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            const std::size_t before = wrapped(static_cast<std::ptrdiff_t>(i) - 1, n);
+            const std::size_t after  = wrapped(static_cast<std::ptrdiff_t>(i) + 1, n);
+            const double      right  = (6.0 * steps[i] / h[i]) - (6.0 * steps[before] / h[before]);
+            bend[i]                  = (right - (h[before] * bend[before]) - (h[i] * bend[after])) /
+                                       (2.0 * (h[before] + h[i]));
+        }
+    }
+    return bend;
+}
+
+/// The route as points `kStepM` apart (a whole number of them) on the band's plan, y running on
+/// past the band's end rather than wrapping. `lap` is how far it moves on in one turn.
+std::vector<Vec2d> drawRoute(const std::vector<PlanStop>& stops, double round, Vec2d& lap)
+{
+    const std::size_t   n = stops.size();
+    std::vector<Vec2d>  steps(n);
+    std::vector<double> h(n);
+    lap = Vec2d(0.0);
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const PlanStop& a = stops[i];
+        const PlanStop& b = stops[(i + 1) % n];
+        steps[i] = Vec2d(b.acrossM - a.acrossM, std::remainder(b.alongM - a.alongM, round));
+        h[i]     = std::max(std::pow(glm::length(steps[i]), 0.75), 1e-3);
+        lap += steps[i];
+    }
+    std::vector<double> dx(n);
+    std::vector<double> dy(n);
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        dx[i] = steps[i].x;
+        dy[i] = steps[i].y;
+    }
+    const std::vector<double> bendX = splineBends(dx, h);
+    const std::vector<double> bendY = splineBends(dy, h);
+
+    // Finely first, then at even steps along it.
+    constexpr int       kFine = 160;
+    std::vector<Vec2d>  fine;
+    std::vector<double> reached;
+    fine.reserve((n * kFine) + 1);
+    Vec2d from(stops[0].acrossM, stops[0].alongM);
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const std::size_t after = (i + 1) % n;
+        for (int k = 0; k < kFine; ++k)
+        {
+            const double t   = h[i] * k / kFine;
+            const auto   run = [&](double step, double b0, double b1) {
+                const double slope = (step / h[i]) - (h[i] * ((2.0 * b0) + b1) / 6.0);
+                return t * (slope + (t * ((0.5 * b0) + (t * (b1 - b0) / (6.0 * h[i])))));
+            };
+            fine.push_back(from + Vec2d(run(dx[i], bendX[i], bendX[after]),
+                                        run(dy[i], bendY[i], bendY[after])));
+        }
+        from += steps[i];
+    }
+    fine.push_back(from);
+    reached.reserve(fine.size());
+    double length = 0.0;
+    for (std::size_t i = 0; i < fine.size(); ++i)
+    {
+        length += i > 0 ? glm::distance(fine[i], fine[i - 1]) : 0.0;
+        reached.push_back(length);
+    }
+    const auto count = static_cast<std::size_t>(std::max(16.0, std::round(length / kStepM)));
+    std::vector<Vec2d> route;
+    route.reserve(count);
+    std::size_t at = 0;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const double where = length * static_cast<double>(i) / static_cast<double>(count);
+        while (at + 2 < fine.size() && reached[at + 1] < where)
+        {
+            ++at;
+        }
+        const double span = std::max(reached[at + 1] - reached[at], 1e-9);
+        route.push_back(glm::mix(fine[at], fine[at + 1], (where - reached[at]) / span));
+    }
+    return route;
+}
+
+/// A point of the route, any number of turns on or back.
+Vec2d routeAt(const std::vector<Vec2d>& route, const Vec2d& lap, std::ptrdiff_t i)
+{
+    const auto        n     = static_cast<std::ptrdiff_t>(route.size());
+    const std::size_t index = wrapped(i, route.size());
+    const auto        turns = static_cast<double>((i - static_cast<std::ptrdiff_t>(index)) / n);
+    return route[index] + (lap * turns);
+}
+
+/// How sharply the route turns at a point (1 / radius, positive to the left as seen from above),
+/// measured over a car's length.
+double curvatureAt(const std::vector<Vec2d>& route, const Vec2d& lap, std::size_t i)
+{
+    constexpr std::ptrdiff_t kReach = 3;
+    const auto               at     = static_cast<std::ptrdiff_t>(i);
+    const Vec2d              a      = routeAt(route, lap, at - kReach);
+    const Vec2d              b      = routeAt(route, lap, at);
+    const Vec2d              c      = routeAt(route, lap, at + kReach);
+    const Vec2d              ab     = b - a;
+    const Vec2d              bc     = c - b;
+    const double             area   = (ab.x * bc.y) - (ab.y * bc.x);
+    const double             sides  = glm::length(ab) * glm::length(bc) * glm::length(c - a);
+    // The plan's x is to the left of its y, so a turn from y toward x is one to the left.
+    return sides > 1e-9 ? -2.0 * area / sides : 0.0;
+}
+
+/// Eases the route's tightest corners: each is cut a little, and what is either side of it with it,
+/// which takes the line a few metres off the drawn point rather than leave a curve no train could
+/// go round.
+void easeCorners(std::vector<Vec2d>& route, const Vec2d& lap)
+{
+    constexpr std::ptrdiff_t kReach = 22;
+    const std::size_t        n      = route.size();
+    const auto               ease = [&](std::ptrdiff_t stride, const std::vector<double>& weight) {
+        std::vector<Vec2d> next = route;
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            if (weight[i] > 0.0)
+            {
+                const auto  at = static_cast<std::ptrdiff_t>(i);
+                const Vec2d middle =
+                    (routeAt(route, lap, at - stride) + routeAt(route, lap, at + stride)) * 0.5;
+                next[i] = glm::mix(route[i], middle, 0.5 * weight[i]);
+            }
+        }
+        route = std::move(next);
+    };
+    for (int pass = 0; pass < 600; ++pass)
+    {
+        std::vector<double> weight(n, 0.0);
+        bool                tight = false;
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            if (std::abs(curvatureAt(route, lap, i)) < 1.0 / kTightestM)
+            {
+                continue;
+            }
+            tight = true;
+            for (std::ptrdiff_t k = -kReach; k <= kReach; ++k)
+            {
+                double& w = weight[wrapped(static_cast<std::ptrdiff_t>(i) + k, n)];
+                w         = std::max(w, 0.5 + (0.5 * std::cos(kPi * static_cast<double>(k) /
+                                                              static_cast<double>(kReach + 1))));
+            }
+        }
+        if (!tight)
+        {
+            break;
+        }
+        for (const std::ptrdiff_t stride : {4, 2, 1})
+        {
+            ease(stride, weight);
+        }
+    }
+}
+
+// ---- The alignment ------------------------------------------------------------------------------
+
+/// A stretch of the line by its samples, running on past the end when it crosses the lap's start.
+struct Stretch
+{
+    std::ptrdiff_t from = 0;
+    std::ptrdiff_t to   = 0;  // inclusive
+
+    [[nodiscard]] double lengthM(double step) const
+    {
+        return static_cast<double>(to - from) * step;
+    }
+};
+
+/// The stretches where `is` holds, those nearer together than `joinM` run into one.
+template <typename Predicate>
+std::vector<Stretch> stretchesOf(const std::vector<Sounding>& soundings, double step, double joinM,
+                                 Predicate is)
+{
+    const auto n = static_cast<std::ptrdiff_t>(soundings.size());
+    // Start somewhere it does not hold, so no stretch is cut in two by the lap's start.
+    std::ptrdiff_t start = 0;
+    while (start < n && is(soundings[static_cast<std::size_t>(start)]))
+    {
+        ++start;
+    }
+    std::vector<Stretch> found;
+    if (start == n)
+    {
+        return found;
+    }
+    for (std::ptrdiff_t k = 0; k < n; ++k)
+    {
+        const std::ptrdiff_t i = start + k;
+        if (!is(soundings[wrapped(i, soundings.size())]))
+        {
+            continue;
+        }
+        if (!found.empty() && static_cast<double>(i - found.back().to) * step <= joinM)
+        {
+            found.back().to = i;
+        }
+        else
+        {
+            found.push_back({.from = i, .to = i});
+        }
+    }
+    return found;
+}
+
+/// Raises (or with `sign` -1 lowers) heights round the line until nothing is steeper than the
+/// grades allow: the lowest surface over them that a train could climb.
+void coverAtGrades(std::vector<double>& height, const std::vector<Sounding>& soundings, double step,
+                   double sign)
+{
+    const std::size_t n = height.size();
+    for (int lap = 0; lap < 2; ++lap)
+    {
+        for (std::size_t k = 0; k < n; ++k)
+        {
+            const std::size_t before = (k + n - 1) % n;
+            const double      rise   = 0.5 * (soundings[before].grade + soundings[k].grade) * step;
+            height[k] = sign * std::max(sign * height[k], (sign * height[before]) - rise);
+        }
+        for (std::size_t k = n; k-- > 0;)
+        {
+            const std::size_t after = (k + 1) % n;
+            const double      rise  = 0.5 * (soundings[after].grade + soundings[k].grade) * step;
+            height[k] = sign * std::max(sign * height[k], (sign * height[after]) - rise);
+        }
+    }
+}
+
+void smoothRound(std::vector<double>& values, int passes)
+{
+    const std::size_t   n = values.size();
+    std::vector<double> next(n);
+    for (int pass = 0; pass < passes; ++pass)
+    {
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            next[i] = (0.5 * values[i]) + (0.25 * (values[(i + n - 1) % n] + values[(i + 1) % n]));
+        }
+        values.swap(next);
+    }
+}
+
+/// The rail head's height all the way round: the lie of the land, with its bumps ironed out and
+/// nowhere steeper than the grades allow, kept to what has to be cleared and rounded into vertical
+/// curves.
+std::vector<double> alignment(const std::vector<Sounding>& soundings, double step)
+{
+    std::vector<double> land;
+    std::vector<double> low;
+    std::vector<double> high;
+    for (const Sounding& s : soundings)
+    {
+        land.push_back(std::max(s.ground, s.wet ? s.water : s.ground) + kFormationDropM);
+        low.push_back(s.low);
+        high.push_back(s.high);
+    }
+    smoothRound(land, kIronPasses);
+    std::vector<double> over  = land;
+    std::vector<double> under = land;
+    coverAtGrades(over, soundings, step, 1.0);
+    coverAtGrades(under, soundings, step, -1.0);
+    coverAtGrades(low, soundings, step, 1.0);
+    coverAtGrades(high, soundings, step, -1.0);
+    std::vector<double> height(soundings.size());
+    for (std::size_t i = 0; i < height.size(); ++i)
+    {
+        // What has to be cleared comes before what may be cut.
+        height[i] = std::max(std::min(0.5 * (over[i] + under[i]), high[i]), low[i]);
+    }
+    smoothRound(height, kRoundPasses);
+    return height;
+}
+
+std::vector<Sounding> soundRoute(const HabitatGeometry& geometry, const TerrainGrid& grid,
+                                 const LandBand& band, const std::vector<Vec2d>& route,
+                                 const Vec2d& lap)
+{
+    std::vector<Sounding> soundings(route.size());
+    for (std::size_t i = 0; i < route.size(); ++i)
+    {
+        Sounding&         s    = soundings[i];
+        const SurfaceSpot spot = band.toSurface(route[i]);
+        s.plan                 = route[i];
+        s.ground               = grid.groundHeight(spot.z, spot.theta);
+        s.wet                  = geometry.waterDepth(spot.z, spot.theta) > 0.0;
+        s.water                = geometry.waterLevelAt(spot.z);
+        s.curvature            = curvatureAt(route, lap, i);
+        s.low                  = s.ground + kFormationDropM - kMaxCutM;
+        s.high                 = s.ground + kFormationDropM + kMaxBankM;
+    }
+    return soundings;
+}
+
+/// How high the rail head stands above the water on arches this far from pier to pier.
+double viaductRiseM(double pitch)
+{
+    return kSpringingM + (0.5 * (pitch - kArchPierM)) + kArchCrownDropM;
+}
+
+/// The bridges over water, as stretches of samples with what each is to be.
+struct PlannedBridge
+{
+    Stretch    stretch;
+    RailBridge bridge;
+};
+
+std::vector<PlannedBridge> bridgeWater(std::vector<Sounding>& soundings, double step)
+{
+    std::vector<PlannedBridge> bridges;
+    for (Stretch water :
+         stretchesOf(soundings, step, 26.0, [](const Sounding& s) { return s.wet; }))
+    {
+        double level = -1e9;
+        for (std::ptrdiff_t i = water.from; i <= water.to; ++i)
+        {
+            const Sounding& s = soundings[wrapped(i, soundings.size())];
+            level             = s.wet ? std::max(level, s.water) : level;
+        }
+        const bool arches = water.lengthM(step) > kViaductFromM;
+        const auto back =
+            static_cast<std::ptrdiff_t>(std::ceil((arches ? kViaductBankM : kGirderBankM) / step));
+        water.from -= back;
+        water.to += back;
+        const double  length = water.lengthM(step);
+        PlannedBridge planned{.stretch = water, .bridge = {.wet = true, .waterM = level}};
+        double        rail = level + kGirderClearM + kGirderDropM;
+        if (arches)
+        {
+            planned.bridge.spans = std::max(3, static_cast<int>(std::round(length / kArchPitchM)));
+            rail                 = level + viaductRiseM(length / planned.bridge.spans);
+        }
+        else
+        {
+            planned.bridge.kind  = BridgeKind::GIRDER;
+            planned.bridge.spans = std::max(1, static_cast<int>(std::ceil(length / kGirderSpanM)));
+        }
+        // Level over the arches; a girder may be crossed higher, if the land is.
+        for (std::ptrdiff_t i = water.from - 1; i <= water.to + 1; ++i)
+        {
+            Sounding& s = soundings[wrapped(i, soundings.size())];
+            s.low       = rail;
+            s.high      = arches ? rail : std::max(rail, s.ground + kFormationDropM);
+        }
+        bridges.push_back(planned);
+    }
+    return bridges;
+}
+
+/// Arches where the finished line stands too high over dry ground to be banked up to.
+void bridgeHollows(std::vector<PlannedBridge>& bridges, const std::vector<Sounding>& soundings,
+                   const std::vector<double>& height, double step)
+{
+    const std::size_t   n = soundings.size();
+    std::vector<double> bank(n);
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        bank[i] = height[i] - kFormationDropM - soundings[i].ground;
+    }
+    for (const PlannedBridge& planned : bridges)
+    {
+        for (std::ptrdiff_t i = planned.stretch.from; i <= planned.stretch.to; ++i)
+        {
+            bank[wrapped(i, n)] = 0.0;  // taken care of
+        }
+    }
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        if (bank[i] < kDryArchFromM)
+        {
+            continue;
+        }
+        const auto     middle = static_cast<std::ptrdiff_t>(i);
+        std::ptrdiff_t from   = middle;
+        std::ptrdiff_t to     = middle;
+        while (middle - from < static_cast<std::ptrdiff_t>(n) / 2 &&
+               bank[wrapped(from - 1, n)] > kDryArchEndM)
+        {
+            --from;
+        }
+        while (to - middle < static_cast<std::ptrdiff_t>(n) / 2 &&
+               bank[wrapped(to + 1, n)] > kDryArchEndM)
+        {
+            ++to;
+        }
+        const Stretch stretch{.from = from, .to = to};
+        if (stretch.lengthM(step) >= kDryArchLengthM)
+        {
+            bridges.push_back({.stretch = stretch,
+                               .bridge  = {.spans = static_cast<int>(
+                                               std::round(stretch.lengthM(step) / kArchPitchM))}});
+        }
+        for (std::ptrdiff_t k = from; k <= to; ++k)
+        {
+            bank[wrapped(k, n)] = 0.0;
+        }
+    }
+}
+
+// ---- Following the land -------------------------------------------------------------------------
+
+/// Moves the route sideways to where the land lies at the height the line wants, as a surveyor
+/// would: round the end of a spur and up the side of a hollow rather than through them. It keeps to
+/// the drawn points and strays farther the farther it is from one, and it crosses the lakes where
+/// it was drawn to.
+void followLand(std::vector<Vec2d>& route, const Vec2d& lap, const HabitatGeometry& geometry,
+                const TerrainGrid& grid, const LandBand& band, const std::vector<PlanStop>& drawn)
+{
+    constexpr int     kStride  = 5;    // samples from one station to the next
+    constexpr int     kOffsets = 23;   // to each side
+    constexpr double  kOffsetM = 4.0;  // from one to the next
+    constexpr int     kAcross  = (2 * kOffsets) + 1;
+    const std::size_t n        = route.size();
+    const std::size_t count    = n / kStride;
+    const double      step     = kStepM;
+
+    std::vector<Sounding> soundings = soundRoute(geometry, grid, band, route, lap);
+    // How far each station may move.
+    std::vector<double> leash(count, 0.0);
+    for (std::size_t j = 0; j < count; ++j)
+    {
+        const Vec2d& p    = route[j * kStride];
+        double       away = 1e9;
+        for (const PlanStop& stop : drawn)
+        {
+            away =
+                std::min(away, std::hypot(p.x - stop.acrossM,
+                                          std::remainder(p.y - stop.alongM, band.alongLengthM())));
+        }
+        leash[j] = std::min(kOffsets * kOffsetM, 0.30 * away);
+    }
+    for (const Stretch& water :
+         stretchesOf(soundings, step, 26.0, [](const Sounding& s) { return s.wet; }))
+    {
+        if (water.lengthM(step) <= kViaductFromM)
+        {
+            continue;
+        }
+        for (std::size_t j = 0; j < count; ++j)
+        {
+            const auto   at     = static_cast<std::ptrdiff_t>(j * kStride);
+            const auto   middle = (water.from + water.to) / 2;
+            const double off =
+                std::abs(std::remainder(static_cast<double>(at - middle), static_cast<double>(n))) *
+                step;
+            leash[j] =
+                std::min(leash[j], 0.3 * std::max(0.0, off - (0.5 * water.lengthM(step)) - 30.0));
+        }
+    }
+    leash[0] = 0.0;
+
+    std::ignore                    = bridgeWater(soundings, step);
+    const std::vector<double> rail = alignment(soundings, step);
+    const auto                out  = [&](std::size_t j) {
+        const auto  at = static_cast<std::ptrdiff_t>(j * kStride);
+        const Vec2d ahead =
+            glm::normalize(routeAt(route, lap, at + 2) - routeAt(route, lap, at - 2));
+        return Vec2d(ahead.y, -ahead.x);
+    };
+    // The cheapest way through the stations, each at one of the offsets.
+    constexpr double              kFar = 1e18;
+    std::vector<double>           cost(kAcross, kFar);
+    std::vector<std::vector<int>> from(count, std::vector<int>(kAcross, kOffsets));
+    cost[kOffsets] = 0.0;
+    for (std::size_t j = 1; j < count; ++j)
+    {
+        std::vector<double> next(kAcross, kFar);
+        const Vec2d         side = out(j);
+        for (int k = 0; k < kAcross; ++k)
+        {
+            const double offset = (k - kOffsets) * kOffsetM;
+            if (std::abs(offset) > leash[j] + 1e-9)
+            {
+                continue;
+            }
+            const Vec2d       p    = route[j * kStride] + (side * offset);
+            const SurfaceSpot spot = band.toSurface(p);
+            const double      above =
+                rail[j * kStride] - kFormationDropM - grid.groundHeight(spot.z, spot.theta);
+            const bool   wet = geometry.waterDepth(spot.z, spot.theta) > 0.0;
+            const double here =
+                std::min(above * above, 400.0) + (wet ? 120.0 : 0.0) + (0.002 * offset * offset);
+            for (int back = std::max(0, k - 2); back <= std::min(kAcross - 1, k + 2); ++back)
+            {
+                const double swing = (k - back) * kOffsetM;
+                const double total =
+                    cost[static_cast<std::size_t>(back)] + here + (0.55 * swing * swing);
+                if (total < next[static_cast<std::size_t>(k)])
+                {
+                    next[static_cast<std::size_t>(k)]    = total;
+                    from[j][static_cast<std::size_t>(k)] = back;
+                }
+            }
+        }
+        cost = std::move(next);
+    }
+    // Back through them, ending near where it began.
+    int best = kOffsets;
+    for (int k = 0; k < kAcross; ++k)
+    {
+        const auto   at      = static_cast<std::size_t>(k);
+        const double swing   = (k - kOffsets) * kOffsetM;
+        const double total   = cost[at] + (0.55 * swing * swing);
+        const auto   chosen  = static_cast<std::size_t>(best);
+        const double current = (best - kOffsets) * kOffsetM;
+        best                 = total < cost[chosen] + (0.55 * current * current) ? k : best;
+    }
+    std::vector<double> offsets(n, 0.0);
+    std::vector<double> stations(count, 0.0);
+    for (std::size_t j = count; j-- > 1;)
+    {
+        stations[j] = (best - kOffsets) * kOffsetM;
+        best        = from[j][static_cast<std::size_t>(best)];
+    }
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const std::size_t j = std::min(i / kStride, count - 1);
+        const double      t = static_cast<double>(i - (j * kStride)) / kStride;
+        offsets[i]          = std::lerp(stations[j], stations[(j + 1) % count], std::min(t, 1.0));
+    }
+    smoothRound(offsets, 200);
+    std::vector<Vec2d> moved = route;
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const auto  at = static_cast<std::ptrdiff_t>(i);
+        const Vec2d ahead =
+            glm::normalize(routeAt(route, lap, at + 2) - routeAt(route, lap, at - 2));
+        moved[i] += Vec2d(ahead.y, -ahead.x) * offsets[i];
+    }
+    route = std::move(moved);
+}
+
+/// The same line with its points evenly spaced again.
+void respace(std::vector<Vec2d>& route, const Vec2d& lap)
+{
+    const std::size_t   n = route.size();
+    std::vector<double> reached{0.0};
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        reached.push_back(
+            reached.back() +
+            glm::distance(route[i], routeAt(route, lap, static_cast<std::ptrdiff_t>(i) + 1)));
+    }
+    const double length = reached.back();
+    const auto   count  = static_cast<std::size_t>(std::max(16.0, std::round(length / kStepM)));
+    std::vector<Vec2d> even;
+    even.reserve(count);
+    std::size_t at = 0;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const double where = length * static_cast<double>(i) / static_cast<double>(count);
+        while (at + 1 < n && reached[at + 1] < where)
+        {
+            ++at;
+        }
+        const double t = (where - reached[at]) / std::max(reached[at + 1] - reached[at], 1e-9);
+        even.push_back(
+            glm::mix(route[at], routeAt(route, lap, static_cast<std::ptrdiff_t>(at) + 1), t));
+    }
+    route = std::move(even);
+}
+
+// ---- Stations -----------------------------------------------------------------------------------
+
+/// Whether a platform with its middle at sample `i` would lie clear of water and bridges, and how
+/// bent it would be (its tightest curvature); nothing if it cannot stand there.
+std::optional<double> platformBend(const std::vector<Sounding>&      soundings,
+                                   const std::vector<PlannedBridge>& bridges, std::ptrdiff_t i,
+                                   std::ptrdiff_t half)
+{
+    double bend = 0.0;
+    for (std::ptrdiff_t k = i - half; k <= i + half; ++k)
+    {
+        const Sounding& s = soundings[wrapped(k, soundings.size())];
+        if (s.wet)
+        {
+            return std::nullopt;
+        }
+        bend = std::max(bend, std::abs(s.curvature));
+    }
+    const auto n = static_cast<std::ptrdiff_t>(soundings.size());
+    for (const PlannedBridge& planned : bridges)
+    {
+        for (const std::ptrdiff_t turn : {-n, std::ptrdiff_t{0}, n})
+        {
+            if (i + half + turn >= planned.stretch.from - 2 &&
+                i - half + turn <= planned.stretch.to + 2)
+            {
+                return std::nullopt;
+            }
+        }
+    }
+    return bend;
+}
+
+/// The best place for a platform within `reach` samples of `wanted`: near it, and not too bent.
+std::optional<std::ptrdiff_t> placePlatform(const std::vector<Sounding>&      soundings,
+                                            const std::vector<PlannedBridge>& bridges,
+                                            std::ptrdiff_t wanted, std::ptrdiff_t reach,
+                                            std::ptrdiff_t half)
+{
+    std::optional<std::ptrdiff_t> best;
+    double                        bestCost = 1e9;
+    for (std::ptrdiff_t k = -reach; k <= reach; ++k)
+    {
+        const std::optional<double> bend = platformBend(soundings, bridges, wanted + k, half);
+        const double                cost =
+            bend ? (400.0 * *bend) + (0.02 * std::abs(static_cast<double>(k))) : 1e9;
+        if (cost < bestCost)
+        {
+            bestCost = cost;
+            best     = wanted + k;
+        }
+    }
+    return best;
+}
+
+/// A platform, by the sample its middle is at.
+struct PlannedPlatform
+{
+    std::ptrdiff_t at = 0;
+    RailPlatform   platform;
+};
+
+std::vector<PlannedPlatform> planPlatforms(const HabitatSpec& spec, const LandBand& band,
+                                           const std::vector<Sounding>&      soundings,
+                                           const std::vector<PlannedBridge>& bridges, double step)
+{
+    const auto   n       = static_cast<std::ptrdiff_t>(soundings.size());
+    const double lengthM = (spec.railway.carsPerTrain * kCarPitchM) + kPlatformSpareM;
+    const auto   half    = static_cast<std::ptrdiff_t>(std::ceil(0.5 * lengthM / step));
+    std::vector<PlannedPlatform> platforms;
+    const auto                   left = [&](std::ptrdiff_t i) {
+        const Vec2d ahead = soundings[wrapped(i + 1, soundings.size())].plan -
+                            soundings[wrapped(i - 1, soundings.size())].plan;
+        return Vec2d(ahead.y, -ahead.x);  // the plan's x is left of its y
+    };
+    for (const TownSite& town : spec.settlements.towns)
+    {
+        // The station stands where the line passes nearest the town, on the town's side.
+        std::ptrdiff_t nearest = 0;
+        double         away    = 1e9;
+        const auto     toTown  = [&](std::ptrdiff_t i) {
+            const Vec2d& p = soundings[wrapped(i, soundings.size())].plan;
+            return Vec2d(town.acrossM - p.x,
+                         std::remainder(town.alongM - p.y, band.alongLengthM()));
+        };
+        for (std::ptrdiff_t i = 0; i < n; ++i)
+        {
+            if (const double d = glm::length(toTown(i)); d < away)
+            {
+                away    = d;
+                nearest = i;
+            }
+        }
+        if (away > kTownReachM)
+        {
+            continue;
+        }
+        const auto reach = static_cast<std::ptrdiff_t>(110.0 / step);
+        if (const auto at = placePlatform(soundings, bridges, nearest, reach, half))
+        {
+            platforms.push_back(
+                {.at       = static_cast<std::ptrdiff_t>(wrapped(*at, soundings.size())),
+                 .platform = {.lengthM  = lengthM,
+                              .side     = glm::dot(toTown(*at), left(*at)) >= 0.0 ? 1.0 : -1.0,
+                              .building = true,
+                              .name     = {}}});
+        }
+    }
+    // Halts out in the country, where the stations are far apart.
+    std::ranges::sort(platforms, {}, &PlannedPlatform::at);
+    const std::vector<PlannedPlatform> stations = platforms;
+    const std::size_t                  gaps     = std::max<std::size_t>(stations.size(), 1);
+    for (std::size_t g = 0; g < gaps; ++g)
+    {
+        const std::ptrdiff_t from = stations.empty() ? 0 : stations[g].at;
+        std::ptrdiff_t       gap  = n;
+        if (stations.size() > 1)
+        {
+            gap = (stations[(g + 1) % stations.size()].at - from + n) % n;
+        }
+        const int halts = static_cast<int>(static_cast<double>(gap) * step / kHaltEveryM);
+        for (int k = stations.empty() ? 0 : 1; k < halts + (stations.empty() ? 0 : 1); ++k)
+        {
+            const std::ptrdiff_t wanted = from + (gap * k / (halts + (stations.empty() ? 0 : 1)));
+            const auto           reach  = static_cast<std::ptrdiff_t>(260.0 / step);
+            if (const auto at = placePlatform(soundings, bridges, wanted, reach, half))
+            {
+                platforms.push_back(
+                    {.at       = static_cast<std::ptrdiff_t>(wrapped(*at, soundings.size())),
+                     .platform = {.lengthM  = lengthM,
+                                  .side     = k % 2 == 0 ? 1.0 : -1.0,
+                                  .building = false,
+                                  .name     = {}}});
+            }
+        }
+    }
+    std::ranges::sort(platforms, {}, &PlannedPlatform::at);
+    return platforms;
+}
+
+// ---- Finding the track from a place on the land
+// --------------------------------------------------
+
+/// The nearest of the track's segments to a point on the plan.
+struct NearSegment
+{
+    double      distance = 1e9;
+    std::size_t index    = 0;    // of the point it starts at
+    double      t        = 0.0;  // along it
+    double      side     = 1.0;  // +1 when the point is to its left
+};
+
+std::size_t cellOf(const TramLine& line, double y)
+{
+    const double length = line.band.alongLengthM();
+    double       into   = std::fmod(y - line.band.alongMinM, length);
+    into                = into < 0.0 ? into + length : into;
+    return std::min(static_cast<std::size_t>(into / line.cellM), line.cells.size() - 1);
+}
+
+/// `wantBanked`: only segments that lie on the ground.
+NearSegment nearestSegment(const TramLine& line, const Vec2d& p, double withinM, bool wantBanked)
+{
+    NearSegment  best;
+    const double length = line.band.alongLengthM();
+    const auto   reach  = static_cast<std::ptrdiff_t>(std::ceil(withinM / line.cellM)) + 1;
+    const auto   middle = static_cast<std::ptrdiff_t>(cellOf(line, p.y));
+    for (std::ptrdiff_t c = middle - reach; c <= middle + reach; ++c)
+    {
+        for (const std::uint32_t index : line.cells[wrapped(c, line.cells.size())])
+        {
+            const TrackPoint& a = line.track[index];
+            const TrackPoint& b = line.track[index + 1];
+            if (wantBanked && (a.carried || b.carried))
+            {
+                continue;
+            }
+            const Vec2d  ab = b.plan - a.plan;
+            const Vec2d  ap(p.x - a.plan.x, std::remainder(p.y - a.plan.y, length));
+            const double t =
+                std::clamp(glm::dot(ap, ab) / std::max(glm::dot(ab, ab), 1e-9), 0.0, 1.0);
+            const double d = glm::length(ap - (ab * t));
+            if (d < best.distance)
+            {
+                best = {.distance = d,
+                        .index    = index,
+                        .t        = t,
+                        .side     = (ab.y * ap.x) - (ab.x * ap.y) >= 0.0 ? 1.0 : -1.0};
+            }
+        }
+    }
+    return best;
+}
+
+/// The level ground beside the track at a point along the line, on one side of it: how wide it is,
+/// and how far it is raised behind a platform's edge, so that one walks off it on the level.
+struct Shelf
+{
+    double widthM = kFormationHalfM;
+    double raiseM = 0.0;
+};
+
+Shelf shelfAt(const TramLine& line, double alongM, double side)
+{
+    Shelf shelf;
+    for (const RailPlatform& platform : line.platforms)
+    {
+        if (platform.side * side < 0.0)
+        {
+            continue;
+        }
+        const double away  = std::abs(std::remainder(alongM - platform.alongM, line.lengthM));
+        const double there = 1.0 - glm::smoothstep((0.5 * platform.lengthM) + 1.0,
+                                                   (0.5 * platform.lengthM) + 16.0, away);
+        const double depth = platform.building ? kStationDepthM : kHaltDepthM;
+        shelf.widthM       = std::max(shelf.widthM, std::lerp(kFormationHalfM, depth, there));
+        shelf.raiseM = std::max(shelf.raiseM, there * (kFormationDropM + kPlatformRiseM - 0.06));
+    }
+    return shelf;
+}
+
+}  // namespace
+
+bool nearRailway(const TramLine& line, double z, double theta, double clearM)
+{
+    if (line.cells.empty())
+    {
+        return false;
+    }
+    return nearestSegment(line, line.band.toPlan(z, theta), clearM, false).distance < clearM;
+}
+
+TramLine planRailway(const HabitatGeometry& geometry, const TerrainGrid& grid, const LandBand& band)
+{
+    const HabitatSpec& spec = geometry.spec();
+    TramLine           line;
+    line.kind         = LineKind::LOOP;
+    line.valley       = band.index;
+    line.radiusM      = band.radiusM;
+    line.drawn        = true;
+    line.band         = band;
+    line.carsPerTrain = spec.railway.carsPerTrain;
+    line.topSpeed     = kLineSpeedMS;
+    if (spec.railway.route.size() < 3)
+    {
+        return line;
+    }
+    Vec2d              lap(0.0);
+    std::vector<Vec2d> route = drawRoute(spec.railway.route, band.alongLengthM(), lap);
+    easeCorners(route, lap);
+    respace(route, lap);
+    for (int pass = 0; pass < 3; ++pass)
+    {
+        followLand(route, lap, geometry, grid, band, spec.railway.route);
+        easeCorners(route, lap);
+        respace(route, lap);
+    }
+    const std::size_t n      = route.size();
+    double            length = 0.0;
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        length += glm::distance(route[i], routeAt(route, lap, static_cast<std::ptrdiff_t>(i) + 1));
+    }
+    const double                 step      = length / static_cast<double>(n);
+    std::vector<Sounding>        soundings = soundRoute(geometry, grid, band, route, lap);
+    std::vector<PlannedBridge>   bridges   = bridgeWater(soundings, step);
+    std::vector<PlannedPlatform> platforms = planPlatforms(spec, band, soundings, bridges, step);
+    for (const PlannedPlatform& planned : platforms)
+    {
+        const auto half =
+            static_cast<std::ptrdiff_t>(std::ceil(0.5 * planned.platform.lengthM / step)) + 2;
+        for (std::ptrdiff_t i = planned.at - half; i <= planned.at + half; ++i)
+        {
+            soundings[wrapped(i, n)].grade = kPlatformGrade;
+        }
+    }
+    const std::vector<double> height = alignment(soundings, step);
+    bridgeHollows(bridges, soundings, height, step);
+
+    // The points it is built from, and the lap closed.
+    std::vector<bool> carried(n, false);
+    for (const PlannedBridge& planned : bridges)
+    {
+        for (std::ptrdiff_t i = planned.stretch.from; i <= planned.stretch.to; ++i)
+        {
+            carried[wrapped(i, n)] = true;
+        }
+    }
+    line.track.reserve(n + 1);
+    double along = 0.0;
+    for (std::size_t i = 0; i <= n; ++i)
+    {
+        const std::size_t k    = i % n;
+        const Vec2d       plan = routeAt(route, lap, static_cast<std::ptrdiff_t>(i));
+        const SurfaceSpot spot = band.toSurface(plan);
+        const double      base = geometry.profile().radiusAt(spot.z).value_or(geometry.radius());
+        const double      r    = base - height[k];
+        const Vec3d       at(r * std::cos(spot.theta), r * std::sin(spot.theta), spot.z);
+        along += i > 0 ? glm::distance(at, line.track.back().position) : 0.0;
+        line.track.push_back({.position     = i < n ? at : line.track.front().position,
+                              .alongM       = along,
+                              .railHeightM  = height[k],
+                              .aboveGroundM = height[k] - kFormationDropM - soundings[k].ground,
+                              .carried      = carried[k],
+                              .planM        = step * static_cast<double>(i),
+                              .plan         = plan});
+    }
+    line.lengthM   = along;
+    line.passesAtS = spec.railway.trainPassesAtS;
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        // Where the route first gets as far along the band as the file says.
+        const double from =
+            std::remainder(route[i].y - spec.railway.showAlongM, band.alongLengthM());
+        const double on =
+            std::remainder(line.track[i + 1].plan.y - spec.railway.showAlongM, band.alongLengthM());
+        if (from <= 0.0 && on > 0.0 && on - from < 100.0)
+        {
+            line.showAlongM =
+                std::lerp(line.track[i].alongM, line.track[i + 1].alongM, -from / (on - from));
+            break;
+        }
+    }
+    line.theta = HabitatGeometry::angleOf(line.track.front().position);
+    line.z     = line.track.front().position.z;
+
+    const auto alongOf = [&](std::ptrdiff_t i) { return line.track[wrapped(i, n)].alongM; };
+    for (const PlannedBridge& planned : bridges)
+    {
+        RailBridge bridge = planned.bridge;
+        bridge.fromM      = alongOf(planned.stretch.from);
+        bridge.toM        = alongOf(planned.stretch.to);
+        bridge.toM += bridge.toM < bridge.fromM ? line.lengthM : 0.0;
+        line.bridges.push_back(bridge);
+    }
+    std::ranges::sort(line.bridges, {}, &RailBridge::fromM);
+    for (const PlannedPlatform& planned : platforms)
+    {
+        line.platforms.push_back(planned.platform);
+        line.platforms.back().alongM = alongOf(planned.at);
+    }
+
+    line.cells.resize(
+        static_cast<std::size_t>(std::max(1.0, std::floor(band.alongLengthM() / line.cellM))));
+    line.cellM = band.alongLengthM() / static_cast<double>(line.cells.size());
+    for (std::uint32_t i = 0; i < n; ++i)
+    {
+        const std::size_t from = cellOf(line, line.track[i].plan.y);
+        const std::size_t to   = cellOf(line, line.track[i + 1].plan.y);
+        line.cells[from].push_back(i);
+        if (to != from)
+        {
+            line.cells[to].push_back(i);
+        }
+    }
+    return line;
+}
+
+// ---- Earthworks ---------------------------------------------------------------------------------
+
+namespace
+{
+
+/// The ground beside the track once it has been cut or banked, `run` metres out from the edge of
+/// the level strip: the bank's or the cutting's slope until it meets the land as it was.
+double earthwork(double natural, double formation, double run)
+{
+    const double out  = std::max(run, 0.0);
+    const double soil = std::min(out, kRockFromM) / kCutSlope;
+    const double rock = std::max(out - kRockFromM, 0.0) / kRockSlope;
+    return std::clamp(natural, formation - (out / kBankSlope), formation + soil + rock);
+}
+
+}  // namespace
+
+void gradeForRailway(TerrainGrid& grid, const TramLine& line)
+{
+    if (line.track.size() < 2 || line.cells.empty())
+    {
+        return;
+    }
+    const TerrainGridLayout& layout  = grid.layout;
+    const auto               rows    = static_cast<std::int64_t>(layout.rows());
+    const auto               columns = static_cast<std::int64_t>(layout.columns);
+    double                   deepest = 0.0;
+    for (const TrackPoint& point : line.track)
+    {
+        deepest = std::max(deepest, point.carried ? 0.0 : std::abs(point.aboveGroundM));
+    }
+    const double reach   = kStationDepthM + (kBankSlope * (deepest + 2.0));
+    const auto   rowsOut = static_cast<std::int64_t>(std::ceil(reach / layout.cellU));
+    const auto   colsOut = static_cast<std::int64_t>(std::ceil(reach / layout.cellArcM)) + 1;
+
+    // Every grid point near the track, once each, from the land as it was found.
+    std::vector<bool> seen(grid.heights.size(), false);
+    struct Change
+    {
+        std::uint32_t column = 0;
+        std::uint32_t row    = 0;
+        double        height = 0.0;
+        double        woods  = 1.0;  // how much of them is left
+    };
+    std::vector<Change> changes;
+    for (std::size_t i = 0; i + 1 < line.track.size(); i += 2)
+    {
+        const TrackPoint& point = line.track[i];
+        const Vec2d cell = grid.cellAt(point.position.z, HabitatGeometry::angleOf(point.position));
+        const auto  row  = static_cast<std::int64_t>(std::llround(cell.y));
+        const auto  column = static_cast<std::int64_t>(std::llround(cell.x));
+        for (std::int64_t r = std::max<std::int64_t>(row - rowsOut, 0);
+             r <= std::min(row + rowsOut, rows - 1); ++r)
+        {
+            const auto z = static_cast<double>(grid.profile[static_cast<std::size_t>(r)].x);
+            for (std::int64_t c = column - colsOut; c <= column + colsOut; ++c)
+            {
+                const auto at = static_cast<std::uint32_t>(((c % columns) + columns) % columns);
+                const std::size_t index = (static_cast<std::size_t>(r) * layout.columns) + at;
+                if (seen[index])
+                {
+                    continue;
+                }
+                seen[index]          = true;
+                const Vec2d       p  = line.band.toPlan(z, layout.theta(at));
+                const NearSegment on = nearestSegment(line, p, reach, true);
+                if (on.distance > reach)
+                {
+                    continue;
+                }
+                const auto        natural = grid.height(at, static_cast<std::uint32_t>(r));
+                const TrackPoint& a       = line.track[on.index];
+                const TrackPoint& b       = line.track[on.index + 1];
+                const double      formation =
+                    std::lerp(a.railHeightM, b.railHeightM, on.t) - kFormationDropM;
+                const double alongM = std::lerp(a.alongM, b.alongM, on.t);
+                const Shelf  shelf  = shelfAt(line, alongM, on.side);
+                const double raised = on.distance > kRaisedFromM ? shelf.raiseM : 0.0;
+                // Round the end of a bank, under the first span of a bridge, there is no level
+                // strip: the bank comes straight down in a cone.
+                const bool beyond =
+                    nearestSegment(line, p, reach, false).distance < on.distance - 0.05;
+                const double run    = on.distance - (beyond ? 0.0 : shelf.widthM);
+                double       height = earthwork(natural, formation + raised, run);
+                const double water  = grid.waterLevelAtRow(static_cast<std::uint32_t>(r));
+                if (natural < water)
+                {
+                    height = natural;  // nothing is tipped into the lake
+                }
+                // The woods stand back from the track and from its cuttings, thinning out toward
+                // them rather than ending at a line.
+                const double beside = glm::smoothstep(kVergeM, kVergeM + 13.0, run);
+                const double dug    = 1.0 - glm::smoothstep(0.02, 0.9, std::abs(height - natural));
+                changes.push_back({.column = at,
+                                   .row    = static_cast<std::uint32_t>(r),
+                                   .height = height,
+                                   .woods  = std::min(beside, dug)});
+            }
+        }
+    }
+    // The land cover has a quarter of the points; each keeps the least of what its corners leave.
+    std::vector<double> left(static_cast<std::size_t>(grid.coverRows) * grid.coverColumns, 1.0);
+    for (const Change& change : changes)
+    {
+        grid.setHeight(change.column, change.row, change.height);
+        const std::size_t row    = std::min(change.row / 2, grid.coverRows - 1);
+        const std::size_t column = (change.column / 2) % grid.coverColumns;
+        double&           woods  = left[(row * grid.coverColumns) + column];
+        woods                    = std::min(woods, change.woods);
+    }
+    for (std::size_t i = 0; i < left.size(); ++i)
+    {
+        if (left[i] < 1.0)
+        {
+            grid.cover[i * 4] = static_cast<std::uint8_t>(std::lround(grid.cover[i * 4] * left[i]));
+        }
+    }
+}
+
+// ---- The timetable ------------------------------------------------------------------------------
+
+namespace
+{
+
+/// The timetable for one lap at a top speed: how fast the line lets a train go everywhere, how soon
+/// it can slow for that, and the waits at the platforms. Starts from the first platform's departure
+/// if there is one, so the lap begins where a train stands still.
+std::vector<TimetableKnot> timeLap(const TramLine& line, double topSpeed, double spareS)
+{
+    // Where it has to be how fast: at every point of the track, and at every stop.
+    struct Mark
+    {
+        double alongM = 0.0;
+        double speed  = 0.0;
+        double dwellS = 0.0;
+    };
+    std::vector<Mark> marks;
+    const auto        n = line.track.size() - 1;
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const auto   at = static_cast<std::ptrdiff_t>(i);
+        const Vec3d& a  = line.track[wrapped(at - 3, n)].position;
+        const Vec3d& b  = line.track[i].position;
+        const Vec3d& c  = line.track[wrapped(at + 3, n)].position;
+        // Only the turning across the land counts: the land's own curve is what holds you down.
+        const Vec3d  up   = HabitatGeometry::localUp(b);
+        const Vec3d  turn = glm::cross(b - a, c - b);
+        const double bend = 2.0 * std::abs(glm::dot(turn, up)) /
+                            (glm::distance(a, b) * glm::distance(b, c) * glm::distance(a, c));
+        marks.push_back({.alongM = line.track[i].alongM,
+                         .speed  = std::min(topSpeed, std::sqrt(kSideMS2 / std::max(bend, 1e-6)))});
+    }
+    for (const TramStop& stop : line.stops)
+    {
+        marks.push_back({.alongM = stop.alongM, .speed = 0.0, .dwellS = stop.dwellS + spareS});
+    }
+    std::ranges::stable_sort(marks, {}, &Mark::alongM);
+    // Two at one place: the slower counts.
+    std::vector<Mark> kept;
+    for (const Mark& mark : marks)
+    {
+        if (!kept.empty() && mark.alongM - kept.back().alongM < 1e-6)
+        {
+            kept.back().speed  = std::min(kept.back().speed, mark.speed);
+            kept.back().dwellS = std::max(kept.back().dwellS, mark.dwellS);
+            continue;
+        }
+        kept.push_back(mark);
+    }
+    marks          = std::move(kept);
+    const auto gap = [&](std::size_t i) {
+        const double d = marks[(i + 1) % marks.size()].alongM - marks[i].alongM;
+        return d > 0.0 ? d : d + line.lengthM;
+    };
+    for (int lap = 0; lap < 2; ++lap)
+    {
+        for (std::size_t i = 0; i < marks.size(); ++i)
+        {
+            Mark&        next = marks[(i + 1) % marks.size()];
+            const double v    = marks[i].speed;
+            next.speed = std::min(next.speed, std::sqrt((v * v) + (2.0 * kSpeedUpMS2 * gap(i))));
+        }
+        for (std::size_t i = marks.size(); i-- > 0;)
+        {
+            const double v = marks[(i + 1) % marks.size()].speed;
+            marks[i].speed =
+                std::min(marks[i].speed, std::sqrt((v * v) + (2.0 * kSlowDownMS2 * gap(i))));
+        }
+    }
+    // Through them in order, from the first stop.
+    std::size_t first = 0;
+    while (first < marks.size() && marks[first].dwellS <= 0.0)
+    {
+        ++first;
+    }
+    first = first == marks.size() ? 0 : first;
+    std::vector<TimetableKnot> knots;
+    knots.reserve(marks.size() + line.stops.size() + 1);
+    double timeS = 0.0;
+    for (std::size_t k = 0; k <= marks.size(); ++k)
+    {
+        const std::size_t i     = (first + k) % marks.size();
+        const Mark&       here  = marks[i];
+        const double      along = here.alongM + (first + k >= marks.size() ? line.lengthM : 0.0);
+        if (k > 0)
+        {
+            const Mark& before = marks[(first + k - 1) % marks.size()];
+            timeS += 2.0 * gap((first + k - 1) % marks.size()) /
+                     std::max(before.speed + here.speed, 1e-3);
+        }
+        knots.push_back({.timeS = timeS, .alongM = along, .speedMS = here.speed});
+        if (here.dwellS > 0.0 && k < marks.size())
+        {
+            timeS += here.dwellS;
+            knots.push_back({.timeS = timeS, .alongM = along, .speedMS = here.speed});
+        }
+    }
+    return knots;
+}
+
+/// When a train's middle is first at a place, seconds into its lap.
+double timeAt(const std::vector<TimetableKnot>& knots, double alongM, double lengthM)
+{
+    double where = alongM;
+    while (where < knots.front().alongM)
+    {
+        where += lengthM;
+    }
+    while (where > knots.back().alongM)
+    {
+        where -= lengthM;
+    }
+    for (std::size_t i = 0; i + 1 < knots.size(); ++i)
+    {
+        const TimetableKnot& a = knots[i];
+        const TimetableKnot& b = knots[i + 1];
+        if (where > b.alongM)
+        {
+            continue;
+        }
+        const double span = b.alongM - a.alongM;
+        if (span <= 1e-9)
+        {
+            return a.timeS;
+        }
+        // Speeding up or slowing down evenly from a to b.
+        const double push  = ((b.speedMS * b.speedMS) - (a.speedMS * a.speedMS)) / (2.0 * span);
+        const double run   = where - a.alongM;
+        const double speed = std::sqrt(std::max(0.0, (a.speedMS * a.speedMS) + (2.0 * push * run)));
+        return a.timeS + (2.0 * run / std::max(a.speedMS + speed, 1e-6));
+    }
+    return knots.back().timeS;
+}
+
+/// Where a train is on its lap, `timeS` seconds into it.
+TimetableKnot runningAt(const std::vector<TimetableKnot>& knots, double timeS)
+{
+    const auto after = std::ranges::upper_bound(knots, timeS, {}, &TimetableKnot::timeS);
+    if (after == knots.begin())
+    {
+        return knots.front();
+    }
+    if (after == knots.end())
+    {
+        return knots.back();
+    }
+    const TimetableKnot& a    = *(after - 1);
+    const TimetableKnot& b    = *after;
+    const double         span = b.timeS - a.timeS;
+    const double         into = timeS - a.timeS;
+    const double         push = span > 1e-9 ? (b.speedMS - a.speedMS) / span : 0.0;
+    return {.timeS   = timeS,
+            .alongM  = a.alongM + (into * (a.speedMS + (0.5 * push * into))),
+            .speedMS = a.speedMS + (push * into)};
+}
+
+}  // namespace
+
+void timeRailway(TramLine& line, const Settlements& settlements)
+{
+    line.stops.clear();
+    line.timetable.clear();
+    if (line.track.size() < 2)
+    {
+        return;
+    }
+    for (RailPlatform& platform : line.platforms)
+    {
+        // Named after the town it serves; a halt after whatever is nearest.
+        const TrackPoint  here    = pointAlong(line, platform.alongM);
+        const Settlement* nearest = nullptr;
+        double            away    = 1e9;
+        for (const Settlement& place : settlements.places)
+        {
+            const double d = glm::distance(place.plane.point(Vec2d(0.0), 0.0), here.position) +
+                             (place.kind == SettlementKind::TOWN ? 0.0 : 400.0);
+            if (d < away)
+            {
+                away    = d;
+                nearest = &place;
+            }
+        }
+        platform.name = nearest != nullptr ? nearest->name : std::string("Halt");
+        line.stops.push_back({.name     = platform.name,
+                              .alongM   = platform.alongM,
+                              .position = here.position,
+                              .dwellS   = platform.building ? kStationS : kHaltS});
+    }
+    std::ranges::stable_sort(line.stops, {}, &TramStop::alongM);
+
+    // The lap divides the hour, so nothing jumps when the animation clock starts again, and there
+    // is always a train somewhere near. The top speed is what makes it come out.
+    const auto   lapS   = [&](double speed) { return timeLap(line, speed, 0.0).back().timeS; };
+    const double laps   = std::max(1.0, std::round(kClockRoundS / lapS(kLineSpeedMS)));
+    const double wanted = kClockRoundS / laps;
+    double       slow   = 0.6 * kLineSpeedMS;
+    double       fast   = 1.4 * kLineSpeedMS;
+    for (int i = 0; i < 40; ++i)
+    {
+        const double middle                   = 0.5 * (slow + fast);
+        (lapS(middle) > wanted ? slow : fast) = middle;
+    }
+    line.topSpeed  = fast;
+    line.timetable = timeLap(line, line.topSpeed, 0.0);
+    if (!line.stops.empty())
+    {
+        // Whatever is still over is spent at the platforms; a lap that is too long stays so.
+        const double spare = std::max(0.0, wanted - line.timetable.back().timeS) /
+                             static_cast<double>(line.stops.size());
+        line.timetable     = timeLap(line, line.topSpeed, spare);
+    }
+    line.journeyS = line.timetable.back().timeS;
+    line.trams    = std::max(1, static_cast<int>(std::round(line.journeyS / kHeadwayS)));
+    line.phaseS   = line.passesAtS >= 0.0
+                        ? timeAt(line.timetable, line.showAlongM, line.lengthM) - line.passesAtS
+                        : 0.0;
+}
+
+void addTrains(std::vector<Tram>& cars, const TramLine& line, std::size_t index, double seconds)
+{
+    if (line.timetable.size() < 2)
+    {
+        return;
+    }
+    for (int which = 0; which < line.trams; ++which)
+    {
+        const double share = static_cast<double>(which) / line.trams;
+        double into = std::fmod(seconds + line.phaseS + (share * line.journeyS), line.journeyS);
+        into        = into < 0.0 ? into + line.journeyS : into;
+        const TimetableKnot now   = runningAt(line.timetable, into);
+        bool                still = false;
+        std::size_t         stop  = 0;
+        for (std::size_t s = 0; s < line.stops.size() && now.speedMS < 1e-9; ++s)
+        {
+            if (std::abs(std::remainder(line.stops[s].alongM - now.alongM, line.lengthM)) < 0.01)
+            {
+                still = true;
+                stop  = s;
+            }
+        }
+        for (int c = 0; c < line.carsPerTrain; ++c)
+        {
+            const double middle = now.alongM + (((0.5 * (line.carsPerTrain - 1)) - c) * kCarPitchM);
+            const RailFrame front = railFrameAt(line, middle + kBogieFromMiddle);
+            const RailFrame back  = railFrameAt(line, middle - kBogieFromMiddle);
+            const Vec3d     ahead = glm::normalize(front.position - back.position);
+            const bool      last  = c > 0 && c + 1 == line.carsPerTrain;
+            Tram            car{.line     = index,
+                                .position = (front.position + back.position) * 0.5,
+                                .forward  = last ? -ahead : ahead,
+                                .speedMS  = now.speedMS,
+                                .alongM   = pointAlong(line, middle).alongM,
+                                .atStop   = still,
+                                .stop     = stop};
+            car.kind          = c == 0 || last ? CarKind::DRIVING : CarKind::COACH;
+            car.train         = static_cast<std::uint32_t>(which);
+            car.car           = static_cast<std::uint32_t>(c);
+            car.last          = last;
+            car.bogies        = {last ? back.position : front.position,
+                                 last ? front.position : back.position};
+            car.bogiesForward = {last ? -back.ahead : front.ahead,
+                                 last ? -front.ahead : back.ahead};
+            cars.push_back(car);
+        }
+    }
+}
+
+// ---- Places on it -------------------------------------------------------------------------------
+
+RailFrame railFrameAt(const TramLine& line, double alongM)
+{
+    const TrackPoint here = pointAlong(line, alongM);
+    // The way the track runs is taken over a few metres, so it turns smoothly from one straight
+    // piece of rail to the next.
+    const TrackPoint before = pointAlong(line, alongM - 2.0);
+    const TrackPoint after  = pointAlong(line, alongM + 2.0);
+    const Vec3d      step   = after.position - before.position;
+    RailFrame        frame;
+    frame.position = here.position;
+    frame.ahead    = glm::length(step) > 1e-6 ? glm::normalize(step) : Vec3d(0.0, 0.0, 1.0);
+    frame.side = glm::normalize(glm::cross(HabitatGeometry::localUp(here.position), frame.ahead));
+    frame.up   = glm::cross(frame.ahead, frame.side);
+    return frame;
+}
+
+std::optional<SeatView> seatView(const std::vector<TramLine>& lines, const TrainSeat& seat,
+                                 double seconds)
+{
+    if (seat.line >= lines.size() || !lines[seat.line].drawn)
+    {
+        return std::nullopt;
+    }
+    std::vector<Tram> cars;
+    addTrains(cars, lines[seat.line], seat.line, seconds);
+    for (const Tram& car : cars)
+    {
+        if (static_cast<int>(car.train) != seat.train || static_cast<int>(car.car) != seat.car)
+        {
+            continue;
+        }
+        const Vec3d ahead = car.last ? -car.forward : car.forward;
+        const Vec3d side =
+            glm::normalize(glm::cross(HabitatGeometry::localUp(car.position), ahead));
+        const Vec3d up = glm::cross(ahead, side);
+        return SeatView{.eye     = car.position + (side * seat.x) + (ahead * seat.z) +
+                                   (up * (kCarFloorM + seat.eyeM)),
+                        .forward = ahead,
+                        .up      = up,
+                        .speedMS = car.speedMS,
+                        .atStop  = car.atStop};
+    }
+    return std::nullopt;
+}
+
+StopStand standAt(const TramLine& line, const TramStop& stop)
+{
+    const RailFrame frame = railFrameAt(line, stop.alongM);
+    for (const RailPlatform& platform : line.platforms)
+    {
+        if (std::abs(platform.alongM - stop.alongM) < 1.0)
+        {
+            return {.position = frame.at(platform.side * (kPlatformEdgeM + 1.7), kPlatformRiseM),
+                    .along    = frame.ahead};
+        }
+    }
+    return {.position = frame.at(4.4, 0.0), .along = frame.ahead};
+}
+
+}  // namespace StarshipSimulator

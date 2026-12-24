@@ -22,6 +22,7 @@
 #include "StarshipSimulator/core/physics/colliders.h"
 #include "StarshipSimulator/core/procgen/people.h"
 #include "StarshipSimulator/core/procgen/props.h"
+#include "StarshipSimulator/core/procgen/railway.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/transit.h"
 #include "StarshipSimulator/core/procgen/trees.h"
@@ -1056,7 +1057,7 @@ void PhysicsWorld::setPeople(std::span<const Person> people, const Vec3d& focus,
 
 void PhysicsWorld::setTrams(std::span<const Tram> trams, const Vec3d& focus, double radiusM)
 {
-    constexpr std::size_t kMaxSolidTrams = 6;
+    constexpr std::size_t kMaxSolidTrams = 12;
 
     Impl&        world   = *impl_;
     const double reachSq = radiusM * radiusM;
@@ -1078,9 +1079,18 @@ void PhysicsWorld::setTrams(std::span<const Tram> trams, const Vec3d& focus, dou
         const Vec3d up    = HabitatGeometry::localUp(tram.position);
         const Vec3d ahead = glm::normalize(tram.forward - (up * glm::dot(tram.forward, up)));
         const Vec3d side  = glm::cross(up, ahead);
-        pool.positions.push_back(tram.lift ? tram.position
-                                           : tram.position + (up * (0.5 * kTramBodyHeightM)));
-        pool.orientations.push_back(glm::normalize(glm::quat_cast(Mat3d(side, up, ahead))));
+        const Quatd turn  = glm::normalize(glm::quat_cast(Mat3d(side, up, ahead)));
+        // A train's car is longer than a tram: two of them, end over end.
+        const bool   car    = tram.kind == CarKind::DRIVING || tram.kind == CarKind::COACH;
+        const double spread = 0.5 * (kCarBodyLengthM - kTramBodyLengthM);
+        for (const double way :
+             car ? std::vector<double>{-spread, spread} : std::vector<double>{0.0})
+        {
+            pool.positions.push_back(tram.lift ? tram.position
+                                               : tram.position + (up * (0.5 * kTramBodyHeightM)) +
+                                                     (ahead * way));
+            pool.orientations.push_back(turn);
+        }
     }
     world.fitPool(world.trams, world.tramShape(), 0.9F, kMaxSolidTrams);
     world.fitPool(world.lifts, world.liftShape(), 0.9F, kMaxSolidTrams);

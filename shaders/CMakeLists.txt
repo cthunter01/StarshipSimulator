@@ -37,4 +37,6 @@ StarshipSimulator_add_shaders(StarshipSimulator_shaders
         transit.vert
         tree.frag
         tree.vert
-        water.frag)
+        water.frag
+        wire.frag
+        wire.vert)

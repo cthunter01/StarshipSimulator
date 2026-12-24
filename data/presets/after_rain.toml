@@ -85,9 +85,10 @@ heading_deg = 0.0
 half_length_m = 170.0
 half_width_m = 110.0
 
-# Out of the woods, over the narrows in front of the town, and on round the world.
+# Out of the woods, over the narrows in front of the town, along above the upper basin, through the
+# gorge beside the river, and on round the world.
 [habitat.railway]
-route = [[-700, -5600], [-760, -4480], [-600, -3300], [-150, -2000], [-50, -600], [-150, 600], [0, 1350], [160, 1690], [400, 1795], [630, 1812], [790, 1845], [840, 1960], [820, 2180], [680, 2500], [300, 3200], [-100, 4300], [-500, 5500]]
+route = [[-700, -5600], [-760, -4480], [-600, -3300], [-150, -2000], [-50, -600], [-150, 600], [0, 1350], [160, 1690], [400, 1795], [630, 1812], [735, 1820], [789, 1872], [806, 1965], [800, 2100], [758, 2220], [700, 2320], [678, 2400], [656, 2500], [634, 2600], [611, 2700], [587, 2800], [562, 2900], [540, 3020], [450, 3220], [250, 3620], [-60, 4180], [-360, 4800], [-480, 5010], [-560, 5500]]
 train_passes_at_s = 9.0
 show_along_m = 1800.0
 cars_per_train = 4

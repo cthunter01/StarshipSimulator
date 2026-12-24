@@ -192,6 +192,15 @@ TransitPass::TransitPass(SDL_GPUDevice* device, const ShaderLibrary& shaders,
     description.depth                                               = DepthMode::TEST_WRITE;
     pipeline_ = createPipeline(device, description, "transit");
     shadow_ = createPipeline(device, shadowVariant(description, depthOnly.get()), "transit shadow");
+
+    const GpuShader wireVertex   = shaders.load("wire.vert");
+    const GpuShader wireFragment = shaders.load("wire.frag");
+    description.vertexShader     = wireVertex.get();
+    description.fragmentShader   = wireFragment.get();
+    description.cull             = SDL_GPU_CULLMODE_NONE;
+    description.depth            = DepthMode::TEST_ONLY;
+    description.blend            = BlendMode::ALPHA;
+    wires_                       = createPipeline(device, description, "wires");
 }
 
 DrawStats TransitPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
@@ -227,7 +236,7 @@ DrawStats TransitPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* p
 void TransitPass::drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
                              const GpuTransit& transit, const gpu::FrameUniforms& light) const
 {
-    if (transit.draws().empty())
+    if (transit.shadowDraws().empty())
     {
         return;
     }
@@ -241,7 +250,33 @@ void TransitPass::drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
                              static_cast<Uint32>(vertexBuffers.size()));
     SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
     SDL_PushGPUVertexUniformData(commands, 0, &light, sizeof(light));
-    for (const TransitDraw& d : transit.draws())
+    for (const TransitDraw& d : transit.shadowDraws())
+    {
+        SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex,
+                                     d.vertexOffset, d.firstInstance);
+    }
+}
+
+void TransitPass::drawWires(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                            const GpuTransit& transit, const HabitatFrame& view) const
+{
+    if (transit.wireDraws().empty())
+    {
+        return;
+    }
+    const std::array<SDL_GPUBufferBinding, 2> vertexBuffers{{
+        {.buffer = transit.vertices(), .offset = 0},
+        {.buffer = transit.instances(), .offset = 0},
+    }};
+    const SDL_GPUBufferBinding                indices{.buffer = transit.indices(), .offset = 0};
+    SDL_BindGPUGraphicsPipeline(pass, wires_.get());
+    SDL_BindGPUVertexBuffers(pass, 0, vertexBuffers.data(),
+                             static_cast<Uint32>(vertexBuffers.size()));
+    SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+    SDL_PushGPUVertexUniformData(commands, 0, view.frame, sizeof(gpu::FrameUniforms));
+    SDL_PushGPUFragmentUniformData(commands, 0, view.frame, sizeof(gpu::FrameUniforms));
+    SDL_PushGPUFragmentUniformData(commands, 1, view.habitat, sizeof(gpu::HabitatUniforms));
+    for (const TransitDraw& d : transit.wireDraws())
     {
         SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex,
                                      d.vertexOffset, d.firstInstance);
