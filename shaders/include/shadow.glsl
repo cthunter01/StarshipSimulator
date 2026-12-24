@@ -147,16 +147,19 @@ float treeShadow(vec3 cameraRelative, vec3 normal, int beam)
                           length(vec3(frame.viewProjection[0][1], frame.viewProjection[1][1],
                                       frame.viewProjection[2][1])));
     float footprint = 0.7 * pixelM * length(cameraRelative);
-    float hand      = smoothstep(0.80, 0.985, edge);  // over to the next cascade
+    float hand      = smoothstep(0.86, 0.985, edge);  // over to the next cascade
     float stopped;
     if (cascade == 0)
     {
         // Close by: what stands near the point from the finest map, tall things from the next one,
         // whose texels are as wide as the blur they need.
         float split = 1.9 * shadow.cascades[0].w * s.scale / (shadow.hills.w * s.slant);
-        vec2  fine  = lightStopped(0, s, split, footprint);
         vec2  next  = lightStopped(1, s, split, footprint);
-        stopped     = mix(fine.x, next.x, hand) + next.y;
+        stopped     = next.x + next.y;
+        if (stopped < 0.999)  // deep in the shade there is nothing finer to see
+        {
+            stopped = mix(lightStopped(0, s, split, footprint).x, next.x, hand) + next.y;
+        }
     }
     else
     {
