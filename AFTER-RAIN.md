@@ -47,12 +47,11 @@ RTX 3090 Ti, Vulkan (driver 615.78.8.0), 1920x1080, 4x multisampling, no vsync, 
 | --- | --- | --- |
 | Five views (`--benchmark`) | 6.1 ms | 11.0 ms |
 | The shore, the slowest of them | 10.2 ms | 11.1 ms |
-| The whole crossing (`--benchmark --journey 0`) | 6.6 ms | 12.3 ms |
+| The whole crossing (`--benchmark --journey 0`) | 6.7 ms | 12.6 ms |
 | Five views with `--lighter` | 3.9 ms | 7.0 ms |
 | Island Three | 3.3 ms | 13.1 ms |
 
-The crossing was timed before the last change, which only draws fewer distant trees. No other
-machine has been tried.
+The crossing's worst single frame was 26 ms. No other machine has been tried.
 
 ## Known problems
 
