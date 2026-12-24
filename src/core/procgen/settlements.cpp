@@ -20,12 +20,16 @@
 #include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/colliders.h"
+#include "StarshipSimulator/core/procgen/hill_town.h"
 #include "StarshipSimulator/core/procgen/props.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
+#include "StarshipSimulator/core/procgen/town_plan.h"
 #include "StarshipSimulator/core/procgen/trees.h"
 
 namespace StarshipSimulator
 {
+
+using namespace planning;  // NOLINT(google-build-using-namespace): its own parts
 
 namespace
 {
@@ -33,12 +37,7 @@ namespace
 constexpr double kMainStreetHalfWidth  = 7.0;  // a boulevard, with a row of trees down each side
 constexpr double kStreetHalfWidth      = 3.25;
 constexpr double kCrossStreetHalfWidth = 3.0;
-constexpr double kWaterMarginM         = 8.5;   // buildings keep off the river front path
-constexpr double kWalkwayMarginM       = 60.0;  // and from the windows
-constexpr double kBandEdgeMarginM      = 25.0;  // or from the end walls of a band running round
-constexpr double kTubeEdgeMarginM      = 10.0;  // or the steep walls of a torus's tube
 constexpr double kStationClearM        = 30.0;  // a torus's lift station, beyond its town's end
-constexpr double kMaxFootprintRiseM    = 3.0;   // most height difference under a building
 constexpr double kPromenadeNearM       = 2.0;   // the river front path: this far from the water
 constexpr double kPromenadeFarM        = 7.0;   // ... to this far
 constexpr double kLampSpacingM         = 26.0;
@@ -60,106 +59,6 @@ double wrapAngle(double angle)
     const double wrapped = std::fmod(angle, 2.0 * kPi);
     return wrapped < 0.0 ? wrapped + (2.0 * kPi) : wrapped;
 }
-
-Vec2d rotate90(const Vec2d& v)
-{
-    return {-v.y, v.x};
-}
-
-/// Distance from p to the segment a-b.
-double segmentDistance(const Vec2d& p, const Vec2d& a, const Vec2d& b)
-{
-    const Vec2d  ab = b - a;
-    const double t  = std::clamp(glm::dot(p - a, ab) / std::max(glm::dot(ab, ab), 1e-12), 0.0, 1.0);
-    return glm::length(p - (a + (ab * t)));
-}
-
-/// Signed distance from p to a rectangle (centre, half extents, angle of its x axis).
-double boxDistance(const Vec2d& p, const Vec2d& centre, const Vec2d& half, double angle)
-{
-    const Vec2d axis(std::cos(angle), std::sin(angle));
-    const Vec2d local(glm::dot(p - centre, axis), glm::dot(p - centre, rotate90(axis)));
-    const Vec2d d = glm::abs(local) - half;
-    return glm::length(glm::max(d, Vec2d(0.0))) + std::min(std::max(d.x, d.y), 0.0);
-}
-
-/// The four corners of a footprint on the plan.
-std::array<Vec2d, 4> corners(const Vec2d& centre, const Vec2d& half, double angle)
-{
-    const Vec2d x = Vec2d(std::cos(angle), std::sin(angle)) * half.x;
-    const Vec2d y = rotate90(Vec2d(std::cos(angle), std::sin(angle))) * half.y;
-    return {centre - x - y, centre + x - y, centre + x + y, centre - x + y};
-}
-
-/// Whether two footprints overlap (separating axes); touching is not overlapping.
-bool footprintsOverlap(const Building& a, const Building& b)
-{
-    const auto ca = corners(a.centre, a.halfSize, a.angle);
-    const auto cb = corners(b.centre, b.halfSize, b.angle);
-    for (const double angle : {a.angle, a.angle + (0.5 * kPi), b.angle, b.angle + (0.5 * kPi)})
-    {
-        const Vec2d axis(std::cos(angle), std::sin(angle));
-        double      aLow  = std::numeric_limits<double>::max();
-        double      aHigh = std::numeric_limits<double>::lowest();
-        double      bLow  = aLow;
-        double      bHigh = aHigh;
-        for (std::size_t i = 0; i < 4; ++i)
-        {
-            aLow  = std::min(aLow, glm::dot(ca.at(i), axis));
-            aHigh = std::max(aHigh, glm::dot(ca.at(i), axis));
-            bLow  = std::min(bLow, glm::dot(cb.at(i), axis));
-            bHigh = std::max(bHigh, glm::dot(cb.at(i), axis));
-        }
-        if (aHigh <= bLow + 0.01 || bHigh <= aLow + 0.01)
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
-/// How many of from, from + step, from + 2 step, ... lie below `to` (step > 0).
-int stepsBelow(double from, double to, double step)
-{
-    return to > from ? static_cast<int>(std::ceil((to - from) / step)) : 0;
-}
-
-std::uint8_t toByte(double value)
-{
-    return static_cast<std::uint8_t>(std::lround(std::clamp(value, 0.0, 1.0) * 255.0));
-}
-
-/// Something paved on a town's ground: a street (a capsule) or a rectangle.
-struct Paving
-{
-    bool         box = false;
-    Vec2d        a{0.0};  // capsule: one end; box: centre
-    Vec2d        b{0.0};  // capsule: other end; box: half extents
-    double       halfWidth = 0.0;
-    double       angle     = 0.0;
-    std::uint8_t style     = 0;  // 0 street, 255 stone
-
-    [[nodiscard]] double distance(const Vec2d& p) const
-    {
-        return box ? boxDistance(p, a, b, angle) : segmentDistance(p, a, b) - halfWidth;
-    }
-    [[nodiscard]] Vec2d reachMin() const
-    {
-        return box ? a - Vec2d(glm::length(b)) : glm::min(a, b) - Vec2d(halfWidth);
-    }
-    [[nodiscard]] Vec2d reachMax() const
-    {
-        return box ? a + Vec2d(glm::length(b)) : glm::max(a, b) + Vec2d(halfWidth);
-    }
-};
-
-/// What planning needs to know about the habitat.
-struct Site
-{
-    const HabitatGeometry* geometry  = nullptr;
-    const TerrainGrid*     grid      = nullptr;
-    const Landscape*       landscape = nullptr;
-};
 
 /// A town while it is being laid out: its plan's frame and outline.
 struct TownFrame
@@ -187,112 +86,6 @@ struct TownFrame
         const double r   = std::hypot(x, y);
         return r / (1.0 + (0.12 * std::sin((3.0 * phi) + wobble1)) +
                     (0.06 * std::sin((5.0 * phi) + wobble2)));
-    }
-};
-
-/// Tests a spot on a settlement's plan: on dry, walkable valley floor.
-struct GroundCheck
-{
-    Site       site;
-    FloorPlane plane;
-    int        valley = 0;
-
-    [[nodiscard]] bool dry(const Vec2d& p, double margin) const
-    {
-        const SurfaceSpot spot = plane.surface(p);
-        if (site.landscape->shoreDistance(spot.z, spot.theta, 100.0) < margin)
-        {
-            return false;
-        }
-        const Region region = site.geometry->regionAt(spot.z, spot.theta);
-        return region.kind == RegionKind::LAND && region.index == valley &&
-               distanceToWindow(p) > walkwayMargin();
-    }
-
-    /// How far inside its band a point is: from the window strips beside a valley, or from the
-    /// ends of a band running round the axis.
-    [[nodiscard]] double distanceToWindow(const Vec2d& p) const
-    {
-        const HabitatGeometry& geometry = *site.geometry;
-        const SurfaceSpot      spot     = plane.surface(p);
-        if (plane.axis == BandAxis::AROUND)
-        {
-            const LandBand& band = geometry.band(valley);
-            return band.halfWidthM - std::abs(band.toPlan(spot.z, spot.theta).x);
-        }
-        const double theta  = spot.theta;
-        const double centre = geometry.landCenter(valley);
-        const double off    = std::abs(std::remainder(theta - centre, 2.0 * kPi)) * plane.radius;
-        return (geometry.landHalfAngle() * plane.radius) - off;
-    }
-
-    /// The walkway kept clear along the band's edges.
-    [[nodiscard]] double walkwayMargin() const
-    {
-        if (site.geometry->kind() == HabitatKind::STANFORD_TORUS)
-        {
-            return kTubeEdgeMarginM;
-        }
-        return plane.axis == BandAxis::AROUND ? kBandEdgeMarginM : kWalkwayMarginM;
-    }
-
-    [[nodiscard]] double height(const Vec2d& p) const
-    {
-        const SurfaceSpot spot = plane.surface(p);
-        return site.grid->groundHeight(spot.z, spot.theta);
-    }
-
-    /// The ground at p, `h` above the floor there, as high as it stands above the floor's datum
-    /// under `centre`, along the up there: where a building standing at `centre` meets it. The
-    /// same as h where the floor is level; on a sphere's sloping, curving floor, higher uphill.
-    [[nodiscard]] double heightFrom(const Vec2d& centre, const Vec2d& p, double h) const
-    {
-        if (site.geometry->kind() != HabitatKind::BERNAL_SPHERE)
-        {
-            return h;
-        }
-        const Vec3d origin = plane.point(centre, 0.0);
-        return glm::dot(plane.point(p, h) - origin, HabitatGeometry::localUp(origin));
-    }
-
-    /// Floor level and foundation depth for a footprint, if the ground there can take it. Both are
-    /// measured from the floor's datum under the footprint's centre, where the building stands.
-    [[nodiscard]] std::optional<Vec2d> footprint(const Vec2d& centre, const Vec2d& half,
-                                                 double angle) const
-    {
-        double low  = std::numeric_limits<double>::max();
-        double high = std::numeric_limits<double>::lowest();
-        // The same, as the ground stands against the centre's datum: on a sloping floor the
-        // uphill corners stand higher than their own heights say.
-        double lowTrue  = std::numeric_limits<double>::max();
-        double highTrue = std::numeric_limits<double>::lowest();
-        for (const Vec2d& corner : corners(centre, half, angle))
-        {
-            if (!dry(corner, kWaterMarginM))
-            {
-                return std::nullopt;
-            }
-            const double h = height(corner);
-            low            = std::min(low, h);
-            high           = std::max(high, h);
-            const double t = heightFrom(centre, corner, h);
-            lowTrue        = std::min(lowTrue, t);
-            highTrue       = std::max(highTrue, t);
-        }
-        const double middle = height(centre);
-        low                 = std::min(low, middle);
-        high                = std::max(high, middle);
-        lowTrue             = std::min(lowTrue, middle);
-        highTrue            = std::max(highTrue, middle);
-        // Only the land's own relief limits a building: the slope of a sphere's floor it takes up
-        // on a plinth.
-        if (high - low > kMaxFootprintRiseM)
-        {
-            return std::nullopt;
-        }
-        // The ground floor a step above the highest corner; the walls go well below the lowest,
-        // so distant, coarser terrain never shows a gap under them.
-        return Vec2d(highTrue + 0.15, highTrue + 0.15 - lowTrue + 2.0);
     }
 };
 
@@ -520,19 +313,6 @@ std::optional<TownFrame> placeTown(const Site& site, int valley, int index, int 
     }
     return town;
 }
-
-/// Everything a town is made of, collected while laying it out.
-struct TownPlan
-{
-    std::vector<Paving>        paving;
-    std::vector<Vec2d>         lamps;
-    std::vector<Building>      buildings;
-    std::vector<Furniture>     furniture;
-    std::vector<Bridge>        bridges;
-    std::vector<PropPlacement> props;
-    std::vector<StandingTree>  trees;
-    std::vector<Street>        streets;
-};
 
 class TownBuilder
 {
@@ -1808,6 +1588,228 @@ void fitBounds(Settlement& place, std::span<const Building> buildings)
     }
 }
 
+/// Adds a town of the drawn worlds to the habitat's settlements, if it can be built there.
+bool addHillTown(const Site& site, const HillTownSite& where, const KeepClear& keepClear,
+                 TerrainGrid& ground, const char* name, SplitMix64& random, Settlements& out)
+{
+    const std::size_t index = out.places.size();
+    auto              built = buildHillTown(site, where, keepClear, ground, index, random);
+    if (!built)
+    {
+        return false;
+    }
+    Settlement town;
+    town.kind      = SettlementKind::TOWN;
+    town.name      = name;
+    town.valley    = where.valley;
+    town.plane     = where.plane;
+    town.radiusM   = built->radiusM;
+    town.streets   = built->plan.streets;
+    town.ground    = std::move(built->ground);
+    town.boundsMin = town.ground.origin;
+    town.boundsMax =
+        town.ground.origin + (Vec2d(town.ground.width, town.ground.height) * town.ground.texelM);
+    town.drawnWorld = true;
+
+    TownPlan& plan     = built->plan;
+    town.buildingCount = plan.buildings.size();
+    out.places.push_back(std::move(town));
+    const auto append = [](auto& to, const auto& from) {
+        to.insert(to.end(), from.begin(), from.end());
+    };
+    append(out.buildings, plan.buildings);
+    append(out.furniture, plan.furniture);
+    append(out.bridges, plan.bridges);
+    append(out.props, plan.props);
+    append(out.trees, plan.trees);
+    append(out.masonry, plan.masonry);
+    append(out.stairs, plan.stairs);
+    append(out.boundaries, plan.boundaries);
+    append(out.jetties, plan.jetties);
+    return true;
+}
+
+/// Somewhere a village would have grown up of itself: near a shore but above it, on a slope it can
+/// climb, clear of the places already there and of the railway. The best of a good many spots.
+std::optional<HillTownSite> findVillage(const Site& site, int valley, const Vec2d& alongRange,
+                                        const KeepClear& keepClear, const Settlements& so,
+                                        SplitMix64& random)
+{
+    const LandBand&             band  = site.geometry->band(valley);
+    const double                size  = site.geometry->spec().settlements.townRadiusM;
+    const double                longM = size * random.uniform(0.55, 1.0);
+    const double                wideM = longM * random.uniform(0.5, 0.68);
+    const double                landM = band.halfWidthM - kBandEdgeMarginM - (0.8 * wideM);
+    double                      best  = 0.0;
+    std::optional<HillTownSite> found;
+    for (int attempt = 0; attempt < 60; ++attempt)
+    {
+        const double      x     = random.uniform(-1.0, 1.0) * landM;
+        const double      y     = random.uniform(alongRange.x, alongRange.y);
+        const double      taste = random.uniform(0.0, 0.25);
+        const SurfaceSpot spot  = band.toSurface(Vec2d(x, y));
+        const FloorPlane  plane = FloorPlane::onBand(band, spot.z, spot.theta);
+        const GroundCheck check{.site = site, .plane = plane, .valley = valley};
+        const Vec3d       here    = plane.point(Vec2d(0.0), 0.0);
+        const bool        crowded = std::ranges::any_of(so.places, [&](const Settlement& other) {
+            return glm::distance(other.plane.point(Vec2d(0.0), 0.0), here) <
+                   other.radiusM + longM + 420.0;
+        });
+        const bool railway = railwayDistance(site.geometry->spec(), band, Vec2d(x, y)) < 45.0 ||
+                             (keepClear && keepClear(spot.z, spot.theta, 45.0));
+        if (crowded || railway || !check.dry(Vec2d(0.0), 40.0))
+        {
+            continue;
+        }
+        const Vec2d  gradient(check.height(Vec2d(40.0, 0.0)) - check.height(Vec2d(-40.0, 0.0)),
+                              check.height(Vec2d(0.0, 40.0)) - check.height(Vec2d(0.0, -40.0)));
+        const double slope = glm::length(gradient) / 80.0;
+        const double shore = site.landscape->shoreDistance(spot.z, spot.theta, 600.0);
+        if (slope > 0.42)
+        {
+            continue;
+        }
+        const double score = taste + (0.6 * (1.0 - glm::smoothstep(60.0, 420.0, shore))) +
+                             (0.45 * glm::smoothstep(0.02, 0.10, slope) *
+                              (1.0 - glm::smoothstep(0.22, 0.4, slope))) +
+                             0.05;
+        if (score > best)
+        {
+            best           = score;
+            const Vec2d up = slope > 0.02 ? glm::normalize(gradient) : Vec2d(1.0, 0.0);
+            found          = HillTownSite{.plane       = plane,
+                                          .valley      = valley,
+                                          .along       = -rotate90(up),
+                                          .halfLengthM = longM,
+                                          .halfWidthM  = wideM,
+                                          .landmark    = false,
+                                          .landing     = {}};
+            if (shore < 260.0)
+            {
+                // Its boats lie at the nearest water.
+                const auto depth = [&](const Vec2d& p) {
+                    const SurfaceSpot at = plane.surface(p);
+                    return site.landscape->shoreDistance(at.z, at.theta, 600.0);
+                };
+                const Vec2d away(depth(Vec2d(6.0, 0.0)) - depth(Vec2d(-6.0, 0.0)),
+                                 depth(Vec2d(0.0, 6.0)) - depth(Vec2d(0.0, -6.0)));
+                if (glm::length(away) > 1e-6)
+                {
+                    found->landing = glm::normalize(away) * -shore;
+                }
+            }
+        }
+    }
+    return found;
+}
+
+/// The settlements of a habitat that draws its own towns: those first, then villages wherever
+/// there is a good place for one, then farms. The ground they are built on is moved to suit them.
+Settlements planDrawnWorld(const Site& site, const KeepClear& keepClear)
+{
+    const HabitatGeometry& geometry = *site.geometry;
+    const SettlementSpec&  spec     = geometry.spec().settlements;
+    SplitMix64             random(hashSeed(geometry.spec().terrain.seed, 0xD2A7));
+    TerrainGrid            ground = *site.grid;
+    const Site  moved{.geometry = site.geometry, .grid = &ground, .landscape = site.landscape};
+    Settlements out;
+
+    std::vector<const char*> names(kTownNames.begin(), kTownNames.end());
+    for (std::size_t i = names.size() - 1; i > 0; --i)
+    {
+        const std::uint64_t pick = random.next() % (i + 1);
+        std::swap(names[i], names[pick]);
+    }
+    const auto name = [&] { return names[out.places.size() % names.size()]; };
+
+    bool landmark = true;  // the first drawn is the one the view is composed round
+    for (const TownSite& drawn : spec.towns)
+    {
+        SplitMix64        townRandom(random.next());
+        const LandBand&   band    = geometry.band(0);
+        const SurfaceSpot spot    = band.toSurface(Vec2d(drawn.acrossM, drawn.alongM));
+        const double      heading = glm::radians(drawn.headingDeg);
+        HillTownSite      where{.plane       = FloorPlane::onBand(band, spot.z, spot.theta),
+                                .valley      = 0,
+                                .along       = Vec2d(std::sin(heading), std::cos(heading)),
+                                .halfLengthM = drawn.halfLengthM,
+                                .halfWidthM  = drawn.halfWidthM,
+                                .landmark    = landmark,
+                                .landing     = {}};
+        if (drawn.landing)
+        {
+            const SurfaceSpot at =
+                band.toSurface(Vec2d(drawn.landing->acrossM, drawn.landing->alongM));
+            where.landing = where.plane.toPlan(at.z, at.theta);
+        }
+        landmark = false;
+        addHillTown(moved, where, keepClear, ground, name(), townRandom, out);
+    }
+    for (int valley = 0; valley < geometry.bandCount(); ++valley)
+    {
+        const LandBand& band  = geometry.band(valley);
+        const double    share = band.alongLengthM() / std::max(spec.townsPerValley, 1);
+        for (int i = 0; i < spec.townsPerValley; ++i)
+        {
+            SplitMix64  townRandom(random.next());
+            const Vec2d range(band.alongMinM + (share * i), band.alongMinM + (share * (i + 1)));
+            const auto  where = findVillage(moved, valley, range, keepClear, out, townRandom);
+            if (where)
+            {
+                addHillTown(moved, *where, keepClear, ground, name(), townRandom, out);
+            }
+        }
+        for (int i = 0; i < spec.farmsPerValley; ++i)
+        {
+            SplitMix64        farmRandom(random.next());
+            const std::size_t first     = out.buildings.size();
+            const std::size_t firstProp = out.props.size();
+            const std::size_t firstTree = out.trees.size();
+            auto farm = planFarm(moved, valley, out.places.size(), out.places, farmRandom,
+                                 out.buildings, out.props, out.trees);
+            if (!farm)
+            {
+                continue;
+            }
+            const auto onRailway = [&](const Building& b) {
+                const SurfaceSpot spot = farm->plane.surface(b.centre);
+                const double      room = glm::length(b.halfSize) + 12.0;
+                return railwayDistance(geometry.spec(), band, band.toPlan(spot.z, spot.theta)) <
+                           room ||
+                       (keepClear && keepClear(spot.z, spot.theta, room));
+            };
+            const auto built = std::span(out.buildings).subspan(first);
+            if (std::ranges::any_of(built, onRailway))
+            {
+                out.buildings.resize(first);
+                out.props.resize(firstProp);
+                out.trees.resize(firstTree);
+                continue;
+            }
+            const GroundCheck check{.site = moved, .plane = farm->plane, .valley = valley};
+            for (Building& b : built)
+            {
+                finishFarm(b, check);
+            }
+            fitBounds(*farm, built);
+            farm->drawnWorld = true;
+            out.places.push_back(std::move(*farm));
+        }
+    }
+
+    const auto columns = static_cast<std::size_t>(ground.layout.columns);
+    for (std::size_t i = 0; i < ground.heights.size(); ++i)
+    {
+        if (ground.heights[i] != site.grid->heights[i])
+        {
+            out.earthworks.push_back({.column = static_cast<std::uint32_t>(i % columns),
+                                      .row    = static_cast<std::uint32_t>(i / columns),
+                                      .value  = ground.heights[i]});
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 FloorPlane FloorPlane::onBand(const LandBand& band, double z, double theta)
@@ -1941,12 +1943,17 @@ std::size_t Settlements::townCount() const
         std::ranges::count(places, SettlementKind::TOWN, &Settlement::kind));
 }
 
-Settlements planSettlements(const HabitatGeometry& geometry, const TerrainGrid& grid)
+Settlements planSettlements(const HabitatGeometry& geometry, const TerrainGrid& grid,
+                            const KeepClear& keepClear)
 {
     const Site site{.geometry = &geometry, .grid = &grid, .landscape = &geometry.landscape()};
     const SettlementSpec& spec = geometry.spec().settlements;
-    SplitMix64            random(hashSeed(geometry.spec().terrain.seed, 0x70E5));
-    Settlements           out;
+    if (!spec.towns.empty() && geometry.band(0).axis == BandAxis::AROUND)
+    {
+        return planDrawnWorld(site, keepClear);
+    }
+    SplitMix64  random(hashSeed(geometry.spec().terrain.seed, 0x70E5));
+    Settlements out;
 
     // Names, shuffled.
     std::vector<const char*> names(kTownNames.begin(), kTownNames.end());
@@ -2009,6 +2016,16 @@ Settlements planSettlements(const HabitatGeometry& geometry, const TerrainGrid& 
         }
     }
     return out;
+}
+
+void gradeForSettlements(TerrainGrid& grid, const Settlements& settlements)
+{
+    for (const GroundChange& change : settlements.earthworks)
+    {
+        const std::size_t at =
+            (static_cast<std::size_t>(change.row) * grid.layout.columns) + change.column;
+        grid.heights.at(at) = change.value;
+    }
 }
 
 void stampSettlements(TerrainGrid& grid, const Settlements& settlements)

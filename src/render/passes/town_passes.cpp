@@ -1,6 +1,7 @@
 #include "StarshipSimulator/render/passes/town_passes.h"
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -45,6 +46,14 @@ PipelineDescription shadowVariant(PipelineDescription description, SDL_GPUShader
     return description;
 }
 
+/// How much larger things look than with a field of view of 50 degrees. The view turns but does
+/// not stretch, so the second row of the matrix is as long as the projection's vertical scale.
+double zoomOf(const Mat4d& viewProjection)
+{
+    const Vec3d row(viewProjection[0][1], viewProjection[1][1], viewProjection[2][1]);
+    return glm::length(row) * std::tan(glm::radians(25.0));
+}
+
 /// Binds the textures a lit surface reads (hills for their shadows, and the shadow map) and
 /// pushes the fragment uniforms: frame, habitat, landscape, shadow.
 void bindLighting(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
@@ -82,6 +91,9 @@ BuildingPass::BuildingPass(SDL_GPUDevice* device, const ShaderLibrary& shaders,
     description.cull                = SDL_GPU_CULLMODE_BACK;
     description.depth               = DepthMode::TEST_WRITE;
     pipeline_                       = createPipeline(device, description, "building");
+    const GpuShader town            = shaders.load("town.frag");
+    description.fragmentShader      = town.get();
+    drawn_                          = createPipeline(device, description, "town");
     shadow_ =
         createPipeline(device, shadowVariant(description, depthOnly.get()), "building shadow");
 }
@@ -97,12 +109,18 @@ DrawStats BuildingPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
     }
     const SDL_GPUBufferBinding vertices{.buffer = settlements.vertices(), .offset = 0};
     const SDL_GPUBufferBinding indices{.buffer = settlements.indices(), .offset = 0};
-    SDL_BindGPUGraphicsPipeline(pass, pipeline_.get());
+    SDL_BindGPUGraphicsPipeline(pass, settlements.detailed() ? drawn_.get() : pipeline_.get());
     SDL_BindGPUVertexBuffers(pass, 0, &vertices, 1);
     SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
     bindLighting(commands, pass, landscape, view);
+    if (settlements.detailed())
+    {
+        SDL_GPUBuffer* facades = settlements.facades();
+        SDL_BindGPUFragmentStorageBuffers(pass, 0, &facades, 1);
+    }
     settlements.forEachVisible(
-        *view.frustum, view.camera, kBuildingRange, [&](const SettlementDraw& draw) {
+        *view.frustum, view.camera, kBuildingRange, zoomOf(view.viewProjection),
+        [&](const SettlementDraw& draw) {
             const Mat4d             model = glm::translate(Mat4d(1.0), draw.origin - view.camera);
             const gpu::DrawUniforms uniforms{
                 .modelViewProjection = Mat4f(view.viewProjection * model), .model = Mat4f(model)};
@@ -129,7 +147,7 @@ void BuildingPass::drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass*
     SDL_BindGPUGraphicsPipeline(pass, shadow_.get());
     SDL_BindGPUVertexBuffers(pass, 0, &vertices, 1);
     SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-    settlements.forEachVisible(lightFrustum, camera, reach, [&](const SettlementDraw& draw) {
+    settlements.forEachVisible(lightFrustum, camera, reach, 1.0, [&](const SettlementDraw& draw) {
         const Mat4d             model = glm::translate(Mat4d(1.0), draw.origin - camera);
         const gpu::DrawUniforms uniforms{
             .modelViewProjection = Mat4f(lightFromCameraRelative * model), .model = Mat4f(model)};
@@ -137,6 +155,37 @@ void BuildingPass::drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass*
         SDL_DrawGPUIndexedPrimitives(pass, draw.indexCount, 1, draw.firstIndex, draw.vertexOffset,
                                      0);
     });
+}
+
+// ---- Their lights at night ----------------------------------------------------------------------
+
+TownLightPass::TownLightPass(SDL_GPUDevice* device, const ShaderLibrary& shaders,
+                             const SceneFormats& formats)
+{
+    const GpuShader     vertex      = shaders.load("town_light.vert");
+    const GpuShader     fragment    = shaders.load("town_light.frag");
+    PipelineDescription description = scenePipeline(formats);
+    description.vertexShader        = vertex.get();
+    description.fragmentShader      = fragment.get();
+    description.depth               = DepthMode::TEST_ONLY;
+    description.blend               = BlendMode::ADDITIVE;
+    pipeline_                       = createPipeline(device, description, "town light");
+}
+
+void TownLightPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                         const GpuSettlements& settlements, const HabitatFrame& view) const
+{
+    constexpr float kLightsOut = 0.3F;  // lightsOn() in shaders/include/lit.glsl is 0 above this
+    if (settlements.lightCount() == 0 || view.habitat->atmosphere.w >= kLightsOut)
+    {
+        return;
+    }
+    SDL_GPUBuffer* lights = settlements.lights();
+    SDL_BindGPUGraphicsPipeline(pass, pipeline_.get());
+    SDL_BindGPUVertexStorageBuffers(pass, 0, &lights, 1);
+    SDL_PushGPUVertexUniformData(commands, 0, view.frame, sizeof(gpu::FrameUniforms));
+    SDL_PushGPUVertexUniformData(commands, 1, view.habitat, sizeof(gpu::HabitatUniforms));
+    SDL_DrawGPUPrimitives(pass, settlements.lightCount() * 6, 1, 0, 0);
 }
 
 // ---- Props ------------------------------------------------------------------------------------

@@ -35,7 +35,22 @@ public:
 
 private:
     GpuGraphicsPipeline pipeline_;
+    GpuGraphicsPipeline drawn_;  // for a drawn world's towns (shaders/town.frag)
     GpuGraphicsPipeline shadow_;
+};
+
+/// The lamps and lit windows of a drawn world's towns as points of light, which is all that shows
+/// of them from across the habitat at night (shaders/town_light.vert). Drawn over everything solid.
+class TownLightPass
+{
+public:
+    TownLightPass(SDL_GPUDevice* device, const ShaderLibrary& shaders, const SceneFormats& formats);
+
+    void draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+              const GpuSettlements& settlements, const HabitatFrame& view) const;
+
+private:
+    GpuGraphicsPipeline pipeline_;
 };
 
 /// The tramway: the track and the trams running on it.
