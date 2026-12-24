@@ -37,6 +37,7 @@
 #include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/procgen/people.h"
 #include "StarshipSimulator/core/procgen/props.h"
+#include "StarshipSimulator/core/procgen/railway.h"
 #include "StarshipSimulator/core/procgen/settlements.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/transit.h"
@@ -147,6 +148,8 @@ private:
     void applyWaterView(std::string_view name);
     void applyTownView(std::string_view name);
     void applyTransitView(std::string_view name);
+    void boardTrain();
+    void rideTrain();
     void walkTo(double z, double theta, double yawDeg, double pitchDeg);
     /// The eye of someone standing there, on the ground as it is drawn and collided with.
     [[nodiscard]] Vec3d  standingEye(const SurfaceSpot& spot) const;
@@ -251,6 +254,8 @@ private:
     std::vector<Bird>                      birdPoses_;
     std::vector<Person>                    peoplePoses_;
     std::vector<TramLine>                  tramLines_;
+    std::optional<TrainSeat>               seat_;               // riding in it, if in one
+    double                                 seatHeading_ = 0.0;  // the way its car faced last frame
     std::vector<Tram>                      trams_;
     HabitatMetrics                         metrics_;
     std::future<GeneratedWorld>            pending_;

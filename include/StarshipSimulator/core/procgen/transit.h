@@ -1,10 +1,13 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
+#include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/procgen/settlements.h"
@@ -13,7 +16,8 @@
 // The tramway: one line down each valley, calling at the towns, on a track that follows the ground
 // and crosses the river on a low viaduct; where the land runs around the axis instead, one line
 // once round it; and in a torus a lift up each spoke to the hub. Where the trams are follows from
-// the clock, like the weather and the birds, so nothing has to be simulated or saved.
+// the clock, like the weather and the birds, so nothing has to be simulated or saved. A habitat
+// whose file draws a railway (RailwaySpec) gets that instead of the loop: see railway.h.
 namespace StarshipSimulator
 {
 
@@ -37,6 +41,7 @@ struct TrackPoint
     double aboveGroundM = 0.0;    // how far the formation stands above the land as it was found
     bool   carried      = false;  // on a trestle or a viaduct, with nothing but air underneath
     double planM = 0.0;  // where on the line's own plan: z down a valley, metres round a loop
+    Vec2d  plan{0.0};    // on a drawn railway: where on the band's plan, y never wrapping
 };
 
 enum class LineKind : std::uint8_t
@@ -46,6 +51,42 @@ enum class LineKind : std::uint8_t
              // sphere, up the polar slope to the window's rim)
     LOOP,    // a tramway once round a band of land that runs around the axis, always one way
     SPOKE,   // a lift in a torus, from the floor up through the tube and a spoke to the hub
+};
+
+/// How a drawn railway gets over water, or over ground too far below it to bank up to.
+enum class BridgeKind : std::uint8_t
+{
+    VIADUCT,  // round masonry arches on piers
+    GIRDER,   // a steel span between stone abutments, over a stream
+};
+
+struct RailBridge
+{
+    BridgeKind kind   = BridgeKind::VIADUCT;
+    double     fromM  = 0.0;  // along the line, from abutment to abutment
+    double     toM    = 0.0;
+    int        spans  = 1;
+    bool       wet    = false;  // it stands in water ...
+    double     waterM = 0.0;    // ... whose surface is this far above the meridian profile
+};
+
+/// A platform beside a drawn railway, its edge following the track, and what stands on it.
+struct RailPlatform
+{
+    double      alongM   = 0.0;  // of its middle
+    double      lengthM  = 60.0;
+    double      side     = 1.0;    // +1: left of the way the trains go, -1: right
+    bool        building = false;  // a station house, rather than only a shelter
+    std::string name;              // on its boards
+};
+
+/// One line of a drawn railway's timetable: when a train's middle is where, and how fast. Between
+/// two knots it speeds up or slows down evenly.
+struct TimetableKnot
+{
+    double timeS   = 0.0;  // since the start of the lap
+    double alongM  = 0.0;
+    double speedMS = 0.0;
 };
 
 /// One line, running the length of a valley (or up an endcap) and back, or round a loop.
@@ -65,6 +106,30 @@ struct TramLine
     // A funicular's stations: at the foot, and at the top.
     std::string footName   = "the valley";
     std::string summitName = "the hub";
+
+    // A railway drawn in the habitat's file (a LOOP whose z changes on the way round). The rest is
+    // empty for every other line.
+    bool                       drawn        = false;
+    int                        carsPerTrain = 1;
+    LandBand                   band;  // whose plan the route is drawn on
+    std::vector<RailBridge>    bridges;
+    std::vector<RailPlatform>  platforms;
+    std::vector<TimetableKnot> timetable;     // one lap (journeyS) for every train
+    double                     phaseS = 0.0;  // how far into its lap the first train starts,
+    double passesAtS  = -1.0;  // so that it passes here this long after the visit starts
+    double showAlongM = 0.0;   // (along the line; negative: whenever it is due)
+    // The track's segments by where they lie along the band, to find the ones near a point.
+    std::vector<std::vector<std::uint32_t>> cells;
+    double                                  cellM = 32.0;
+};
+
+/// What a car is, and so which mesh it is drawn with.
+enum class CarKind : std::uint8_t
+{
+    TRAM,     // a single car with a nose at each end
+    LIFT,     // a lift's cabin, going up and down: forward is round the axis
+    DRIVING,  // the first or last car of a train: its cab faces `forward`
+    COACH,    // a car in the middle of one
 };
 
 /// Where a tram is now.
@@ -78,6 +143,15 @@ struct Tram
     bool        atStop  = false;
     std::size_t stop    = 0;      // which one, when stopped
     bool        lift    = false;  // a lift's cabin, going up and down: forward is round the axis
+
+    // A car of a train on a drawn railway stands on two bogies, each on the track where it is.
+    CarKind       kind  = CarKind::TRAM;
+    std::uint32_t train = 0;      // which of the line's trains
+    std::uint32_t car   = 0;      // from the front
+    bool          last  = false;  // the driving car at the back: `forward` is its cab's way,
+                                  // against the way it is going, and its lamps are red
+    std::array<Vec3d, 2> bogies{Vec3d(0.0), Vec3d(0.0)};  // on the rail head: front, back
+    std::array<Vec3d, 2> bogiesForward{Vec3d(0.0, 0.0, 1.0), Vec3d(0.0, 0.0, 1.0)};
 };
 
 /// Plans where the habitat's lines run: a tramway down each valley, and a funicular from the foot
@@ -110,13 +184,18 @@ void addTramStops(std::vector<TramLine>& lines, const Settlements& settlements);
 [[nodiscard]] TrackPoint pointAlong(const TramLine& line, double alongM);
 
 /// The track's mesh, in chunks: rails, sleepers, ballast, and piers where it crosses water. Each
-/// chunk's vertices are relative to its own origin.
+/// chunk's vertices are relative to its own origin. A drawn railway has the same stretch several
+/// times over, in less detail for farther away; each is drawn between two distances from its
+/// centre.
 struct TrackChunk
 {
     Vec3d   origin{0.0};
     CpuMesh mesh;
     Vec3d   centre{0.0};  // of its bounding sphere, relative to the origin
     double  radius = 0.0;
+    double  nearM  = 0.0;
+    double  farM   = 2500.0;
+    bool    wires  = false;  // drawn by the wire pass, and throws no shadow
 };
 
 [[nodiscard]] std::vector<TrackChunk> buildTrackMeshes(const std::vector<TramLine>& lines);
@@ -137,7 +216,7 @@ inline constexpr double kLiftCabinHeightM = 3.0;
 /// in; its floor at y = 0.
 [[nodiscard]] CpuMesh buildLiftMesh();
 
-/// Vertex materials of the transit meshes.
+/// Vertex materials of the transit meshes. shaders/include/railway.glsl has the same list.
 namespace transit_material
 {
 inline constexpr std::uint32_t kBallast  = 0;
@@ -149,6 +228,49 @@ inline constexpr std::uint32_t kGlass    = 5;  // its windows
 inline constexpr std::uint32_t kRoof     = 6;
 inline constexpr std::uint32_t kSkirt    = 7;  // its dark underframe and doors
 inline constexpr std::uint32_t kDeck     = 8;  // the girder deck of a trestle or a viaduct
+
+// A drawn railway (railway.h). uv is in metres: along the track, and across or up.
+inline constexpr std::uint32_t kStones     = 9;   // crushed stone round the sleepers
+inline constexpr std::uint32_t kSleeper    = 10;  // one of them
+inline constexpr std::uint32_t kTrackBed   = 11;  // both, drawn on: for a few hundred metres off
+inline constexpr std::uint32_t kTrackFar   = 12;  // the whole track as one strip
+inline constexpr std::uint32_t kRailHead   = 13;  // polished where the wheels run
+inline constexpr std::uint32_t kRailSide   = 14;
+inline constexpr std::uint32_t kMasonry    = 15;  // coursed; v is the height above the water
+inline constexpr std::uint32_t kVoussoir   = 16;  // an arch's ring: u round it, v out from it
+inline constexpr std::uint32_t kArchSoffit = 17;  // its underside: u round it, v across
+inline constexpr std::uint32_t kCoping     = 18;  // dressed slabs, along u
+inline constexpr std::uint32_t kGirder     = 19;  // painted steel
+inline constexpr std::uint32_t kGalvanised = 20;  // masts
+inline constexpr std::uint32_t kInsulator  = 21;
+inline constexpr std::uint32_t kWire       = 22;  // the wire pass only
+inline constexpr std::uint32_t kConcrete   = 23;
+// Stations.
+inline constexpr std::uint32_t kPaving      = 24;  // a platform: u along it, v in from its edge
+inline constexpr std::uint32_t kPlaster     = 25;
+inline constexpr std::uint32_t kBoards      = 26;  // upright timber cladding, u across them
+inline constexpr std::uint32_t kTimber      = 27;  // beams and benches
+inline constexpr std::uint32_t kSlates      = 28;  // u along the eaves, v up the slope
+inline constexpr std::uint32_t kPane        = 29;  // a lit room behind glass
+inline constexpr std::uint32_t kSignBlue    = 30;
+inline constexpr std::uint32_t kLettering   = 31;
+inline constexpr std::uint32_t kClockFace   = 32;  // uv from -1 to 1 across the dial
+inline constexpr std::uint32_t kLampGlass   = 33;
+inline constexpr std::uint32_t kPaintedIron = 34;
+// Trains. The shader paints the body from the vertex's place in the car.
+inline constexpr std::uint32_t kCarShell    = 40;
+inline constexpr std::uint32_t kCarCab      = 41;  // the shell of a driving car's nose
+inline constexpr std::uint32_t kCarRoof     = 42;
+inline constexpr std::uint32_t kCarUnder    = 43;  // underframe, bogies, couplings
+inline constexpr std::uint32_t kCarWheel    = 44;
+inline constexpr std::uint32_t kCarKit      = 45;  // light grey boxes on the roof
+inline constexpr std::uint32_t kCarFar      = 46;  // the whole car as one box
+inline constexpr std::uint32_t kPantograph  = 47;
+inline constexpr std::uint32_t kInsideWall  = 48;  // what a passenger sees
+inline constexpr std::uint32_t kInsideTrim  = 49;
+inline constexpr std::uint32_t kInsideFloor = 50;
+inline constexpr std::uint32_t kInsideSeat  = 51;
+inline constexpr std::uint32_t kInsideLamp  = 52;
 }  // namespace transit_material
 
 }  // namespace StarshipSimulator

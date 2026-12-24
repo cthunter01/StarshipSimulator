@@ -70,6 +70,7 @@
 #include "StarshipSimulator/core/procgen/hull_mesh.h"
 #include "StarshipSimulator/core/procgen/people.h"
 #include "StarshipSimulator/core/procgen/props.h"
+#include "StarshipSimulator/core/procgen/railway.h"
 #include "StarshipSimulator/core/procgen/settlements.h"
 #include "StarshipSimulator/core/procgen/star_field.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
@@ -328,6 +329,7 @@ GeneratedWorld generateWorld(const HabitatSpec& spec, const ClimateSpec& climate
         // The physics: what the towns built, and everything lying about in them.
         world.physics = std::make_unique<PhysicsWorld>(world.geometry, world.terrain);
         world.physics->addColliders(settlementColliders(world.settlements));
+        world.physics->addColliders(railwayColliders(world.tramLines));
         // A torus's ceiling, spokes and hub.
         world.physics->addColliders(enclosureColliders(*world.geometry, world.meshes.chunks));
         world.physics->setTrees(world.trees);
@@ -607,6 +609,7 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     gpuSettlements_              = std::move(gpuSettlements);
     gpuTransit_                  = std::move(gpuTransit);
     tramLines_                   = std::move(world.tramLines);
+    animationSeconds_            = 0.0;  // a visit begins: timetables may be set by it
     terrain_                     = std::move(world.terrain);
     settlements_ = std::make_shared<const Settlements>(std::move(world.settlements));
     physics_     = std::move(world.physics);
@@ -936,6 +939,15 @@ void Application::applyTransitView(std::string_view name)
                 nearest = &stop;
             }
         }
+        if (line.drawn)
+        {
+            const StopStand stand  = standAt(line, *nearest);
+            const double    theta  = HabitatGeometry::angleOf(stand.position);
+            const Vec3d     around = Vec3d(-std::sin(theta), std::cos(theta), 0.0);
+            const double    yaw    = std::atan2(glm::dot(stand.along, around), stand.along.z);
+            walkTo(stand.position.z, theta, glm::degrees(yaw), 0.0);
+            return;
+        }
         walkTo(nearest->position.z - 4.4, HabitatGeometry::angleOf(nearest->position), 90.0, 0.0);
         return;
     }
@@ -957,6 +969,48 @@ void Application::say(std::string_view caption)
 {
     caption_        = caption;
     captionSeconds_ = kCaptionSeconds;
+}
+
+/// Takes a window seat in the first train of a drawn railway, looking out ahead.
+void Application::boardTrain()
+{
+    for (std::size_t line = 0; line < tramLines_.size(); ++line)
+    {
+        const TrainSeat seat{.line = line, .car = 1};
+        if (const auto view = seatView(tramLines_, seat, animationSeconds_))
+        {
+            seat_        = seat;
+            seatHeading_ = 0.0;
+            look_.setFrame(view->up, kNorth);
+            look_.setAngles(degreesToRadians(8.0), degreesToRadians(-4.0));
+            rideTrain();
+            return;
+        }
+    }
+    log::warn("No train to board here");
+}
+
+/// Carries the player along in their seat, turning with the car.
+void Application::rideTrain()
+{
+    if (!seat_)
+    {
+        return;
+    }
+    const auto view = seatView(tramLines_, *seat_, animationSeconds_);
+    if (!view)
+    {
+        seat_.reset();
+        return;
+    }
+    const Vec3d  left = glm::cross(view->up, kNorth);
+    const double heading =
+        std::atan2(glm::dot(view->forward, left), glm::dot(view->forward, kNorth));
+    look_.setFrame(view->up, kNorth);
+    look_.applyLook(std::remainder(heading - seatHeading_, 2.0 * kPi), 0.0);
+    seatHeading_ = heading;
+    player_.setLocomotion(Locomotion::FLY);
+    player_.teleport(view->eye);
 }
 
 void Application::holdWeather(std::string_view name)
@@ -1032,6 +1086,10 @@ void Application::applyView(std::string_view name)
     {
         // Off the lattice ribs (every 80 m), looking down and ahead at the mirror.
         walkTo(startZ + 37.0, geometry.windowCenter(0) + (19.0 / geometry.radius()), 0.0, -55.0);
+    }
+    else if (name == "train")
+    {
+        boardTrain();
     }
     else if (name == "tram" || name == "lift" || name == "hub")
     {
@@ -2182,6 +2240,17 @@ HudActions Application::drawUi()
 /// Walking, flying, wings and the comfort toggle: how the player gets about.
 void Application::applyMoveInput(const InputFrame& input, const HudActions& actions)
 {
+    if (seat_ && (input.move.forward != 0.0 || input.toggleLocomotion || actions.toggleLocomotion))
+    {
+        // Out through the door, clear of the car.
+        if (const auto view = seatView(tramLines_, *seat_, animationSeconds_))
+        {
+            player_.teleport(view->eye + (glm::cross(view->up, view->forward) * 2.8));
+        }
+        seat_.reset();
+        player_.setLocomotion(Locomotion::WALK);
+        return;
+    }
     if (input.toggleLocomotion || actions.toggleLocomotion)
     {
         player_.setLocomotion(player_.locomotion() == Locomotion::WALK ? Locomotion::FLY
@@ -2345,7 +2414,8 @@ void Application::simulate(const MoveIntent& intent, double realSeconds)
     const int    steps = clock_.advance(realSeconds);
     const double dt    = clock_.stepSeconds();
     physics_->setPeople(peoplePoses_, player_.eyePosition());
-    physics_->setTrams(trams_, player_.eyePosition());
+    // A passenger is inside a car, which is solid.
+    physics_->setTrams(seat_ ? std::span<const Tram>{} : trams_, player_.eyePosition());
     for (int step = 0; step < steps; ++step)
     {
         followUp();
@@ -2729,6 +2799,7 @@ int Application::run()
         applyInput(input, actions);
         simulate(benchmark_ ? MoveIntent{} : input.move, realSeconds);
         advanceClock(realSeconds);
+        rideTrain();
         updateWeather(realSeconds);
         updateSky();
         updateSound(realSeconds);

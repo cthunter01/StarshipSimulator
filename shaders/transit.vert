@@ -21,17 +21,35 @@ layout(location = 2) flat out uint outMaterial;
 layout(location = 3) out vec3 outCameraRelative;
 layout(location = 4) flat out uint outTint;
 layout(location = 5) out vec3 outLocal;
+layout(location = 6) flat out vec3 outEye;  // the camera in the mesh's own frame
+layout(location = 7) out vec3 outLocalNormal;
+
+const uint CAR_FAR = 46u;  // transit_material::kCarFar
 
 vec3 rotate(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
 void main()
 {
-    vec3 relative     = inOffset + rotate(inRotation, inPosition);
+    vec3  local    = inPosition;
+    float distance = length(inOffset);
+    if (inMaterial == CAR_FAR)
+    {
+        // A train across the habitat stays a line at least a pixel wide.
+        float scale = length(vec3(frame.viewProjection[0][1], frame.viewProjection[1][1], frame.viewProjection[2][1]));
+        float pixel = 2.0 * distance / (scale * frame.viewport.y);
+        local.xy *= max(1.0, 1.15 * pixel / 2.7);
+    }
+    vec3 relative     = inOffset + rotate(inRotation, local);
     outNormal         = rotate(inRotation, inNormal);
     outUv             = inUv;
     outMaterial       = inMaterial;
     outCameraRelative = relative;
     outTint           = inTint;
     outLocal          = inPosition;
+    outEye            = rotate(vec4(-inRotation.xyz, inRotation.w), -inOffset);
+    outLocalNormal    = inNormal;
     gl_Position       = frame.viewProjection * vec4(relative, 1.0);
+    // Far off the land is drawn in pieces tens of metres across, which would hide track lying on
+    // the ground as it really is: bring it a little nearer (depth is reversed: nearer is greater).
+    gl_Position.z *= 1.0 + 0.006 * smoothstep(300.0, 1500.0, distance);
 }

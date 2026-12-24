@@ -1,0 +1,914 @@
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+#include "StarshipSimulator/core/math.h"
+#include "StarshipSimulator/core/physics/colliders.h"
+#include "StarshipSimulator/core/procgen/MeshWriter.h"
+#include "StarshipSimulator/core/procgen/rail_station.h"
+#include "StarshipSimulator/core/procgen/railway.h"
+#include "StarshipSimulator/core/procgen/transit.h"
+
+// The meshes of a drawn railway: the track three times over (stones and sleepers, a drawn strip, a
+// line), its viaducts and girders, and the masts and wires over it. Heights are measured from the
+// rail head and distances across from the track's middle, positive to the left of the way it runs.
+namespace StarshipSimulator
+{
+
+namespace
+{
+
+using Strip   = MeshWriter::Strip;
+using Station = MeshWriter::Station;
+using namespace transit_material;  // NOLINT(google-build-using-namespace): the names, just here
+
+constexpr std::size_t kChunkPoints = 30;  // of track to a chunk: about 120 m
+// Where one level of detail gives way to the next.
+constexpr double kCloseM      = 260.0;   // sleepers, stones, a rail's true shape
+constexpr double kMiddleM     = 1300.0;  // sleepers drawn on, masts as lines
+constexpr double kEverywhereM = 1e9;
+constexpr double kWiresM      = 420.0;
+constexpr double kBridgeM     = 1700.0;  // a bridge with all its mouldings
+
+constexpr double kSleeperStepM = 0.65;
+constexpr double kStonesTopM   = -0.205;
+constexpr double kSleeperTopM  = -0.155;
+
+// The masonry's mouldings.
+constexpr double kStringTopM   = -0.50;  // the string course under the parapet
+constexpr double kStringUnderM = -0.74;
+constexpr double kParapetM     = 0.12;  // the parapet's top, under its coping
+constexpr double kParapetInM   = 1.74;
+constexpr double kAbutmentM    = 7.0;   // how far it runs back into the bank
+constexpr double kPierTaper    = 0.03;  // a pier's sides lean in this much for each metre up
+constexpr double kPierFootM    = 1.8;   // how far they go into the ground
+constexpr double kRingM        = 0.52;  // an arch's ring of voussoirs
+constexpr double kRingProudM   = 0.05;
+
+// The overhead line.
+constexpr double kMastStepM   = 46.0;
+constexpr double kMastOutM    = 2.75;
+constexpr double kMastTopM    = 6.6;
+constexpr double kCarrierM    = 6.15;  // the wire that carries the contact wire, at the masts
+constexpr double kCarrierSagM = 0.55;
+constexpr double kStaggerM    = 0.2;  // the contact wire zigzags, to wear the pantographs evenly
+
+/// One railway's track points with their frames, and what lies under each.
+struct Way
+{
+    const TramLine&        line;
+    std::vector<RailFrame> frames;
+
+    explicit Way(const TramLine& of) : line(of)
+    {
+        frames.reserve(line.track.size());
+        for (const TrackPoint& point : line.track)
+        {
+            frames.push_back(railFrameAt(line, point.alongM));
+        }
+        frames.back() = frames.front();
+    }
+
+    /// The bridge a place on the line lies on, if any.
+    [[nodiscard]] const RailBridge* bridgeAt(double alongM) const
+    {
+        for (const RailBridge& bridge : line.bridges)
+        {
+            const double into = alongM - bridge.fromM;
+            const double span = bridge.toM - bridge.fromM;
+            if ((into >= 0.0 && into <= span) ||
+                (into + line.lengthM >= 0.0 && into + line.lengthM <= span))
+            {
+                return &bridge;
+            }
+        }
+        return nullptr;
+    }
+
+    /// The ground's height under the track there, from the rail head (negative).
+    [[nodiscard]] double groundAt(double alongM) const
+    {
+        double where     = std::fmod(alongM, line.lengthM);
+        where            = where < 0.0 ? where + line.lengthM : where;
+        const auto after = std::ranges::lower_bound(line.track, where, {}, &TrackPoint::alongM);
+        const TrackPoint& point = after == line.track.end() ? line.track.back() : *after;
+        return -kFormationDropM - point.aboveGroundM;
+    }
+};
+
+/// The stations of points `from` to `to` (inclusive), every `every`th and the last.
+std::vector<Station> pathOver(const Way& way, std::size_t from, std::size_t to, std::size_t every)
+{
+    std::vector<Station> path;
+    for (std::size_t i = from; i <= to; i = i == to ? to + 1 : std::min(i + every, to))
+    {
+        const RailFrame& frame = way.frames[i];
+        path.push_back({.position = frame.position,
+                        .side     = frame.side,
+                        .up       = frame.up,
+                        .along    = way.line.track[i].alongM});
+    }
+    return path;
+}
+
+/// A strip of a profile facing one way.
+Strip flat(const Vec2d& a, const Vec2d& b, const Vec2d& normal, double va, double vb,
+           std::uint32_t material)
+{
+    return {.a        = a,
+            .b        = b,
+            .normalA  = normal,
+            .normalB  = normal,
+            .va       = va,
+            .vb       = vb,
+            .material = material};
+}
+
+/// The profile of the two rails: their true shape, or a plain bar for farther off.
+void addRails(std::vector<Strip>& profile, bool trueShape)
+{
+    for (const double middle : {-0.5 * kRailGaugeM, 0.5 * kRailGaugeM})
+    {
+        const auto       at    = [middle](double x, double y) { return Vec2d(middle + x, y); };
+        constexpr double kHead = 0.034;
+        profile.push_back(
+            flat(at(-kHead, 0.0), at(kHead, 0.0), Vec2d(0.0, 1.0), -kHead, kHead, kRailHead));
+        for (const double way : {-1.0, 1.0})
+        {
+            const Vec2d out(way, 0.0);
+            if (!trueShape)
+            {
+                profile.push_back(flat(at(way * kHead, kSleeperTopM), at(way * kHead, 0.0), out,
+                                       kSleeperTopM, 0.0, kRailSide));
+                continue;
+            }
+            profile.push_back(
+                flat(at(way * kHead, -0.038), at(way * kHead, 0.0), out, -0.038, 0.0, kRailSide));
+            profile.push_back(flat(at(way * 0.009, -0.135), at(way * 0.009, -0.038), out, -0.135,
+                                   -0.038, kRailSide));
+            profile.push_back(flat(at(way * 0.058, kSleeperTopM + 0.008), at(way * 0.009, -0.135),
+                                   glm::normalize(Vec2d(0.3 * way, 1.0)), -0.16, -0.135,
+                                   kRailSide));
+        }
+    }
+}
+
+/// The bed under them: heaped stones on the ground, a trough of them between a viaduct's parapets.
+void addBed(std::vector<Strip>& profile, bool heaped, std::uint32_t material)
+{
+    const double half = heaped ? 1.32 : kParapetInM;
+    profile.push_back(flat(Vec2d(-half, kStonesTopM), Vec2d(half, kStonesTopM), Vec2d(0.0, 1.0),
+                           -half, half, material));
+    if (!heaped)
+    {
+        return;
+    }
+    for (const double way : {-1.0, 1.0})
+    {
+        // The shoulder rounds over and runs down into the ground.
+        Strip shoulder   = flat(Vec2d(way * half, kStonesTopM), Vec2d(way * 2.25, -0.80),
+                                Vec2d(0.0, 1.0), half, 2.35, kStones);
+        shoulder.normalA = glm::normalize(Vec2d(0.25 * way, 1.0));
+        shoulder.normalB = glm::normalize(Vec2d(0.75 * way, 1.0));
+        profile.push_back(shoulder);
+    }
+}
+
+void addSleepers(MeshWriter& mesh, const Way& way, double from, double to)
+{
+    for (auto k = static_cast<std::int64_t>(std::ceil(from / kSleeperStepM));
+         static_cast<double>(k) * kSleeperStepM < to; ++k)
+    {
+        const RailFrame frame = railFrameAt(way.line, static_cast<double>(k) * kSleeperStepM);
+        // None lies quite like the next.
+        const double skew = 0.02 * std::sin(static_cast<double>(k) * 12.9898);
+        const double sunk = 0.006 * std::sin(static_cast<double>(k) * 78.233);
+        const Vec3d  side = glm::normalize(frame.side + (frame.ahead * skew));
+        const Vec3d  over = glm::cross(side, frame.up);
+        mesh.box(frame.at(0.015 * std::sin(static_cast<double>(k) * 37.7),
+                          kSleeperTopM - 0.08 - std::abs(sunk)),
+                 side * 0.94, frame.up * 0.08, over * 0.12, kSleeper);
+    }
+}
+
+/// What the track lies on along one stretch.
+enum class Under : std::uint8_t
+{
+    GROUND,
+    ARCHES,
+    GIRDER,
+};
+
+Under underAt(const Way& way, std::size_t segment)
+{
+    const double middle =
+        0.5 * (way.line.track[segment].alongM + way.line.track[segment + 1].alongM);
+    const RailBridge* bridge = way.bridgeAt(middle);
+    if (bridge == nullptr)
+    {
+        return Under::GROUND;
+    }
+    return bridge->kind == BridgeKind::VIADUCT ? Under::ARCHES : Under::GIRDER;
+}
+
+/// Calls `draw(from, to, under)` for each run of points with the same thing under them.
+template <typename Draw>
+void forEachRun(const Way& way, std::size_t from, std::size_t to, Draw draw)
+{
+    std::size_t start = from;
+    while (start < to)
+    {
+        const Under under = underAt(way, start);
+        std::size_t end   = start + 1;
+        while (end < to && underAt(way, end) == under)
+        {
+            ++end;
+        }
+        draw(start, end, under);
+        start = end;
+    }
+}
+
+/// Finishes a chunk: every level of detail of a stretch is measured from the same middle, so
+/// exactly one of them is drawn.
+void close(std::vector<TrackChunk>& chunks, MeshWriter& mesh, const Vec3d& origin,
+           const Vec3d& middle, double nearM, double farM, bool wires = false)
+{
+    if (mesh.mesh().indices.empty())
+    {
+        return;
+    }
+    TrackChunk chunk;
+    chunk.origin = origin;
+    chunk.mesh   = mesh.take();
+    chunk.centre = middle - origin;
+    for (const Vertex& vertex : chunk.mesh.vertices)
+    {
+        chunk.radius = std::max(chunk.radius, glm::distance(Vec3d(vertex.position), chunk.centre));
+    }
+    chunk.nearM = nearM;
+    chunk.farM  = farM;
+    chunk.wires = wires;
+    chunks.push_back(std::move(chunk));
+}
+
+// ---- The track ----------------------------------------------------------------------------------
+
+void addTrack(std::vector<TrackChunk>& chunks, const Way& way, std::size_t from, std::size_t to)
+{
+    const Vec3d origin = way.frames[(from + to) / 2].position;
+    MeshWriter  close0(origin);
+    MeshWriter  middle(origin);
+    MeshWriter  far(origin);
+    forEachRun(way, from, to, [&](std::size_t a, std::size_t b, Under under) {
+        const std::vector<Station> path = pathOver(way, a, b, 1);
+        std::vector<Strip>         fine;
+        std::vector<Strip>         plain;
+        if (under != Under::GIRDER)
+        {
+            addBed(fine, under == Under::GROUND, kStones);
+            addBed(plain, under == Under::GROUND, kTrackBed);
+        }
+        addRails(fine, true);
+        addRails(plain, false);
+        close0.sweep(path, fine);
+        middle.sweep(path, plain);
+        addSleepers(close0, way, way.line.track[a].alongM, way.line.track[b].alongM);
+        if (under == Under::GIRDER)
+        {
+            addSleepers(middle, way, way.line.track[a].alongM, way.line.track[b].alongM);
+        }
+        const std::vector<Strip> line{
+            flat(Vec2d(-2.0, -0.1), Vec2d(2.0, -0.1), Vec2d(0.0, 1.0), -2.0, 2.0, kTrackFar),
+            flat(Vec2d(2.0, -0.1), Vec2d(2.6, -1.4), glm::normalize(Vec2d(1.0, 0.6)), 2.0, 3.4,
+                 kTrackFar),
+            flat(Vec2d(-2.0, -0.1), Vec2d(-2.6, -1.4), glm::normalize(Vec2d(-1.0, 0.6)), 2.0, 3.4,
+                 kTrackFar)};
+        far.sweep(pathOver(way, a, b, 3), line);
+    });
+    close(chunks, close0, origin, origin, 0.0, kCloseM);
+    close(chunks, middle, origin, origin, kCloseM, kMiddleM);
+    close(chunks, far, origin, origin, kMiddleM, kEverywhereM);
+}
+
+// ---- Masonry ------------------------------------------------------------------------------------
+
+/// Builds one bridge's stonework. Faces take their courses from how high they are above the water
+/// (or the ground at the lowest pier), so the courses run level from pier to pier.
+class Mason
+{
+public:
+    Mason(MeshWriter& mesh, const Way& way, const RailBridge& bridge)
+      : mesh_(mesh), way_(way), datum_(way.line.radiusM - bridge.waterM)
+    {
+    }
+
+    [[nodiscard]] Vec3d place(double alongM, double x, double y) const
+    {
+        return railFrameAt(way_.line, alongM).at(x, y);
+    }
+    [[nodiscard]] double heightOf(const Vec3d& p) const { return datum_ - std::hypot(p.x, p.y); }
+
+    void face(const std::array<Vec3d, 4>& corners, const Vec3d& normal,
+              const std::array<double, 4>& u, std::uint32_t material = kMasonry)
+    {
+        mesh_.quad(corners, normal,
+                   {Vec2d(u[0], heightOf(corners[0])), Vec2d(u[1], heightOf(corners[1])),
+                    Vec2d(u[2], heightOf(corners[2])), Vec2d(u[3], heightOf(corners[3]))},
+                   material);
+    }
+
+    /// A wall along one side of the line, between two heights at each end.
+    void wall(double from, double to, double x, const Vec2d& bottom, double top)
+    {
+        const Vec3d a   = place(from, x, bottom.x);
+        const Vec3d b   = place(to, x, bottom.y);
+        const Vec3d c   = place(to, x, top);
+        const Vec3d d   = place(from, x, top);
+        const Vec3d out = railFrameAt(way_.line, 0.5 * (from + to)).side * (x > 0.0 ? 1.0 : -1.0);
+        face({a, b, c, d}, out, {from, to, to, from});
+    }
+
+    /// A pier's shaft, its foot in the ground, leaning in a little all the way up.
+    void pier(double alongM, double halfAlong, double halfAcross, double top, double foot)
+    {
+        const RailFrame frame = railFrameAt(way_.line, alongM);
+        const double    lean  = kPierTaper * (top - foot);
+        const auto      at    = [&](double a, double x, bool low) {
+            const double more = low ? lean : 0.0;
+            return frame.at(x * (halfAcross + more), low ? foot : top) +
+                   (frame.ahead * (a * (halfAlong + more)));
+        };
+        for (const double way : {-1.0, 1.0})
+        {
+            face({at(-1.0, way, true), at(1.0, way, true), at(1.0, way, false),
+                  at(-1.0, way, false)},
+                 frame.side * way,
+                 {alongM - halfAlong, alongM + halfAlong, alongM + halfAlong, alongM - halfAlong});
+            face({at(way, -1.0, true), at(way, 1.0, true), at(way, 1.0, false),
+                  at(way, -1.0, false)},
+                 frame.ahead * way, {-halfAcross, halfAcross, halfAcross, -halfAcross});
+        }
+    }
+
+    /// The pointed noses that part the water at either side of a pier's foot.
+    void cutwaters(double alongM, double halfAlong, double halfAcross, double top, double foot)
+    {
+        const RailFrame frame = railFrameAt(way_.line, alongM);
+        const double    half  = halfAlong + 0.08;
+        for (const double way : {-1.0, 1.0})
+        {
+            const auto at = [&](double a, double out, double y) {
+                return frame.at(way * (halfAcross + out), y) + (frame.ahead * a);
+            };
+            for (const double end : {-1.0, 1.0})
+            {
+                const Vec3d normal =
+                    glm::normalize((frame.side * way * half) + (frame.ahead * end * 1.05));
+                face({at(end * half, 0.0, foot), at(0.0, 1.05, foot), at(0.0, 1.05, top),
+                      at(end * half, 0.0, top)},
+                     normal, {0.0, 1.4, 1.4, 0.0});
+                const Vec3d a = at(end * half, 0.0, top);
+                const Vec3d b = at(0.0, 1.05, top);
+                const Vec3d c = at(0.0, 0.0, top + 0.55);
+                Vec3d       n = glm::normalize(glm::cross(b - a, c - a));
+                n             = glm::dot(n, frame.up) < 0.0 ? -n : n;
+                mesh_.triangle({a, b, c}, n, {Vec2d(0.0, 0.0), Vec2d(1.4, 0.0), Vec2d(0.7, 0.8)},
+                               kCoping);
+            }
+        }
+    }
+
+    /// One round arch from pier to pier, both its faces up to the string course.
+    void arch(double from, double to, double springFrom, double springTo, int pieces)
+    {
+        const double radius = 0.5 * (to - from);
+        const double middle = 0.5 * (from + to);
+        const double half   = kViaductHalfM + kRingProudM;
+        const auto   along  = [&](int k, double r) {
+            return middle - (r * std::cos(kPi * k / pieces));
+        };
+        const auto up = [&](int k, double r) {
+            const double t = std::clamp((along(k, radius) - from) / (to - from), 0.0, 1.0);
+            return std::lerp(springFrom, springTo, t) + (r * std::sin(kPi * k / pieces));
+        };
+        for (int k = 0; k < pieces; ++k)
+        {
+            const double a = along(k, radius);
+            const double b = along(k + 1, radius);
+            // The barrel, seen from underneath.
+            const std::array<Vec3d, 4> soffit{
+                place(a, -half, up(k, radius)), place(b, -half, up(k + 1, radius)),
+                place(b, half, up(k + 1, radius)), place(a, half, up(k, radius))};
+            const RailFrame here   = railFrameAt(way_.line, middle);
+            const auto      inward = [&](int at) {
+                return glm::normalize((here.ahead * std::cos(kPi * at / pieces)) -
+                                      (here.up * std::sin(kPi * at / pieces)));
+            };
+            const double u0 = radius * kPi * k / pieces;
+            const double u1 = radius * kPi * (k + 1) / pieces;
+            mesh_.smoothQuad(soffit, {inward(k), inward(k + 1), inward(k + 1), inward(k)},
+                             {Vec2d(u0, -half), Vec2d(u1, -half), Vec2d(u1, half), Vec2d(u0, half)},
+                             kArchSoffit);
+            for (const double way : {-1.0, 1.0})
+            {
+                wall(a, b, way * kViaductHalfM, Vec2d(up(k, radius), up(k + 1, radius)),
+                     kStringUnderM);
+                // The ring, standing a little proud of the wall.
+                const double outer = radius + kRingM;
+                const Vec3d  p0    = place(a, way * half, up(k, radius));
+                const Vec3d  p1    = place(b, way * half, up(k + 1, radius));
+                const Vec3d  p2    = place(along(k + 1, outer), way * half, up(k + 1, outer));
+                const Vec3d  p3    = place(along(k, outer), way * half, up(k, outer));
+                mesh_.quad({p0, p1, p2, p3}, here.side * way,
+                           {Vec2d(u0, 0.0), Vec2d(u1, 0.0), Vec2d(u1, kRingM), Vec2d(u0, kRingM)},
+                           kVoussoir);
+                const Vec3d back2 =
+                    place(along(k + 1, outer), way * kViaductHalfM, up(k + 1, outer));
+                const Vec3d back3 = place(along(k, outer), way * kViaductHalfM, up(k, outer));
+                mesh_.smoothQuad({p3, p2, back2, back3},
+                                 {-inward(k), -inward(k + 1), -inward(k + 1), -inward(k)},
+                                 {Vec2d(u0, 0.0), Vec2d(u1, 0.0), Vec2d(u1, 0.05), Vec2d(u0, 0.05)},
+                                 kVoussoir);
+            }
+        }
+    }
+
+    /// The block a bridge's end stands on, running back into the bank.
+    void abutment(double alongM, double ahead, double halfAcross, double top, double faceM)
+    {
+        const double foot = way_.groundAt(alongM) - 2.6;
+        const double back = alongM - (ahead * kAbutmentM);
+        const double face = alongM + (ahead * faceM);
+        for (int k = 0; k < 3; ++k)
+        {
+            const double a = std::lerp(back, face, k / 3.0);
+            const double b = std::lerp(back, face, (k + 1) / 3.0);
+            for (const double way : {-1.0, 1.0})
+            {
+                wall(a, b, way * halfAcross, Vec2d(foot, foot), top);
+            }
+        }
+        const RailFrame frame = railFrameAt(way_.line, face);
+        this->face({frame.at(-halfAcross, foot), frame.at(halfAcross, foot),
+                    frame.at(halfAcross, top), frame.at(-halfAcross, top)},
+                   frame.ahead * ahead, {-halfAcross, halfAcross, halfAcross, -halfAcross});
+    }
+
+    /// A band of dressed stone round a pier, `half` high to each side of `y`.
+    void band(double alongM, double halfAlong, double halfAcross, double y, double half)
+    {
+        const RailFrame frame = railFrameAt(way_.line, alongM);
+        mesh_.box(frame.at(0.0, y), frame.side * halfAcross, frame.up * half,
+                  frame.ahead * halfAlong, kCoping);
+    }
+
+private:
+    MeshWriter& mesh_;
+    const Way&  way_;
+    double      datum_;
+};
+
+/// The string course and the parapets, all along a viaduct and its abutments.
+void addParapets(MeshWriter& mesh, const Way& way, const RailBridge& bridge, bool mouldings)
+{
+    std::vector<Station> path;
+    const double         from = bridge.fromM - kAbutmentM;
+    const double         to   = bridge.toM + kAbutmentM;
+    const int steps           = static_cast<int>(std::ceil((to - from) / (mouldings ? 4.0 : 12.0)));
+    for (int k = 0; k <= steps; ++k)
+    {
+        const double    along = std::lerp(from, to, static_cast<double>(k) / steps);
+        const RailFrame frame = railFrameAt(way.line, along);
+        const double    lift =
+            way.line.radiusM - bridge.waterM - std::hypot(frame.position.x, frame.position.y);
+        path.push_back({.position = frame.position,
+                        .side     = frame.side,
+                        .up       = frame.up,
+                        .along    = along,
+                        .lift     = lift});
+    }
+    std::vector<Strip> profile;
+    for (const double side : {-1.0, 1.0})
+    {
+        const auto       at = [side](double x, double y) { return Vec2d(side * x, y); };
+        const Vec2d      out(side, 0.0);
+        const Vec2d      in(-side, 0.0);
+        const Vec2d      up(0.0, 1.0);
+        const Vec2d      down(0.0, -1.0);
+        constexpr double kBandM   = kViaductHalfM + 0.15;
+        constexpr double kCapOutM = kViaductHalfM + 0.09;
+        constexpr double kCapInM  = kParapetInM - 0.07;
+        constexpr double kCapM    = kParapetM + 0.15;
+        if (mouldings)
+        {
+            profile.push_back(flat(at(kViaductHalfM, kStringUnderM), at(kBandM, kStringUnderM),
+                                   down, 0.0, 0.15, kCoping));
+            profile.push_back(
+                flat(at(kBandM, kStringUnderM), at(kBandM, kStringTopM), out, 0.0, 0.24, kCoping));
+            profile.push_back(flat(at(kBandM, kStringTopM), at(kViaductHalfM, kStringTopM), up, 0.0,
+                                   0.15, kCoping));
+            profile.push_back(flat(at(kViaductHalfM, kParapetM), at(kCapOutM, kParapetM), down, 0.0,
+                                   0.09, kCoping));
+            profile.push_back(
+                flat(at(kCapInM, kParapetM), at(kParapetInM, kParapetM), down, 0.0, 0.07, kCoping));
+        }
+        else
+        {
+            profile.push_back(flat(at(kViaductHalfM, kStringUnderM), at(kViaductHalfM, kStringTopM),
+                                   out, 0.0, 0.24, kCoping));
+        }
+        profile.push_back(flat(at(kViaductHalfM, kStringTopM), at(kViaductHalfM, kParapetM), out,
+                               kStringTopM, kParapetM, kMasonry));
+        profile.push_back(
+            flat(at(kCapOutM, kParapetM), at(kCapOutM, kCapM), out, 0.0, 0.15, kCoping));
+        profile.push_back(flat(at(kCapOutM, kCapM), at(kCapInM, kCapM), up, 0.0, 0.57, kCoping));
+        profile.push_back(flat(at(kCapInM, kCapM), at(kCapInM, kParapetM), in, 0.0, 0.15, kCoping));
+        profile.push_back(flat(at(kParapetInM, kParapetM), at(kParapetInM, kStonesTopM - 0.3), in,
+                               kParapetM, kStonesTopM - 0.3, kMasonry));
+    }
+    mesh.sweep(path, profile);
+}
+
+void addViaduct(MeshWriter& mesh, const Way& way, const RailBridge& bridge, bool mouldings)
+{
+    Mason        mason(mesh, way, bridge);
+    const double pitch  = (bridge.toM - bridge.fromM) / bridge.spans;
+    const double radius = 0.5 * (pitch - kArchPierM);
+    const double spring = -kArchCrownDropM - radius;  // below the rail there
+    const double half   = 0.5 * kArchPierM;
+    for (int k = 0; k <= bridge.spans; ++k)
+    {
+        const double along = bridge.fromM + (pitch * k);
+        if (k == 0 || k == bridge.spans)
+        {
+            mason.abutment(along, k == 0 ? 1.0 : -1.0, kViaductHalfM, kStringUnderM, half);
+        }
+        else
+        {
+            const double foot = way.groundAt(along) - kPierFootM;
+            mason.pier(along, half, kViaductHalfM, spring, std::min(foot, spring - 1.0));
+            for (const double side : {-1.0, 1.0})
+            {
+                mason.wall(along - half, along + half, side * kViaductHalfM, Vec2d(spring, spring),
+                           kStringUnderM);
+            }
+            const double water =
+                -mason.heightOf(railFrameAt(way.line, along).position);  // from the rail head
+            if (bridge.wet && mouldings && water > way.groundAt(along))
+            {
+                mason.cutwaters(along, half, kViaductHalfM, std::min(water + 0.45, spring - 0.6),
+                                foot);
+            }
+        }
+        if (mouldings)
+        {
+            mason.band(along, half + 0.09, kViaductHalfM + 0.09, spring - 0.1, 0.1);
+        }
+        if (k < bridge.spans)
+        {
+            mason.arch(along + half, along + pitch - half, spring, spring, mouldings ? 20 : 8);
+        }
+    }
+    addParapets(mesh, way, bridge, mouldings);
+}
+
+// ---- Girders ------------------------------------------------------------------------------------
+
+/// A pair of trusses with the track between them, on stone abutments (and piers, if it is long).
+void addGirder(MeshWriter& mesh, const Way& way, const RailBridge& bridge, bool details)
+{
+    constexpr double kSideM   = 2.05;
+    constexpr double kBottomM = -0.72;
+    constexpr double kTopM    = 1.05;
+    Mason            mason(mesh, way, bridge);
+    const double     span = (bridge.toM - bridge.fromM) / bridge.spans;
+    for (int k = 0; k <= bridge.spans; ++k)
+    {
+        const double along = bridge.fromM + (span * k);
+        if (k == 0 || k == bridge.spans)
+        {
+            mason.abutment(along, k == 0 ? 1.0 : -1.0, 2.5, kBottomM - 0.16, 0.5);
+        }
+        else
+        {
+            const double foot = way.groundAt(along) - kPierFootM;
+            mason.pier(along, 0.7, 2.5, kBottomM - 0.4, foot);
+            mason.cutwaters(along, 0.7, 2.5,
+                            -mason.heightOf(railFrameAt(way.line, along).position) + 0.5, foot);
+            mason.band(along, 0.85, 2.65, kBottomM - 0.28, 0.13);
+        }
+    }
+    for (int k = 0; k < bridge.spans; ++k)
+    {
+        const double    a      = bridge.fromM + (span * k) + 0.25;
+        const double    b      = a + span - 0.5;
+        const RailFrame from   = railFrameAt(way.line, a);
+        const RailFrame to     = railFrameAt(way.line, b);
+        const int       panels = std::max(4, static_cast<int>(std::round((b - a) / 2.5)));
+        const auto      at     = [&](double panel, double x, double y) {
+            return glm::mix(from.at(x, y), to.at(x, y), panel / panels);
+        };
+        for (const double side : {-kSideM, kSideM})
+        {
+            mesh.bar(at(0, side, kBottomM), at(panels, side, kBottomM), from.up, Vec2d(0.11, 0.13),
+                     kGirder);
+            mesh.bar(at(0.9, side, kTopM), at(panels - 0.9, side, kTopM), from.up,
+                     Vec2d(0.12, 0.11), kGirder);
+            for (int p = 0; p < panels; ++p)
+            {
+                // The diagonals lean toward the middle; the end ones carry the top's ends down.
+                const bool   first = p == 0;
+                const bool   last  = p + 1 == panels;
+                const double low   = 2 * p < panels ? p : p + 1.0;
+                const double high  = first            ? 0.9
+                                     : last           ? panels - 0.9
+                                     : 2 * p < panels ? p + 1.0
+                                                      : p;
+                mesh.bar(at(low, side, kBottomM), at(high, side, kTopM), from.side,
+                         first || last ? Vec2d(0.11, 0.10) : Vec2d(0.07, 0.05), kGirder);
+                if (p > 0)
+                {
+                    mesh.bar(at(p, side, kBottomM), at(p, side, kTopM), from.side,
+                             Vec2d(0.06, 0.05), kGirder);
+                }
+            }
+        }
+        for (int p = 0; p <= panels && details; ++p)
+        {
+            mesh.bar(at(p, -kSideM, kBottomM + 0.02), at(p, kSideM, kBottomM + 0.02), from.up,
+                     Vec2d(0.07, 0.15), kGirder);
+        }
+        for (const double x : {-0.5, 0.5})
+        {
+            mesh.bar(at(0, x, -0.42), at(panels, x, -0.42), from.up, Vec2d(0.08, 0.17), kGirder);
+        }
+    }
+}
+
+// ---- The overhead line --------------------------------------------------------------------------
+
+/// Where the masts stand along the line: over a viaduct's piers, and clear of girders. They stand
+/// on the right, away from the platforms on the left; opposite a platform on the right.
+struct Mast
+{
+    double alongM = 0.0;
+    double side   = -1.0;
+    double outM   = kMastOutM;
+    bool   bridge = false;
+};
+
+std::vector<Mast> placeMasts(const Way& way)
+{
+    const TramLine&   line = way.line;
+    std::vector<Mast> masts;
+    double            along = 5.0;
+    while (along < line.lengthM - 12.0)
+    {
+        Mast mast{.alongM = along};
+        if (const RailBridge* bridge = way.bridgeAt(along))
+        {
+            double into        = along - bridge->fromM;
+            into               = into < -1.0 ? into + line.lengthM : into;
+            const double pitch = (bridge->toM - bridge->fromM) / bridge->spans;
+            const double pier  = std::round(into / pitch) * pitch;
+            mast.alongM        = bridge->fromM + pier;
+            mast.outM          = kViaductHalfM + 0.32;
+            mast.bridge        = true;
+            if (bridge->kind == BridgeKind::GIRDER)
+            {
+                mast.alongM = bridge->toM + 4.0;
+                mast.outM   = kMastOutM;
+                mast.bridge = false;
+            }
+        }
+        for (const RailPlatform& platform : line.platforms)
+        {
+            const double away =
+                std::abs(std::remainder(mast.alongM - platform.alongM, line.lengthM));
+            if (platform.side < 0.0 && away < (0.5 * platform.lengthM) + 6.0)
+            {
+                mast.side = 1.0;
+            }
+        }
+        if (masts.empty() || mast.alongM > masts.back().alongM + 8.0)
+        {
+            masts.push_back(mast);
+        }
+        // Closer together on curves, where the wire has to follow the track in straight pieces.
+        const RailFrame here  = railFrameAt(line, along);
+        const RailFrame ahead = railFrameAt(line, along + 20.0);
+        const double    turn  = std::acos(std::clamp(glm::dot(here.side, ahead.side), -1.0, 1.0));
+        along += std::clamp(3.2 / std::max(turn, 1e-3), 24.0, kMastStepM);
+    }
+    return masts;
+}
+
+void addMast(MeshWriter& mesh, MeshWriter& lines, const Way& way, const Mast& mast, double stagger)
+{
+    const RailFrame frame = railFrameAt(way.line, mast.alongM);
+    const double    out   = mast.side * mast.outM;
+    const double    foot  = mast.bridge ? kStringUnderM : -1.4;
+    const Vec3d     base  = frame.at(out, foot);
+    const Vec3d     top   = frame.at(out, kMastTopM);
+    const auto      arm   = [&](double x, double y) { return frame.at(mast.side * x, y); };
+    // An H section: two flanges and the web between them.
+    for (const double way2 : {-1.0, 1.0})
+    {
+        mesh.box((base + top) * 0.5 + (frame.side * (way2 * 0.075)), frame.side * 0.007,
+                 frame.up * (0.5 * (kMastTopM - foot)), frame.ahead * 0.075, kGalvanised);
+    }
+    mesh.box((base + top) * 0.5, frame.side * 0.07, frame.up * (0.5 * (kMastTopM - foot)),
+             frame.ahead * 0.006, kGalvanised);
+    if (mast.bridge)
+    {
+        mesh.box(frame.at(mast.side * (kViaductHalfM + 0.2), -0.35), frame.side * 0.22,
+                 frame.up * 0.12, frame.ahead * 0.14, kGalvanised);
+    }
+    else
+    {
+        mesh.box(frame.at(out, -0.75), frame.side * 0.3, frame.up * 0.35, frame.ahead * 0.3,
+                 kConcrete);
+    }
+    // The bracket: a tube up to the carrying wire, a stay under it, and the arm that holds the
+    // contact wire to one side; an insulator at the root of each.
+    const Vec3d carry = arm(0.0, kCarrierM);
+    const Vec3d high  = arm(mast.outM - 0.1, kCarrierM + 0.25);
+    const Vec3d low   = arm(mast.outM - 0.1, kCarrierM - 0.75);
+    const Vec3d knee  = arm(0.95, kCarrierM - 0.12);
+    const Vec3d hold  = frame.at(stagger, kContactWireM + 0.05);
+    const auto  tube  = [&](const Vec3d& a, const Vec3d& b, double half, std::uint32_t material) {
+        mesh.bar(a, b, frame.ahead, Vec2d(half, half), material);
+        lines.wire(a, b, half, kGalvanised);
+    };
+    tube(glm::mix(high, carry, 0.18), carry, 0.022, kGalvanised);
+    tube(glm::mix(low, knee, 0.22), knee, 0.022, kGalvanised);
+    tube(glm::mix(low, knee, 0.55), arm(0.75, kContactWireM + 0.38), 0.016, kGalvanised);
+    tube(arm(0.75, kContactWireM + 0.38), hold, 0.013, kGalvanised);
+    mesh.bar(high, glm::mix(high, carry, 0.18), frame.ahead, Vec2d(0.055, 0.055), kInsulator);
+    mesh.bar(low, glm::mix(low, knee, 0.22), frame.ahead, Vec2d(0.055, 0.055), kInsulator);
+    lines.wire(base, top, 0.075, kGalvanised);
+}
+
+void addOverheadLine(std::vector<TrackChunk>& chunks, const Way& way)
+{
+    const std::vector<Mast> masts     = placeMasts(way);
+    constexpr std::size_t   kPerChunk = 3;
+    for (std::size_t from = 0; from < masts.size(); from += kPerChunk)
+    {
+        const std::size_t to     = std::min(from + kPerChunk, masts.size());
+        const Vec3d       origin = railFrameAt(way.line, masts[from].alongM).position;
+        const Vec3d       middle =
+            railFrameAt(way.line, 0.5 * (masts[from].alongM + masts[to - 1].alongM)).position;
+        MeshWriter solid(origin);
+        MeshWriter lines(origin);
+        MeshWriter wires(origin);
+        for (std::size_t m = from; m < to; ++m)
+        {
+            const auto staggerOf = [](std::size_t k) {
+                return k % 2 == 0 ? kStaggerM : -kStaggerM;
+            };
+            const Mast&  mast      = masts[m];
+            const bool   last      = m + 1 == masts.size();
+            const Mast&  next      = masts[last ? 0 : m + 1];
+            const double nextAlong = next.alongM + (last ? way.line.lengthM : 0.0);
+            addMast(solid, lines, way, mast, staggerOf(m));
+            // The contact wire runs straight from mast to mast, hung from the carrying wire's sag.
+            const RailFrame a     = railFrameAt(way.line, mast.alongM);
+            const RailFrame b     = railFrameAt(way.line, nextAlong);
+            const Vec3d     wireA = a.at(staggerOf(m), kContactWireM);
+            const Vec3d     wireB = b.at(staggerOf(last ? 0 : m + 1), kContactWireM);
+            const Vec3d     ropeA = a.at(0.0, kCarrierM);
+            const Vec3d     ropeB = b.at(0.0, kCarrierM);
+            // Over the land's curve a straight wire would sag toward the rails: it is held up.
+            const auto rise = [&](double t, const Vec3d& p, double height) {
+                const RailFrame here = railFrameAt(way.line, std::lerp(mast.alongM, nextAlong, t));
+                const double    is   = glm::dot(p - here.position, here.up);
+                return p + (here.up * (height - is));
+            };
+            const int pieces   = std::max(4, static_cast<int>((nextAlong - mast.alongM) / 5.5));
+            Vec3d     lastWire = wireA;
+            Vec3d     lastRope = ropeA;
+            for (int k = 1; k <= pieces; ++k)
+            {
+                const double t    = static_cast<double>(k) / pieces;
+                const Vec3d  wire = rise(t, glm::mix(wireA, wireB, t), kContactWireM);
+                const Vec3d  rope = rise(t, glm::mix(ropeA, ropeB, t),
+                                         kCarrierM - (4.0 * kCarrierSagM * t * (1.0 - t)));
+                wires.wire(lastWire, wire, 0.0065, kWire);
+                wires.wire(lastRope, rope, 0.0055, kWire);
+                if (k < pieces)
+                {
+                    wires.wire(wire, rope, 0.003, kWire);
+                }
+                lastWire = wire;
+                lastRope = rope;
+            }
+        }
+        close(chunks, solid, origin, middle, 0.0, kCloseM);
+        close(chunks, lines, origin, middle, kCloseM, kMiddleM, true);
+        close(chunks, wires, origin, middle, 0.0, kWiresM, true);
+    }
+}
+
+}  // namespace
+
+void addRailwayMeshes(std::vector<TrackChunk>& chunks, const TramLine& line)
+{
+    if (line.track.size() < 2)
+    {
+        return;
+    }
+    const Way         way(line);
+    const std::size_t last = line.track.size() - 1;
+    for (std::size_t from = 0; from < last; from += kChunkPoints)
+    {
+        // The last piece takes in a remainder too short to stand alone.
+        const std::size_t to = last - from < kChunkPoints + 8 ? last : from + kChunkPoints;
+        addTrack(chunks, way, from, to);
+        if (to == last)
+        {
+            break;
+        }
+    }
+    for (const RailBridge& bridge : line.bridges)
+    {
+        const Vec3d origin = railFrameAt(line, 0.5 * (bridge.fromM + bridge.toM)).position;
+        for (const bool details : {true, false})
+        {
+            MeshWriter mesh(origin);
+            if (bridge.kind == BridgeKind::VIADUCT)
+            {
+                addViaduct(mesh, way, bridge, details);
+            }
+            else
+            {
+                addGirder(mesh, way, bridge, details);
+            }
+            close(chunks, mesh, origin, origin, details ? 0.0 : kBridgeM,
+                  details ? kBridgeM : kEverywhereM);
+        }
+    }
+    addOverheadLine(chunks, way);
+    for (const RailPlatform& platform : line.platforms)
+    {
+        const Vec3d origin = railFrameAt(line, platform.alongM).position;
+        MeshWriter  mesh(origin);
+        addPlatform(mesh, line, platform);
+        close(chunks, mesh, origin, origin, 0.0, kEverywhereM);
+    }
+}
+
+StaticColliders railwayColliders(const std::vector<TramLine>& lines)
+{
+    StaticColliders colliders;
+    for (const TramLine& line : lines)
+    {
+        if (!line.drawn || line.track.size() < 2)
+        {
+            continue;
+        }
+        const auto slab = [&](double from, double to, double x0, double x1, double y0, double y1) {
+            const RailFrame a     = railFrameAt(line, from);
+            const RailFrame b     = railFrameAt(line, to);
+            const Vec3d     start = a.at(0.5 * (x0 + x1), 0.5 * (y0 + y1));
+            const Vec3d     end   = b.at(0.5 * (x0 + x1), 0.5 * (y0 + y1));
+            const Vec3d     ahead = glm::normalize(end - start);
+            const Vec3d     side  = glm::normalize(glm::cross(a.up + b.up, ahead));
+            const Vec3d     up    = glm::cross(ahead, side);
+            colliders.boxes.push_back(
+                {.centre      = (start + end) * 0.5,
+                 .orientation = glm::normalize(glm::quat_cast(Mat3d(side, up, ahead))),
+                 .halfExtents = Vec3d(0.5 * (x1 - x0), 0.5 * (y1 - y0),
+                                      (0.5 * glm::distance(start, end)) + 0.05)});
+        };
+        for (const RailBridge& bridge : line.bridges)
+        {
+            // The deck, and the parapets either side of it.
+            const double from  = bridge.fromM - kAbutmentM;
+            const double to    = bridge.toM + kAbutmentM;
+            const int    steps = static_cast<int>(std::ceil((to - from) / 8.0));
+            const double half  = bridge.kind == BridgeKind::VIADUCT ? kViaductHalfM : 2.2;
+            for (int k = 0; k < steps; ++k)
+            {
+                const double a = std::lerp(from, to, static_cast<double>(k) / steps);
+                const double b = std::lerp(from, to, static_cast<double>(k + 1) / steps);
+                slab(a, b, -half, half, -1.1, kStonesTopM);
+                const double wall = bridge.kind == BridgeKind::VIADUCT ? kParapetM + 0.15 : 1.1;
+                slab(a, b, half - 0.41, half, kStonesTopM, wall);
+                slab(a, b, -half, -half + 0.41, kStonesTopM, wall);
+            }
+        }
+        for (const RailPlatform& platform : line.platforms)
+        {
+            addPlatformColliders(colliders, line, platform);
+        }
+    }
+    return colliders;
+}
+
+}  // namespace StarshipSimulator

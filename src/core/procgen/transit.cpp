@@ -16,6 +16,7 @@
 #include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/mesh.h"
+#include "StarshipSimulator/core/procgen/railway.h"
 #include "StarshipSimulator/core/procgen/settlements.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 
@@ -587,6 +588,16 @@ std::vector<TramLine> planTramLines(const HabitatGeometry& geometry, const Terra
     for (int valley = 0; valley < geometry.bandCount(); ++valley)
     {
         const LandBand& band = geometry.band(valley);
+        if (band.axis == BandAxis::AROUND && !geometry.spec().railway.route.empty())
+        {
+            // The railway drawn in the habitat's file.
+            TramLine line = planRailway(geometry, grid, band);
+            if (line.track.size() >= 2)
+            {
+                lines.push_back(std::move(line));
+            }
+            continue;
+        }
         if (band.axis == BandAxis::AROUND)
         {
             // Once round the band, to one side of the river (a torus's: down its main streets).
@@ -667,6 +678,11 @@ void addTramStops(std::vector<TramLine>& lines, const Settlements& settlements)
 {
     for (TramLine& line : lines)
     {
+        if (line.drawn)
+        {
+            timeRailway(line, settlements);
+            continue;
+        }
         line.stops.clear();
         if (line.kind == LineKind::VALLEY)
         {
@@ -923,6 +939,11 @@ void gradeForTrack(TerrainGrid& grid, const std::vector<TramLine>& lines)
         {
             continue;
         }
+        if (line.drawn)
+        {
+            gradeForRailway(grid, line);
+            continue;
+        }
         if (line.kind == LineKind::LOOP)
         {
             gradeLoop(grid, line);
@@ -960,6 +981,10 @@ bool nearTrack(const std::vector<TramLine>& lines, double z, double theta, doubl
         if (line.track.size() < 2)
         {
             return false;
+        }
+        if (line.drawn)
+        {
+            return nearRailway(line, z, theta, clearM);
         }
         if (line.kind == LineKind::LOOP)
         {
@@ -1076,7 +1101,7 @@ Tram liftAt(const TramLine& line, std::size_t index, double seconds, int which)
     const double cycle = (2.0 * leg) + (2.0 * kLiftDwellS);
     double       t =
         std::fmod((seconds / cycle) + (static_cast<double>(which) / line.trams), 1.0) * cycle;
-    Tram tram{.line = index, .lift = true};
+    Tram tram{.line = index, .lift = true, .kind = CarKind::LIFT};
     // Waiting at the floor, going up, waiting at the hub, coming down.
     const double up   = kLiftDwellS;
     const double hub  = up + leg;
@@ -1154,6 +1179,11 @@ std::vector<Tram> tramsAt(const std::vector<TramLine>& lines, double seconds)
         {
             continue;
         }
+        if (line.drawn)
+        {
+            addTrains(trams, line, l, seconds);
+            continue;
+        }
         for (int which = 0; which < line.trams; ++which)
         {
             trams.push_back(tramAt(line, l, seconds, which));
@@ -1177,9 +1207,16 @@ void addTrackSegment(CpuMesh& mesh, const Vec3d& origin, const TrackPoint& a, co
 
     // The formation carries the rails: its top is a rail's height below the rail head, and the
     // rails stand on it (everything is measured from the rail head).
-    const Vec3d bed = down * (kRailM + (0.5 * kBedM));
+    const Vec3d       bed   = down * (kRailM + (0.5 * kBedM));
+    const std::size_t first = mesh.vertices.size();
     addBeam(mesh, origin, a.position + bed, b.position + bed, side, over, kBallastM, kBedM,
             a.carried ? transit_material::kDeck : transit_material::kBallast);
+    for (std::size_t v = first; v < mesh.vertices.size(); ++v)
+    {
+        // How far along the line it is, so the shader can lay sleepers whichever way that runs.
+        const Vec3d from      = origin + Vec3d(mesh.vertices[v].position) - a.position;
+        mesh.vertices[v].uv.x = static_cast<float>(a.alongM + glm::dot(from, ahead));
+    }
     for (const double rail : {-0.5 * kGaugeM, 0.5 * kGaugeM})
     {
         const Vec3d offset = (side * rail) + (down * (0.5 * kRailM));
@@ -1317,6 +1354,11 @@ std::vector<TrackChunk> buildTrackMeshes(const std::vector<TramLine>& lines)
         if (line.kind == LineKind::SPOKE && !line.track.empty())
         {
             liftTower(chunks, line);
+            continue;
+        }
+        if (line.drawn)
+        {
+            addRailwayMeshes(chunks, line);
             continue;
         }
         TrackChunk chunk;
