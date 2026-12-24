@@ -6,6 +6,7 @@
 
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/colliders.h"
+#include "StarshipSimulator/core/procgen/facade_record.h"
 #include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/procgen/settlements.h"
 
@@ -62,7 +63,8 @@ struct Facade
 /// Window spacing along walls (m): a wall's uv.x counts window bays, [0, windows) being windows.
 inline constexpr double kWindowBayM = 3.2;
 
-/// One settlement's buildings, bridges and furniture as one mesh, relative to `origin`.
+/// One settlement's buildings, bridges and furniture as one mesh, relative to `origin`. A drawn
+/// world's are in several (town_mesh.h), some for near by and some for far off.
 struct SettlementMesh
 {
     std::size_t settlement = 0;
@@ -70,6 +72,13 @@ struct SettlementMesh
     CpuMesh     mesh;
     Vec3f       boundsMin{0.0F};
     Vec3f       boundsMax{0.0F};
+    // Only in drawn worlds: drawn when `lodCentre` is this far off (m, for a field of view of 50
+    // degrees), by shaders/town.frag, with the walls its materials number.
+    bool                      detailed = false;
+    double                    nearM    = 0.0;
+    double                    farM     = 1.0e9;
+    Vec3f                     lodCentre{0.0F};
+    std::vector<FacadeRecord> facades;
 };
 
 [[nodiscard]] std::vector<SettlementMesh> buildSettlementMeshes(const Settlements& settlements);

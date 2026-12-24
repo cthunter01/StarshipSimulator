@@ -67,6 +67,7 @@ struct Renderer::Passes
     WaterPass           water;
     TreePass            trees;
     BuildingPass        buildings;
+    TownLightPass       lampLight;
     PropPass            props;
     PeoplePass          people;
     TransitPass         transit;
@@ -210,6 +211,7 @@ std::unique_ptr<Renderer::Passes> Renderer::createPasses() const
         .water     = WaterPass(device, shaders_, formats),
         .trees     = TreePass(device, shaders_, formats),
         .buildings = BuildingPass(device, shaders_, formats),
+        .lampLight = TownLightPass(device, shaders_, formats),
         .props     = PropPass(device, shaders_, formats),
         .people    = PeoplePass(device, shaders_, formats),
         .transit   = TransitPass(device, shaders_, formats),
@@ -521,6 +523,7 @@ DrawStats Renderer::drawLand(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
             view.trees->select(view.camera.position, *habitatFrame.frustum, ranges);
         add(passes_->trees.draw(commands, pass, *view.trees, draws, ranges, habitatFrame));
     }
+    passes_->lampLight.draw(commands, pass, settlements, habitatFrame);
     return stats;
 }
 

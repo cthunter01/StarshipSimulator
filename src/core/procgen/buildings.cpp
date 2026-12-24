@@ -16,6 +16,7 @@
 #include "StarshipSimulator/core/physics/colliders.h"
 #include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/procgen/settlements.h"
+#include "StarshipSimulator/core/procgen/town_mesh.h"
 
 namespace StarshipSimulator
 {
@@ -180,6 +181,8 @@ FacadeStyle styleOf(BuildingUse use)
         case BuildingUse::HOUSE:
         case BuildingUse::SHOP:
         case BuildingUse::FARMHOUSE:
+        case BuildingUse::CHURCH:  // only in drawn worlds: town_mesh.cpp
+        case BuildingUse::BOATHOUSE:
             break;
     }
     return FacadeStyle::HOUSE;
@@ -517,6 +520,8 @@ void writeFurniture(MeshWriter& writer, const Furniture& item, SplitMix64& rando
             writer.quad(a, b, c, d, uv, awning, -kUp);
             break;
         }
+        default:
+            break;  // only in drawn worlds: town_mesh.cpp
     }
 }
 
@@ -642,6 +647,15 @@ double storeyHeight(FacadeStyle style)
 
 std::vector<SettlementMesh> buildSettlementMeshes(const Settlements& settlements)
 {
+    if (std::ranges::any_of(settlements.places, &Settlement::drawnWorld))
+    {
+        std::vector<SettlementMesh> drawn;
+        for (std::size_t i = 0; i < settlements.places.size(); ++i)
+        {
+            buildTownMeshes(settlements, i, drawn);
+        }
+        return drawn;
+    }
     std::vector<SettlementMesh> meshes(settlements.places.size());
     for (std::size_t i = 0; i < meshes.size(); ++i)
     {
@@ -697,8 +711,14 @@ std::vector<SettlementMesh> buildSettlementMeshes(const Settlements& settlements
 StaticColliders settlementColliders(const Settlements& settlements)
 {
     StaticColliders out;
+    addTownColliders(settlements, out);
     for (const Building& b : settlements.buildings)
     {
+        if (b.finish.detailed)
+        {
+            addTownCollider(settlements, b, out);
+            continue;
+        }
         const BuildingFrame frame =
             frameOf(settlements.places.at(b.settlement), b.centre, b.floorHeight, b.angle);
         const double top = b.wallHeight() + (b.roof == RoofKind::FLAT ? kParapetM : 0.0);
@@ -749,6 +769,18 @@ StaticColliders settlementColliders(const Settlements& settlements)
                 addBox(out, frame, Vec3d(0.0, 1.0, 0.0), Vec3d(0.3, 1.0, 0.3));
                 break;
             }
+            case FurnitureKind::ROWING_BOAT:
+                addBox(out, frame, Vec3d(0.0, 0.25, 0.1), Vec3d(0.6, 0.25, 2.1));
+                break;
+            case FurnitureKind::WOODPILE:
+                addBox(out, frame, Vec3d(0.0, 0.65, 0.0), Vec3d(1.6, 0.65, 0.3));
+                break;
+            case FurnitureKind::BICYCLE:
+            case FurnitureKind::LAUNDRY:
+            case FurnitureKind::PARASOL:
+            case FurnitureKind::HANDCART:
+            case FurnitureKind::VEGETABLES:
+                break;  // nothing to bump into
         }
     }
     for (const Bridge& bridge : settlements.bridges)

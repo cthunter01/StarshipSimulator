@@ -33,6 +33,9 @@ StarshipSimulator_add_shaders(StarshipSimulator_shaders
         stars.frag
         stars.vert
         tonemap.frag
+        town.frag
+        town_light.frag
+        town_light.vert
         transit.frag
         transit.vert
         tree.frag

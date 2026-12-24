@@ -442,13 +442,20 @@ void readDrawnTowns(TableReader& settlements, SettlementSpec& spec,
     for (const toml::table* table : settlements.tables("towns"))
     {
         TableReader reader(*table, "habitat.settlements.towns", error);
-        reader.allowOnly({"along_m", "across_m", "heading_deg", "half_length_m", "half_width_m"});
+        reader.allowOnly({"along_m", "across_m", "heading_deg", "half_length_m", "half_width_m",
+                          "landing_along_m", "landing_across_m"});
         TownSite& town = spec.towns.emplace_back();
         reader.read("along_m", town.alongM);
         reader.read("across_m", town.acrossM);
         reader.read("heading_deg", town.headingDeg);
         reader.read("half_length_m", town.halfLengthM);
         reader.read("half_width_m", town.halfWidthM);
+        if (table->contains("landing_along_m") || table->contains("landing_across_m"))
+        {
+            town.landing.emplace();
+            reader.read("landing_along_m", town.landing->alongM);
+            reader.read("landing_across_m", town.landing->acrossM);
+        }
     }
 }
 
@@ -959,6 +966,11 @@ void writeTownsAndRailway(std::string& out, const HabitatSpec& spec)
             "half_length_m = {}\nhalf_width_m = {}\n",
             number(town.alongM), number(town.acrossM), number(town.headingDeg),
             number(town.halfLengthM), number(town.halfWidthM));
+        if (town.landing)
+        {
+            out += std::format("landing_along_m = {}\nlanding_across_m = {}\n",
+                               number(town.landing->alongM), number(town.landing->acrossM));
+        }
     }
     const RailwaySpec& railway = spec.railway;
     if (railway.route.empty() && railway.carsPerTrain == 1 && railway.trainPassesAtS < 0.0)

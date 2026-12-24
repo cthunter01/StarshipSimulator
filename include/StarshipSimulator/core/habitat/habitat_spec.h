@@ -160,6 +160,8 @@ struct TownSite
     double headingDeg  = 0.0;
     double halfLengthM = 160.0;  // along the main street
     double halfWidthM  = 90.0;
+    // Where its boats lie: a spot by the water it has a lane down to, with a jetty and a boathouse.
+    std::optional<PlanStop> landing;
 };
 
 /// The railway on land that runs round the axis: the points its line passes through, in order, as

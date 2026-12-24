@@ -300,8 +300,16 @@ GeneratedWorld generateWorld(const HabitatSpec& spec, const StartSpec& visitStar
         // leaves behind.
         world.tramLines = planTramLines(*world.geometry, *world.terrain);
         gradeForTrack(*world.terrain, world.tramLines);
-        world.lod.emplace(*world.terrain, *world.geometry, 50.0 * world.terrain->layout.cellArcM);
-        world.settlements = planSettlements(*world.geometry, *world.terrain);
+        world.settlements =
+            planSettlements(*world.geometry, *world.terrain,
+                            [&lines = world.tramLines](double z, double theta, double clearM) {
+                                return nearTrack(lines, z, theta, clearM);
+                            });
+        gradeForSettlements(*world.terrain, world.settlements);
+        // The terraces of a drawn town are cut into the finest level of the terrain, so it reaches
+        // farther there: as far as the town is seen from across its lake.
+        const double finest = world.settlements.earthworks.empty() ? 50.0 : 200.0;
+        world.lod.emplace(*world.terrain, *world.geometry, finest * world.terrain->layout.cellArcM);
         stampSettlements(*world.terrain, world.settlements);
         addTramStops(world.tramLines, world.settlements);
         const TreeSettings trees{
