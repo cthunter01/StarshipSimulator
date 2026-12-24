@@ -32,7 +32,28 @@ const int   SLICES   = 2;
 const int   STEPS    = 6;
 const float MOST_PX  = 110.0;  // the farthest a search goes across the (half-size) screen
 
+// The distances were kept as 16-bit floats: neighbours can differ by this part of themselves and
+// still be one flat surface. Next to a pixel's own width (some 1/600 of the distance) that is a
+// good deal, and unless allowed for it draws rings on the ground close by.
+const float GRAIN = 1.0 / 1024.0;
+
 float distanceAt(vec2 uv) { return textureLod(distances, uv, 0.0).r; }
+
+// The step in 1 / distance per pixel along one axis, given it at -4, -1, +1 and +4 pixels: over as
+// long a way as the surface runs straight, to be rid of the grain.
+float slopeAlong(vec4 inverse, float here)
+{
+    float grain  = 2.0 * GRAIN * here;
+    float before = here - inverse.x;
+    float after  = inverse.w - here;
+    if (abs(after - before) < grain)
+    {
+        return (inverse.w - inverse.x) * 0.125;
+    }
+    float one  = steadyStep(inverse.y, here, inverse.z);
+    float four = 0.25 * (abs(before) < abs(after) ? before : after);
+    return abs(four - one) < grain ? four : one;
+}
 
 void main()
 {
@@ -51,11 +72,11 @@ void main()
     // The surface's normal, from the neighbours on the sides where it carries on.
     vec2  px = vec2(pixel.x, 0.0);
     vec2  py = vec2(0.0, pixel.y);
-    vec4  n4 = vec4(distanceAt(inUv - px), distanceAt(inUv + px), distanceAt(inUv - py),
-                    distanceAt(inUv + py));
     float di = 1.0 / d;
-    float sx = steadyStep(1.0 / n4.x, di, 1.0 / n4.y);
-    float sy = steadyStep(1.0 / n4.z, di, 1.0 / n4.w);
+    float sx = slopeAlong(1.0 / vec4(distanceAt(inUv - 4.0 * px), distanceAt(inUv - px),
+                                     distanceAt(inUv + px), distanceAt(inUv + 4.0 * px)), di);
+    float sy = slopeAlong(1.0 / vec4(distanceAt(inUv - 4.0 * py), distanceAt(inUv - py),
+                                     distanceAt(inUv + py), distanceAt(inUv + 4.0 * py)), di);
     vec3  dx = normalize(viewRay(inUv + px)) / max(di + sx, 1e-6) - p;
     vec3  dy = normalize(viewRay(inUv + py)) / max(di + sy, 1e-6) - p;
     vec3  n  = normalize(cross(dy, dx));  // uv.y runs down the screen
@@ -104,7 +125,7 @@ void main()
             vec3  b      = normalize(viewRay(inUv - step)) * there.y - p;
             vec2  far    = vec2(length(a), length(b));
             vec2  weight = clamp(1.0 - far / reach, 0.0, 1.0);
-            vec2  high   = vec2(dot(a, v), dot(b, v)) / max(far, vec2(1e-4));
+            vec2  high   = (vec2(dot(a, v), dot(b, v)) - GRAIN * d) / max(far, vec2(1e-4));
             horizon      = max(horizon, mix(vec2(low0, low1), high, weight));
         }
         float h0 = -acos(clamp(horizon.y, -1.0, 1.0));
