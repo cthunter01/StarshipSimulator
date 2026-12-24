@@ -92,6 +92,12 @@ double daylightFactor(double openingAngle)
            (1.0 - glm::smoothstep((kPi / 2.0) - kTwilight, kPi / 2.0, openingAngle));
 }
 
+double afterglow(double openingAngle)
+{
+    const double degrees = radiansToDegrees(openingAngle);
+    return glm::smoothstep(85.0, 89.8, degrees) * (1.0 - glm::smoothstep(90.6, 95.5, degrees));
+}
+
 namespace
 {
 

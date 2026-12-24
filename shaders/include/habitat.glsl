@@ -173,6 +173,9 @@ float mistPath(vec3 a, vec3 b, int pieces)
     return lengthAll * (habitat.weather.y * lying + 0.30 * habitat.weather.x * falling);
 }
 
+// How much the glass ends still glow after the sun has gone: 0 by day and by night, 1 at sunset.
+float afterglow() { return habitat.ambientUp.w; }
+
 // Radiance of the sunlit air itself (light scattered toward the viewer).
 // Radiance of the sunlit air itself (light scattered toward the viewer), averaged over directions.
 vec3 airLight()
@@ -180,7 +183,8 @@ vec3 airLight()
     // Lit by the sun and as much again by the glowing ends and the land: cooler than the sun's own
     // light where the ends are a sky.
     vec3 cool = mix(vec3(1.0), vec3(0.74, 0.93, 1.22), habitat.air.y * smoothstep(0.1, 0.9, habitat.atmosphere.w));
-    return habitat.sunColor.rgb * cool * habitat.atmosphere.w * 0.42 + vec3(0.0004, 0.0005, 0.0009);
+    return habitat.sunColor.rgb * cool * habitat.atmosphere.w * 0.42 + vec3(0.0004, 0.0005, 0.0009) +
+           afterglow() * vec3(0.011, 0.020, 0.043);
 }
 
 // How the air's glow depends on the direction you look: Rayleigh scattering (blue, gentle) and a
@@ -218,7 +222,8 @@ struct Haze
 vec3 mistLight()
 {
     vec3 cool = mix(vec3(1.0), vec3(0.86, 0.97, 1.13), habitat.air.y * smoothstep(0.1, 0.9, habitat.atmosphere.w));
-    return habitat.sunColor.rgb * cool * habitat.atmosphere.w * 0.34 + vec3(0.0006);
+    return habitat.sunColor.rgb * cool * habitat.atmosphere.w * 0.34 + vec3(0.0006) +
+           afterglow() * vec3(0.012, 0.019, 0.036);
 }
 
 // Aerial perspective between the camera and a point inside the habitat.

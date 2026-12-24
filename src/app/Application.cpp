@@ -123,6 +123,7 @@ constexpr std::array<std::string_view, 9> kBenchmarkViews{
 constexpr Vec3d  kNorth(0.0, 0.0, 1.0);       // the "north" of the look rig: toward the sunward end
 constexpr double kStarMagnitudeLimit = 7.5;   // a little fainter than the naked eye in a dark sky
 constexpr double kMilkyWayScale      = 0.02;  // NASA's map (0..1) to scene radiance
+constexpr double kAfterglowLevel     = 0.07;  // the blue hour's light, against full day
 constexpr double kNightExposure      = 60.0;  // how far the view brightens in darkness
 // Flying nearer the axis than this share of the radius, the view holds still while "up" swings
 // round.
@@ -1797,8 +1798,10 @@ double Application::autoExposure() const
     // dimmer than a clear one, but it does not look it, so the eye opens for that too.
     const double daylight =
         daylightFactor(mirrorAngle()) * std::lerp(1.0, gpu::cloudShade(weather_.cloudCover), 0.45);
+    const double dusk =
+        kAfterglowLevel * afterglow(mirrorAngle()) * geometry_->spec().mirrors.skyGlass;
     // By day a meadow in the sun belongs a little above middle grey, not near white.
-    return std::pow(1.0 / (daylight + (1.0 / kNightExposure)), 0.8) *
+    return std::pow(1.0 / (daylight + dusk + (1.0 / kNightExposure)), 0.8) *
            std::lerp(1.0, kDayExposure, std::min(daylight, 1.0));
 }
 

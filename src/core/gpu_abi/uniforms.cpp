@@ -31,6 +31,7 @@ constexpr double kSunAngularRadius = degreesToRadians(0.2666);  // at 1 AU
 // Warm white sunlight after the mirror and glass; the ambient light from the sunlit far side and
 // the glowing windows overhead, and light bounced up from the ground.
 constexpr Vec3d kSunColor(1.0, 0.94, 0.84);
+constexpr Vec3d kAfterglowColor(0.020, 0.034, 0.070);  // what the ends give after sunset
 constexpr Vec3d kFarSideColor(0.29, 0.33, 0.33);
 constexpr Vec3d kGroundBounce(0.10, 0.10, 0.075);
 
@@ -194,6 +195,10 @@ HabitatUniforms makeHabitatUniforms(const HabitatGeometry& geometry, double open
         Vec4f(Vec4d(glm::mix(Vec3d(Vec3f(habitat.ambientUp)), deckGlow, under), 0.0));
     habitat.ambientDown =
         Vec4f(Vec3f(habitat.ambientDown) * static_cast<float>(1.0 - (0.35 * under)), 0.0F);
+    // The blue hour: the glass ends light the land on their own for a while.
+    const double glow = afterglow(openingAngle) * geometry.spec().mirrors.skyGlass;
+    habitat.ambientUp += Vec4f(Vec4d(kAfterglowColor * (glow * lighting.ambient), glow));
+    habitat.ambientDown += Vec4f(Vec4d(kAfterglowColor * (0.35 * glow * lighting.ambient), 0.0));
     // The air keeps more of its light than the ground does: under a deck the haze is lit by the
     // whole grey sky, not by a beam.
     habitat.atmosphere.w *= static_cast<float>(0.45 + (0.55 * shade));

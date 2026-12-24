@@ -7,7 +7,10 @@
 const float SUN_DISC_RADIUS = 0.0047;  // radians: what the mirrors' image of the Sun subtends
 
 // How much of what lies outside the glass the glowing layer hides.
-float skyGlassOpacity() { return habitat.air.y * smoothstep(0.0, 0.22, habitat.atmosphere.w); }
+float skyGlassOpacity()
+{
+    return habitat.air.y * max(smoothstep(0.0, 0.22, habitat.atmosphere.w), 0.94 * afterglow());
+}
 
 // Radiance of the scattering glass where a line of sight along `view` meets it at `at`.
 vec3 skyGlass(vec3 at, vec3 view)
@@ -38,7 +41,10 @@ vec3 skyGlass(vec3 at, vec3 view)
         vec3  tint  = habitat.sunColor.rgb / max(habitat.sunColor.g, 1e-3);
         halo += tint * intensity * (0.75 * exp(-angle / 0.34) + 2.4 * exp(-angle / 0.055));
     }
-    return (sky * (0.55 + 0.45 * day) * smoothstep(0.0, 0.18, day) + halo) * habitat.air.y;
+    // After sunset: deep blue overhead, paler low down, with a last trace of rose at the rim.
+    vec3 blue = mix(vec3(0.014, 0.032, 0.088), vec3(0.052, 0.074, 0.122), rim) +
+                vec3(0.046, 0.016, 0.010) * smoothstep(0.75, 1.0, radius) * smoothstep(0.55, 1.0, afterglow());
+    return (sky * (0.55 + 0.45 * day) * smoothstep(0.0, 0.18, day) + halo) * habitat.air.y + blue * afterglow();
 }
 
 // The sun's own disc, seen through the glass; blur widens it (radians), keeping its light.

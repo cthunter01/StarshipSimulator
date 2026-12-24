@@ -160,12 +160,12 @@ weather = "after_rain"
 
 [[bookmarks]]
 name = "crossing"
-caption = "Between the two: both lakes at once, one below and one above."
-along_m = 900.0
-across_m = 1500.0
-above_m = 1250.0
-heading_deg = -35.0
-pitch_deg = 12.0
+caption = "Between the two: both lakes at once, one on either hand."
+along_m = -1341.0
+across_m = -1900.0
+above_m = 1500.0
+heading_deg = 107.0
+pitch_deg = 4.0
 fov_deg = 75.0
 local_hour = 15.5
 weather = "after_rain"
@@ -178,7 +178,7 @@ across_m = 660.0
 heading_deg = 21.0
 pitch_deg = 9.0
 fov_deg = 58.0
-local_hour = 19.86
+local_hour = 20.25
 weather = "after_rain"
 
 # The crossing on the J key: from one shore to the other, watching the lake at the far end.
