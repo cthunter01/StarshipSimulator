@@ -20,6 +20,7 @@ namespace
 
 constexpr double kBankWidthM       = 5.0;   // from the waterline up to the floodplain
 constexpr double kShelfM           = 12.0;  // from the waterline down to full depth
+constexpr double kDropOffM         = 95.0;  // and on down to the bottom of a deep lake
 constexpr double kPlainHeightM     = 0.35;  // floodplain above the datum
 constexpr double kMeanderWaveM     = 2600.0;
 constexpr double kWoodsFeatureM    = 620.0;
@@ -34,12 +35,45 @@ double wrapAngle(double angle)
     return wrapped < 0.0 ? wrapped + (2.0 * kPi) : wrapped;
 }
 
+/// Signed distance to a capsule whose radius runs from r0 to r1 along it.
+double strokeDistance(const PlanStroke& stroke, const Vec2d& p)
+{
+    const Vec2d  from(stroke.x0, stroke.y0);
+    const Vec2d  span   = Vec2d(stroke.x1, stroke.y1) - from;
+    const double length = glm::dot(span, span);
+    const double t = length > 1e-9 ? std::clamp(glm::dot(p - from, span) / length, 0.0, 1.0) : 0.0;
+    return glm::distance(p, from + (span * t)) - std::lerp(stroke.r0, stroke.r1, t);
+}
+
+/// The strokes of a shape run together, the corners between them rounded over `roundM`.
+double strokesDistance(const std::vector<PlanStroke>& strokes, const Vec2d& p, double roundM)
+{
+    double best = 1e9;
+    for (const PlanStroke& stroke : strokes)
+    {
+        const double d = strokeDistance(stroke, p);
+        const double h = std::clamp(0.5 + (0.5 * (best - d) / roundM), 0.0, 1.0);
+        best           = std::lerp(best, d, h) - (roundM * h * (1.0 - h));
+    }
+    return best;
+}
+
 double angularDistance(double a, double b)
 {
     return std::abs(std::remainder(a - b, 2.0 * kPi));
 }
 
 }  // namespace
+
+double drawnLakeDistance(const LakeSpec& lake, const Vec2d& local)
+{
+    double shore = strokesDistance(lake.water, local, 60.0);
+    if (!lake.islands.empty())
+    {
+        shore = std::max(shore, -strokesDistance(lake.islands, local, 18.0));
+    }
+    return shore;
+}
 
 Landscape::Landscape(const TerrainSpec& terrain, const LandscapeFrame& frame)
   : frame_(frame), meander_(hashSeed(terrain.seed, 4)), woods_(hashSeed(terrain.seed, 3))
@@ -228,7 +262,8 @@ double Landscape::woodland(double z, double theta) const
     return glm::smoothstep(woodsThreshold_ - kWoodsSoftness, woodsThreshold_ + kWoodsSoftness, n);
 }
 
-double Landscape::shapeNearWater(double natural, double shore, double floodplainM, double level)
+double Landscape::shapeNearWater(double natural, double shore, double floodplainM, double level,
+                                 double deepestM)
 {
     if (shore >= floodplainM)
     {
@@ -236,7 +271,9 @@ double Landscape::shapeNearWater(double natural, double shore, double floodplain
     }
     const double nearWater =
         shore >= 0.0 ? std::lerp(level, kPlainHeightM, glm::smoothstep(0.0, kBankWidthM, shore))
-                     : level - (kWaterDepthM * glm::smoothstep(0.0, kShelfM, -shore));
+                     : level - (kWaterDepthM * glm::smoothstep(0.0, kShelfM, -shore)) -
+                           (std::max(deepestM - kWaterDepthM, 0.0) *
+                            glm::smoothstep(0.5 * kShelfM, kDropOffM, -shore));
     const double weight = 1.0 - glm::smoothstep(kBankWidthM, floodplainM, shore);
     return std::lerp(natural, nearWater, weight);
 }
@@ -258,7 +295,9 @@ void Landscape::planAround(const TerrainSpec& terrain)
     const double    halfWidth = band.halfWidthM;
     const double    margin    = std::max(0.2 * halfWidth, 15.0);  // water keeps off the walkways
     const double    halfRiver = 0.5 * terrain.riverWidthM;
-    floodplainM_              = std::min(kFloodplainM, 0.25 * halfWidth);
+    drawnLakes_               = terrain.lakes;
+    deepestM_                 = std::max(terrain.lakeDepthM, kWaterDepthM);
+    floodplainM_              = std::min(terrain.floodplainM, 0.25 * halfWidth);
     meanderM_                 = std::clamp(0.3 * halfWidth, 0.0, 700.0);
     meanderM_ = std::min(meanderM_, std::max(0.0, halfWidth - margin - halfRiver - floodplainM_));
     if (frame_.waterReachM)
@@ -283,7 +322,8 @@ void Landscape::planAround(const TerrainSpec& terrain)
     }
 
     // Lakes, spread round the band on the river's course.
-    const int  lakes = terrain.lakesPerValley;
+    placeDrawnLakes(terrain);
+    const int  lakes = terrain.lakes.empty() ? terrain.lakesPerValley : 0;
     SplitMix64 random(hashSeed(terrain.seed, 100));
     for (int i = 0; i < lakes; ++i)
     {
@@ -345,6 +385,53 @@ void Landscape::planAround(const TerrainSpec& terrain)
     woodsThreshold_ = cover <= 0.0 ? 10.0 : samples[index];
 }
 
+void Landscape::placeDrawnLakes(const TerrainSpec& terrain)
+{
+    if (!frame_.around)
+    {
+        return;
+    }
+    for (const LakeSpec& drawn : terrain.lakes)
+    {
+        Lake lake;
+        lake.plan  = Vec2d(drawn.acrossM, drawn.alongM);
+        lake.drawn = drawn;
+        for (const PlanStroke& s : drawn.water)
+        {
+            lake.halfLengthM =
+                std::max({lake.halfLengthM, std::abs(s.y0) + s.r0, std::abs(s.y1) + s.r1});
+            lake.halfWidthM =
+                std::max({lake.halfWidthM, std::abs(s.x0) + s.r0, std::abs(s.x1) + s.r1});
+        }
+        const SurfaceSpot at = frame_.around->toSurface(lake.plan);
+        lake.z               = at.z;
+        lake.theta           = at.theta;
+        lakes_.push_back(std::move(lake));
+    }
+}
+
+double Landscape::drawnShore(const Lake& lake, const Vec2d& local) const
+{
+    if (!lake.drawn)
+    {
+        return 1e9;
+    }
+    const double shore = drawnLakeDistance(*lake.drawn, local);
+    if (std::abs(shore) > 80.0)
+    {
+        return shore;  // far from the shore: no need for detail
+    }
+    return shore + shoreDetail(lake, local);
+}
+
+double Landscape::shoreDetail(const Lake& lake, const Vec2d& local) const
+{
+    // Bays and points tens of metres across, and the raggedness of the water's edge.
+    const double bays  = 9.0 * meander_.sample(Vec3d(local / 95.0, 21.5 + (lake.plan.y / 997.0)));
+    const double nicks = 2.2 * meander_.sample(Vec3d(local / 21.0, 33.5));
+    return bays + nicks;
+}
+
 double Landscape::aroundMeander(double alongM) const
 {
     // Noise round a circle, so the river's course closes on itself after one turn.
@@ -358,9 +445,16 @@ double Landscape::aroundMeander(double alongM) const
     const double    ring   = length / (2.0 * kPi * wave);
     const double    phase  = 2.0 * kPi * (alongM - band.alongMinM) / length;
     const Vec2d     round(std::cos(phase), std::sin(phase));
-    const double    swing = meander_.sample(Vec3d(round * ring, 0.5)) +
-                            (0.35 * meander_.sample(Vec3d(round * (ring / 0.37), 4.5)));
-    return swing / 1.35 * meanderM_;
+    const double    swing  = meander_.sample(Vec3d(round * ring, 0.5)) +
+                             (0.35 * meander_.sample(Vec3d(round * (ring / 0.37), 4.5)));
+    double          across = swing / 1.35 * meanderM_;
+    // The river runs in and out of the lakes drawn on its way, wherever they lie across the band.
+    for (const LakeSpec& lake : drawnLakes_)
+    {
+        const double away = std::abs(std::remainder(alongM - lake.alongM, length));
+        across = std::lerp(lake.acrossM, across, glm::smoothstep(250.0, 0.22 * length, away));
+    }
+    return across;
 }
 
 Vec2d Landscape::riverAcross(double alongM) const
@@ -405,6 +499,11 @@ double Landscape::aroundShoreDistance(double z, double theta, double far) const
         {
             continue;
         }
+        if (lake.drawn)
+        {
+            best = std::min(best, drawnShore(lake, Vec2d(p.x - lake.plan.x, along)));
+            continue;
+        }
         const double da   = along / lake.halfLengthM;
         const double dx   = (p.x - lake.plan.x) / lake.halfWidthM;
         const double e    = std::hypot(da, dx);
@@ -420,6 +519,22 @@ double Landscape::aroundShoreDistance(double z, double theta, double far) const
             1.0 + (0.12 * meander_.sample(Vec3d(2.0 * std::cos(direction),
                                                 2.0 * std::sin(direction), lake.plan.y / 997.0)));
         best = std::min(best, (e - wobble) * size);
+    }
+    // Islands stand clear of the river that runs through their lake.
+    for (const Lake& lake : lakes_)
+    {
+        if (!lake.drawn || lake.drawn->islands.empty())
+        {
+            continue;
+        }
+        const double along =
+            std::remainder(p.y - lake.plan.y, frame_.around->alongMaxM - frame_.around->alongMinM);
+        const Vec2d local(p.x - lake.plan.x, along);
+        if (std::abs(local.x) < lake.halfWidthM && std::abs(local.y) < lake.halfLengthM)
+        {
+            best = std::max(
+                best, shoreDetail(lake, local) - strokesDistance(lake.drawn->islands, local, 18.0));
+        }
     }
     return best;
 }

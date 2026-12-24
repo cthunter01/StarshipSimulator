@@ -396,7 +396,73 @@ double HabitatGeometry::naturalHeight(double z, double theta) const
         mountains =
             terrain.mountainHeightM * mountainWeight * ridges_.ridged(q * 1.3, kRidgeOctaves);
     }
+    if (landRunsRoundLevel())
+    {
+        return (mask * hills) + raisedHeight(z, theta, hills);
+    }
     return mask * (hills + mountains);
+}
+
+bool HabitatGeometry::landRunsRoundLevel() const
+{
+    return spec_.kind == HabitatKind::KALPANA_CYLINDER &&
+           (spec_.terrain.rimHeightM > 0.0 || !spec_.terrain.hills.empty());
+}
+
+double HabitatGeometry::raisedHeight(double z, double theta, double hills) const
+{
+    const TerrainSpec& terrain = spec_.terrain;
+    const Vec3d        surface(spec_.radiusM * std::cos(theta), spec_.radiusM * std::sin(theta), z);
+    double             height = 0.0;
+    if (terrain.rimHeightM > 0.0)
+    {
+        // A range along each glass end: its foothills reach in over the valley, its crest stands
+        // back from the glass, and it falls to the walkway along the foot of the wall. The crest
+        // and the foothills wander, so the valley floor is not a strip with ruled edges.
+        const double wander = 260.0 * hills_.fbm(surface / 1500.0, 3);
+        const double away   = distanceToWindow(z, theta, spec_.radiusM);
+        const double crest  = 0.42 * terrain.rimWidthM;
+        const double weight =
+            glm::smoothstep(kEndWalkwayM, crest, away) *
+            (1.0 - glm::smoothstep(crest, terrain.rimWidthM, away + wander - 60.0));
+        if (weight > 0.0)
+        {
+            const double ridges = ridges_.ridged(surface / 780.0, kRidgeOctaves);
+            const double broad  = 0.5 + (0.5 * hills_.fbm(surface / 1900.0, 2));
+            height += terrain.rimHeightM * weight * ((0.35 * broad) + (0.65 * ridges));
+        }
+    }
+    const LandBand& land = bands_.front();
+    const Vec2d     p    = land.toPlan(z, theta);
+    for (const HillSpec& hill : terrain.hills)
+    {
+        const double along =
+            std::remainder(p.y - hill.alongM, land.alongLengthM()) / hill.halfAlongM;
+        const double across = (p.x - hill.acrossM) / hill.halfAcrossM;
+        const double away   = std::hypot(along, across);
+        if (away < 1.0)
+        {
+            const double rise = 1.0 - glm::smoothstep(0.0, 1.0, away);
+            height +=
+                hill.heightM * rise * (0.86 + (0.14 * hills / std::max(terrain.hillHeightM, 1.0)));
+        }
+    }
+    return height;
+}
+
+double HabitatGeometry::highestGroundM() const
+{
+    const TerrainSpec& terrain = spec_.terrain;
+    double             height  = terrain.hillHeightM + terrain.mountainHeightM + 1.0;
+    if (landRunsRoundLevel())
+    {
+        height += terrain.rimHeightM;
+        for (const HillSpec& hill : terrain.hills)
+        {
+            height += hill.heightM;  // hills can stand on one another
+        }
+    }
+    return height;
 }
 
 double HabitatGeometry::terraceHeight(double z) const

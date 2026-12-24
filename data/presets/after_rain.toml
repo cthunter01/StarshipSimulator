@@ -1,0 +1,122 @@
+# StarshipSimulator habitat scenario
+format_version = 1
+generator_version = 8
+title = "After Rain"
+description = "A valley with no far side: 4 km across and 4.8 km long, its fields running all the way round. The Hourglass lies at your feet, and the Fork, with its three-armed island, hangs four kilometres overhead."
+
+# Land all the way round, lit from beyond the glass at the +Z end.
+[habitat]
+type = "kalpana_cylinder"
+radius_m = 2000.0
+length_m = 4800.0
+surface_gravity_g = 1.0
+population_density_per_km2 = 900.0
+
+# One sun: the mirrors throw all the light in through the +Z end, so shadows fall one way.
+[habitat.mirrors]
+opening_angle_deg = 50.0
+reflectivity = 0.9
+far_end_share = 0.0
+highest_sun_deg = 60.0
+
+[habitat.partner]
+enabled = false
+separation_m = 80000.0
+
+[habitat.atmosphere]
+surface_pressure_kpa = 101.325
+temperature_k = 289.0
+
+[habitat.terrain]
+seed = 1977
+hill_height_m = 30.0
+mountain_height_m = 60.0
+feature_size_m = 480.0
+river_width_m = 22.0
+lakes_per_valley = 2
+lake_radius_m = 260.0
+forest_cover = 0.42
+lake_depth_m = 7.0
+floodplain_m = 45.0
+rim_height_m = 300.0
+rim_width_m = 850.0
+
+# Shapes are strokes [x0, y0, r0, x1, y1, r1]: capsules, x across the land and y along it.
+# The Hourglass: two basins and the narrows between them, where the viaduct crosses.
+[[habitat.terrain.lakes]]
+along_m = 1800.0
+across_m = 500.0
+water = [[-60, -190, 150, 90, -150, 130], [0, -60, 50, 0, 80, 45], [-70, 170, 105, 0, 300, 85]]
+islands = []
+
+# The Fork, exactly half way round: the island's three arms can be told apart from the other side.
+[[habitat.terrain.lakes]]
+along_m = -4483.2
+across_m = -900.0
+water = [[-120, -260, 300, 100, 240, 330]]
+islands = [[0, -230, 38, 0, -10, 30], [0, -10, 30, -130, 170, 34], [0, -10, 30, 140, 150, 30]]
+
+# The hillside the town climbs, and the one that closes the view behind the lake.
+[[habitat.terrain.hills]]
+along_m = 1980.0
+across_m = 1010.0
+half_along_m = 460.0
+half_across_m = 430.0
+height_m = 72.0
+
+[[habitat.terrain.hills]]
+along_m = 2640.0
+across_m = 380.0
+half_along_m = 400.0
+half_across_m = 620.0
+height_m = 60.0
+
+[habitat.settlements]
+towns_per_valley = 5
+town_radius_m = 170.0
+farms_per_valley = 26
+
+# The town above the narrows.
+[[habitat.settlements.towns]]
+along_m = 1975.0
+across_m = 790.0
+heading_deg = 0.0
+half_length_m = 170.0
+half_width_m = 110.0
+
+# Out of the woods, over the narrows in front of the town, and on round the world.
+[habitat.railway]
+route = [[-380, -5600], [-360, -4480], [-300, -3300], [0, -2000], [-100, -600], [-250, 600], [-200, 1350], [-40, 1690], [200, 1795], [430, 1812], [590, 1845], [640, 1960], [620, 2180], [480, 2500], [200, 3200], [-100, 4300], [-300, 5500]]
+train_passes_at_s = 9.0
+show_along_m = 1800.0
+cars_per_train = 4
+
+# On the shore path at the foot of the lake, looking up it.
+[start]
+band = 0
+along_m = 1446.0
+across_m = 460.0
+heading_deg = 12.0
+
+[sky]
+location = "earth_moon_l5"
+start = "2045-06-15T16:10:00Z"
+utc_offset_hours = 0.0
+
+[day]
+enabled = true
+day_length_hours = 14.0
+sunrise_hour = 6.0
+noon_angle_deg = 45.0
+night_angle_deg = 105.0
+
+[climate]
+cloud_base_m = 560.0
+cloud_top_m = 960.0
+cloudiness = 0.42
+raininess = 0.5
+wind_speed_ms = 4.0
+mistiness = 0.5
+year_days = 120.0
+season_swing_hours = 2.0
+season_at_epoch = 0.851

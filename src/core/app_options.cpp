@@ -154,6 +154,24 @@ std::expected<void, std::string> applyShowOption(AppOptions& options, std::strin
         }
         options.captureFrames = *frames;
     }
+    else if (name == "--capture-scale" || name == "--capture-count" || name == "--capture-every")
+    {
+        const int  most   = name == "--capture-scale" ? 4 : 10000;
+        const auto number = parseInt(value);
+        if (!number || *number < 1 || *number > most)
+        {
+            return std::unexpected(
+                std::format("{} expects a number of 1..{}, got '{}'", name, most, value));
+        }
+        if (name == "--capture-scale")
+        {
+            options.captureScale = *number;
+        }
+        else
+        {
+            (name == "--capture-count" ? options.captureCount : options.captureEvery) = *number;
+        }
+    }
     return {};
 }
 
@@ -258,7 +276,8 @@ bool applyFlag(AppOptions& options, std::string_view name)
 bool takesValue(std::string_view name)
 {
     return name == "--size" || name == "--camera" || name == "--capture" ||
-           name == "--capture-frames" || name == "--scenario" || name == "--view" ||
+           name == "--capture-frames" || name == "--capture-scale" || name == "--capture-count" ||
+           name == "--capture-every" || name == "--scenario" || name == "--view" ||
            name == "--mirror" || name == "--weather" || name == "--panel" || name == "--tour" ||
            isSkyOption(name);
 }
@@ -338,6 +357,18 @@ std::expected<AppOptions, std::string> parseAppOptions(std::span<const std::stri
     return options;
 }
 
+std::filesystem::path sequencePath(const std::filesystem::path& path, int index, int count)
+{
+    if (count <= 1)
+    {
+        return path;
+    }
+    std::filesystem::path numbered = path;
+    numbered.replace_filename(pathFromUtf8(
+        std::format("{}_{:03}{}", utf8String(path.stem()), index, utf8String(path.extension()))));
+    return numbered;
+}
+
 std::string appUsage()
 {
     return R"(Usage: StarshipSimulator [options]
@@ -365,6 +396,9 @@ Options:
   --no-gpu-debug           Disable it
   --capture FILE.png       Render, save a screenshot to FILE.png, then exit
   --capture-frames N       Frames to render before the capture (default 90)
+  --capture-scale N        Supersampling of the picture, 1..4 (1: exactly what the window shows)
+  --capture-count N        Save N pictures in a row, numbered FILE_000.png, FILE_001.png, ...
+  --capture-every N        Frames (of 1/60 s) from one to the next (default 6)
   --capture-ui             Include the HUD in the capture
   --panel NAME             Open a panel at startup (editor, gallery or almanac); repeatable
   --tour N|NAME            Set off on a guided tour at startup (1, 2, 3, or part of its name)

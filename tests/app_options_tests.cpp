@@ -137,6 +137,28 @@ TEST(AppOptions, PanelsAndTours)
     EXPECT_NE(parse({"--tour"}).error().find("needs a value"), std::string::npos);
 }
 
+TEST(AppOptions, CaptureScaleAndSequences)
+{
+    const auto parsed =
+        parse({"--capture-scale", "1", "--capture-count", "12", "--capture-every", "3"});
+    ASSERT_TRUE(parsed.has_value()) << parsed.error();
+    EXPECT_EQ(parsed->captureScale, 1);
+    EXPECT_EQ(parsed->captureCount, 12);
+    EXPECT_EQ(parsed->captureEvery, 3);
+    EXPECT_FALSE(parse({})->captureScale.has_value());
+    EXPECT_EQ(parse({})->captureCount, 1);
+    EXPECT_NE(parse({"--capture-scale", "5"}).error().find("1..4"), std::string::npos);
+    EXPECT_NE(parse({"--capture-count", "0"}).error().find("--capture-count"), std::string::npos);
+    EXPECT_NE(parse({"--capture-every", "x"}).error().find("--capture-every"), std::string::npos);
+}
+
+TEST(AppOptions, SequencePicturesAreNumbered)
+{
+    EXPECT_EQ(StarshipSimulator::sequencePath("out/shot.png", 0, 1), "out/shot.png");
+    EXPECT_EQ(StarshipSimulator::sequencePath("out/shot.png", 0, 3), "out/shot_000.png");
+    EXPECT_EQ(StarshipSimulator::sequencePath("out/shot.png", 2, 3), "out/shot_002.png");
+}
+
 TEST(AppOptions, HelpFlag)
 {
     EXPECT_TRUE(parse({"-h"})->showHelp);

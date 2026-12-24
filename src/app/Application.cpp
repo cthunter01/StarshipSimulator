@@ -2272,10 +2272,14 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
 {
     FrameOptions frameOptions;
     frameOptions.ui       = showHud_ ? ui : nullptr;
-    const bool captureNow = options_.capturePath && frame + 1 >= options_.captureFrames;
+    const int  sinceFirst = frame + 1 - options_.captureFrames;
+    const bool captureNow =
+        options_.capturePath && sinceFirst >= 0 && sinceFirst % options_.captureEvery == 0;
+    const int captureIndex = sinceFirst / options_.captureEvery;
     if (captureNow)
     {
-        frameOptions.screenshot           = *options_.capturePath;
+        frameOptions.screenshot =
+            sequencePath(*options_.capturePath, captureIndex, options_.captureCount);
         frameOptions.screenshotIncludesUi = options_.captureUi;
     }
     else if (screenshotRequested)
@@ -2290,6 +2294,17 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
     frameOptions.captureScale =
         frameOptions.trails ? 1U : static_cast<std::uint32_t>(hudSettings_.captureScale);
     hudSettings_.trailsReset = false;
+    if (captureNow && options_.captureScale)
+    {
+        frameOptions.captureScale = static_cast<std::uint32_t>(*options_.captureScale);
+    }
+    // Captures and benchmarks come out at the size asked for, whatever the compositor made of the
+    // window. (The HUD is laid out for the window, so a picture with the HUD keeps its size.)
+    if ((options_.capturePath || options_.benchmark) && options_.windowSize && !options_.captureUi)
+    {
+        frameOptions.sceneWidth  = static_cast<std::uint32_t>(options_.windowSize->width);
+        frameOptions.sceneHeight = static_cast<std::uint32_t>(options_.windowSize->height);
+    }
 
     gpu::LightingSettings lighting;
     lighting.haze                      = static_cast<double>(hudSettings_.haze);
@@ -2396,7 +2411,7 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
     {
         log::error("{}", status_);
     }
-    if (captureNow)
+    if (captureNow && (!saved || captureIndex + 1 >= options_.captureCount))
     {
         return saved ? EXIT_SUCCESS : EXIT_FAILURE;
     }

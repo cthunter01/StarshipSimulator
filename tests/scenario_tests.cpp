@@ -35,7 +35,8 @@ TEST(Scenario, RoundTripsThroughToml)
     original.habitat.mirrors.openingAngleDeg        = 33.3;
     original.habitat.atmosphere.surfacePressurePa   = 50662.5;
     original.habitat.terrain.seed                   = 123456789012345ULL;
-    original.habitat.settlements = {.townsPerValley = 2, .townRadiusM = 180.5, .farmsPerValley = 9};
+    original.habitat.settlements                    = {
+        .townsPerValley = 2, .townRadiusM = 180.5, .farmsPerValley = 9, .towns = {}};
     original.start = {.band = 2, .alongM = -123.25, .acrossM = 0.0, .headingDeg = 45.0};
     original.habitat.partner.separationM = 90000.0;
     original.sky.location                = astro::Location::SUN_MARS_L4;
@@ -339,7 +340,7 @@ TEST(Scenario, ValidateNamesEverythingWrongAtOnce)
 TEST(Scenario, EveryPresetIsReadyToOpen)
 {
     for (const char* name : {"island_three.toml", "coriolis_playground.toml", "kalpana_one.toml",
-                             "island_one.toml", "stanford_torus.toml"})
+                             "island_one.toml", "stanford_torus.toml", "after_rain.toml"})
     {
         const auto loaded = loadScenario(presets() / name);
         ASSERT_TRUE(loaded.has_value()) << loaded.error().describe();

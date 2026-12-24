@@ -257,6 +257,79 @@ public:
         return node->as_table();
     }
 
+    /// Every table of an array of tables ([[...]]), none when the key is missing.
+    [[nodiscard]] std::vector<const toml::table*> tables(std::string_view key)
+    {
+        std::vector<const toml::table*> found;
+        const toml::node*               node = table_->get(key);
+        if (node == nullptr)
+        {
+            return found;
+        }
+        const toml::array* array = node->as_array();
+        if (array == nullptr)
+        {
+            fail(std::format("'{}' in [{}] must be a list of tables", key, name_), lineOf(*node));
+            return found;
+        }
+        for (const toml::node& item : *array)
+        {
+            if (const toml::table* table = item.as_table())
+            {
+                found.push_back(table);
+            }
+            else
+            {
+                fail(std::format("'{}' in [{}] must be a list of tables", key, name_),
+                     lineOf(item));
+            }
+        }
+        return found;
+    }
+
+    /// A list of rows of `width` numbers each, e.g. [[0, 0, 10], [5, 5, 10]].
+    [[nodiscard]] std::vector<std::vector<double>> rows(std::string_view key, std::size_t width)
+    {
+        std::vector<std::vector<double>> result;
+        const toml::node*                node = table_->get(key);
+        if (node == nullptr)
+        {
+            return result;
+        }
+        const auto wrong = [&](const toml::node& where) {
+            fail(std::format("'{}' in [{}] must be a list of lists of {} numbers", key, name_,
+                             width),
+                 lineOf(where));
+        };
+        const toml::array* array = node->as_array();
+        if (array == nullptr)
+        {
+            wrong(*node);
+            return result;
+        }
+        for (const toml::node& item : *array)
+        {
+            const toml::array* row = item.as_array();
+            if (row == nullptr || row->size() != width)
+            {
+                wrong(item);
+                return result;
+            }
+            std::vector<double>& values = result.emplace_back();
+            for (const toml::node& cell : *row)
+            {
+                const auto value = cell.value<double>();
+                if (!value || !(cell.is_floating_point() || cell.is_integer()))
+                {
+                    wrong(cell);
+                    return result;
+                }
+                values.push_back(*value);
+            }
+        }
+        return result;
+    }
+
     [[nodiscard]] int line() const { return lineOf(*table_); }
 
 private:
@@ -324,13 +397,85 @@ void readShapes(TableReader& habitat, HabitatSpec& spec, std::optional<ScenarioE
     }
 }
 
+std::vector<PlanStroke> strokesFrom(const std::vector<std::vector<double>>& rows)
+{
+    std::vector<PlanStroke> strokes;
+    strokes.reserve(rows.size());
+    for (const std::vector<double>& r : rows)
+    {
+        strokes.push_back({.x0 = r[0], .y0 = r[1], .r0 = r[2], .x1 = r[3], .y1 = r[4], .r1 = r[5]});
+    }
+    return strokes;
+}
+
+/// The lakes and hills a file draws by hand.
+void readDrawnLand(TableReader& terrain, TerrainSpec& spec, std::optional<ScenarioError>& error)
+{
+    for (const toml::table* table : terrain.tables("lakes"))
+    {
+        TableReader reader(*table, "habitat.terrain.lakes", error);
+        reader.allowOnly({"along_m", "across_m", "water", "islands"});
+        LakeSpec& lake = spec.lakes.emplace_back();
+        reader.read("along_m", lake.alongM);
+        reader.read("across_m", lake.acrossM);
+        lake.water   = strokesFrom(reader.rows("water", 6));
+        lake.islands = strokesFrom(reader.rows("islands", 6));
+    }
+    for (const toml::table* table : terrain.tables("hills"))
+    {
+        TableReader reader(*table, "habitat.terrain.hills", error);
+        reader.allowOnly({"along_m", "across_m", "half_along_m", "half_across_m", "height_m"});
+        HillSpec& hill = spec.hills.emplace_back();
+        reader.read("along_m", hill.alongM);
+        reader.read("across_m", hill.acrossM);
+        reader.read("half_along_m", hill.halfAlongM);
+        reader.read("half_across_m", hill.halfAcrossM);
+        reader.read("height_m", hill.heightM);
+    }
+}
+
+/// The towns in chosen places, and the railway's route.
+void readDrawnTowns(TableReader& settlements, SettlementSpec& spec,
+                    std::optional<ScenarioError>& error)
+{
+    for (const toml::table* table : settlements.tables("towns"))
+    {
+        TableReader reader(*table, "habitat.settlements.towns", error);
+        reader.allowOnly({"along_m", "across_m", "heading_deg", "half_length_m", "half_width_m"});
+        TownSite& town = spec.towns.emplace_back();
+        reader.read("along_m", town.alongM);
+        reader.read("across_m", town.acrossM);
+        reader.read("heading_deg", town.headingDeg);
+        reader.read("half_length_m", town.halfLengthM);
+        reader.read("half_width_m", town.halfWidthM);
+    }
+}
+
+void readRailway(TableReader& habitat, RailwaySpec& spec, std::optional<ScenarioError>& error)
+{
+    const toml::table* table = habitat.table("railway");
+    if (table == nullptr)
+    {
+        return;
+    }
+    TableReader reader(*table, "habitat.railway", error);
+    reader.allowOnly({"route", "train_passes_at_s", "show_along_m", "cars_per_train"});
+    for (const std::vector<double>& row : reader.rows("route", 2))
+    {
+        spec.route.push_back({.acrossM = row[0], .alongM = row[1]});
+    }
+    reader.read("train_passes_at_s", spec.trainPassesAtS);
+    reader.read("show_along_m", spec.showAlongM);
+    reader.read("cars_per_train", spec.carsPerTrain);
+}
+
 void readHabitat(const toml::table& table, HabitatSpec& spec, std::optional<ScenarioError>& error)
 {
     TableReader habitat(table, "habitat", error);
     habitat.allowOnly({"type", "radius_m", "length_m", "surface_gravity_g", "strip_pairs",
                        "window_fraction", "population_density_per_km2", "sunward_endcap",
                        "antisunward_endcap", "torus", "sphere", "ring", "mirrors", "partner",
-                       "atmosphere", "terrain", "settlements"});
+                       "atmosphere", "terrain", "settlements", "railway"});
     habitat.read("type", spec.kind);
     habitat.read("radius_m", spec.radiusM);
     habitat.read("length_m", spec.lengthM);
@@ -346,7 +491,9 @@ void readHabitat(const toml::table& table, HabitatSpec& spec, std::optional<Scen
     if (const toml::table* mirrors = habitat.table("mirrors"))
     {
         TableReader reader(*mirrors, "habitat.mirrors", error);
-        reader.allowOnly({"opening_angle_deg", "reflectivity"});
+        reader.allowOnly({"opening_angle_deg", "reflectivity", "far_end_share", "highest_sun_deg"});
+        reader.read("far_end_share", spec.mirrors.farEndShare);
+        reader.read("highest_sun_deg", spec.mirrors.highestSunDeg);
         reader.read("opening_angle_deg", spec.mirrors.openingAngleDeg);
         reader.read("reflectivity", spec.mirrors.reflectivity);
     }
@@ -370,7 +517,9 @@ void readHabitat(const toml::table& table, HabitatSpec& spec, std::optional<Scen
     {
         TableReader reader(*terrain, "habitat.terrain", error);
         reader.allowOnly({"seed", "hill_height_m", "mountain_height_m", "feature_size_m",
-                          "river_width_m", "lakes_per_valley", "lake_radius_m", "forest_cover"});
+                          "river_width_m", "lakes_per_valley", "lake_radius_m", "forest_cover",
+                          "lake_depth_m", "floodplain_m", "rim_height_m", "rim_width_m", "lakes",
+                          "hills"});
         reader.read("seed", spec.terrain.seed);
         reader.read("hill_height_m", spec.terrain.hillHeightM);
         reader.read("mountain_height_m", spec.terrain.mountainHeightM);
@@ -379,15 +528,22 @@ void readHabitat(const toml::table& table, HabitatSpec& spec, std::optional<Scen
         reader.read("lakes_per_valley", spec.terrain.lakesPerValley);
         reader.read("lake_radius_m", spec.terrain.lakeRadiusM);
         reader.read("forest_cover", spec.terrain.forestCover);
+        reader.read("lake_depth_m", spec.terrain.lakeDepthM);
+        reader.read("floodplain_m", spec.terrain.floodplainM);
+        reader.read("rim_height_m", spec.terrain.rimHeightM);
+        reader.read("rim_width_m", spec.terrain.rimWidthM);
+        readDrawnLand(reader, spec.terrain, error);
     }
     if (const toml::table* settlements = habitat.table("settlements"))
     {
         TableReader reader(*settlements, "habitat.settlements", error);
-        reader.allowOnly({"towns_per_valley", "town_radius_m", "farms_per_valley"});
+        reader.allowOnly({"towns_per_valley", "town_radius_m", "farms_per_valley", "towns"});
         reader.read("towns_per_valley", spec.settlements.townsPerValley);
         reader.read("town_radius_m", spec.settlements.townRadiusM);
         reader.read("farms_per_valley", spec.settlements.farmsPerValley);
+        readDrawnTowns(reader, spec.settlements, error);
     }
+    readRailway(habitat, spec.railway, error);
 }
 
 /// A TOML float that reads back exactly (always with a decimal point or exponent).
@@ -682,6 +838,79 @@ std::expected<Scenario, ScenarioError> parseScenario(std::string_view toml)
     return scenario;
 }
 
+namespace
+{
+
+std::string strokeRows(const std::vector<PlanStroke>& strokes)
+{
+    std::string out = "[";
+    for (const PlanStroke& s : strokes)
+    {
+        out += std::format("{}[{}, {}, {}, {}, {}, {}]", out.size() > 1 ? ", " : "", number(s.x0),
+                           number(s.y0), number(s.r0), number(s.x1), number(s.y1), number(s.r1));
+    }
+    return out + "]";
+}
+
+/// What a file draws by hand on land that runs round the axis; nothing when it draws nothing, so
+/// files without any stay as they were.
+void writeDrawnTerrain(std::string& out, const TerrainSpec& terrain)
+{
+    const TerrainSpec plain;
+    if (terrain.lakeDepthM != plain.lakeDepthM || terrain.floodplainM != plain.floodplainM ||
+        terrain.rimHeightM != plain.rimHeightM || terrain.rimWidthM != plain.rimWidthM)
+    {
+        out += std::format(
+            "lake_depth_m = {}\nfloodplain_m = {}\nrim_height_m = {}\nrim_width_m = {}\n",
+            number(terrain.lakeDepthM), number(terrain.floodplainM), number(terrain.rimHeightM),
+            number(terrain.rimWidthM));
+    }
+    for (const LakeSpec& lake : terrain.lakes)
+    {
+        out += std::format(
+            "\n[[habitat.terrain.lakes]]\nalong_m = {}\nacross_m = {}\nwater = {}\nislands = {}\n",
+            number(lake.alongM), number(lake.acrossM), strokeRows(lake.water),
+            strokeRows(lake.islands));
+    }
+    for (const HillSpec& hill : terrain.hills)
+    {
+        out += std::format(
+            "\n[[habitat.terrain.hills]]\nalong_m = {}\nacross_m = {}\nhalf_along_m = {}\n"
+            "half_across_m = {}\nheight_m = {}\n",
+            number(hill.alongM), number(hill.acrossM), number(hill.halfAlongM),
+            number(hill.halfAcrossM), number(hill.heightM));
+    }
+}
+
+void writeTownsAndRailway(std::string& out, const HabitatSpec& spec)
+{
+    for (const TownSite& town : spec.settlements.towns)
+    {
+        out += std::format(
+            "\n[[habitat.settlements.towns]]\nalong_m = {}\nacross_m = {}\nheading_deg = {}\n"
+            "half_length_m = {}\nhalf_width_m = {}\n",
+            number(town.alongM), number(town.acrossM), number(town.headingDeg),
+            number(town.halfLengthM), number(town.halfWidthM));
+    }
+    const RailwaySpec& railway = spec.railway;
+    if (railway.route.empty() && railway.carsPerTrain == 1 && railway.trainPassesAtS < 0.0)
+    {
+        return;
+    }
+    std::string route;
+    for (const PlanStop& stop : railway.route)
+    {
+        route += std::format("{}[{}, {}]", route.empty() ? "" : ", ", number(stop.acrossM),
+                             number(stop.alongM));
+    }
+    out += std::format(
+        "\n[habitat.railway]\nroute = [{}]\ntrain_passes_at_s = {}\nshow_along_m = {}\n"
+        "cars_per_train = {}\n",
+        route, number(railway.trainPassesAtS), number(railway.showAlongM), railway.carsPerTrain);
+}
+
+}  // namespace
+
 std::string serializeScenario(const Scenario& scenario)
 {
     const HabitatSpec& spec = scenario.habitat;
@@ -699,6 +928,11 @@ std::string serializeScenario(const Scenario& scenario)
     out += "\n# 45 degrees puts the sun overhead; 90 is sunset.\n";
     out += std::format("[habitat.mirrors]\nopening_angle_deg = {}\nreflectivity = {}\n",
                        number(spec.mirrors.openingAngleDeg), number(spec.mirrors.reflectivity));
+    if (spec.mirrors.farEndShare != 1.0 || spec.mirrors.highestSunDeg != 40.0)
+    {
+        out += std::format("far_end_share = {}\nhighest_sun_deg = {}\n",
+                           number(spec.mirrors.farEndShare), number(spec.mirrors.highestSunDeg));
+    }
     if (spec.kind == HabitatKind::ONEILL_CYLINDER)
     {
         out += "\n# The counter-rotating partner cylinder, alongside (axis to axis).\n";
@@ -716,11 +950,13 @@ std::string serializeScenario(const Scenario& scenario)
         terrain.seed, number(terrain.hillHeightM), number(terrain.mountainHeightM),
         number(terrain.featureSizeM), number(terrain.riverWidthM), terrain.lakesPerValley,
         number(terrain.lakeRadiusM), number(terrain.forestCover));
+    writeDrawnTerrain(out, terrain);
     const SettlementSpec& settlements = spec.settlements;
     out += std::format(
         "\n[habitat.settlements]\ntowns_per_valley = {}\ntown_radius_m = {}\n"
         "farms_per_valley = {}\n",
         settlements.townsPerValley, number(settlements.townRadiusM), settlements.farmsPerValley);
+    writeTownsAndRailway(out, spec);
     out += std::format(
         "\n# Where the visit begins: on a band of land, along and across it from its middle.\n"
         "[start]\nband = {}\nalong_m = {}\nacross_m = {}\nheading_deg = {}\n",

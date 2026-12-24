@@ -100,6 +100,10 @@ struct FrameOptions
     bool          trails       = false;  // keep the brightest each pixel has been: star trails
     bool          trailsReset  = false;  // start the exposure again this frame
     std::uint32_t captureScale = 1;      // 2 or 3 renders the screenshot supersampled
+    // Renders the scene at this size whatever the window's is (0: the window's). The compositor may
+    // give a window another size than it asked for; captures have to come out the same anyway.
+    std::uint32_t sceneWidth  = 0;
+    std::uint32_t sceneHeight = 0;
 };
 
 struct FrameResult

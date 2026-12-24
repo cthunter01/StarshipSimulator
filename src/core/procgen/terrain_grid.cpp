@@ -169,20 +169,19 @@ TerrainGrid sampleTerrain(const HabitatGeometry& geometry, double targetCellM, u
     TerrainGrid            grid;
     TerrainGridLayout&     layout  = grid.layout;
     const MeridianProfile& profile = geometry.profile();
-    const TerrainSpec&     terrain = geometry.spec().terrain;
     layout                         = makeTerrainLayout(geometry, targetCellM);
     const std::uint32_t rows       = layout.rows();
 
     // Heights are quantized over the range the terrain model can reach: down to a river's bed where
     // the water lies deepest under the floor (on a sphere, away from the equator).
-    grid.heightMin =
-        static_cast<float>(kWaterLevelM - kWaterDepthM - 0.5 - geometry.maxWaterRiseM());
+    grid.heightMin = static_cast<float>(kWaterLevelM - geometry.landscape().deepestM() - 0.5 -
+                                        geometry.maxWaterRiseM());
     if (geometry.maxWaterRiseM() > 0.0)
     {
         grid.waterDatumRadius = geometry.radius();
     }
-    grid.heightRange = static_cast<float>(terrain.hillHeightM + terrain.mountainHeightM + 1.0 -
-                                          static_cast<double>(grid.heightMin));
+    grid.heightRange =
+        static_cast<float>(geometry.highestGroundM() - static_cast<double>(grid.heightMin));
     grid.profile.resize(rows);
     for (std::uint32_t row = 0; row < rows; ++row)
     {

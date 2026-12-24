@@ -63,6 +63,11 @@ struct MirrorSpec
 {
     double openingAngleDeg = 60.0;
     double reflectivity    = 0.9;
+    // A cylinder lit through its glass ends: how strong the light through the -Z end is beside the
+    // +Z end's. 1 lights both alike; less leaves the +Z end the one sun, and the shadows one way.
+    double farEndShare = 1.0;
+    // The highest such a sun image stands above the glass's rim, seen from the rim opposite.
+    double highestSunDeg = 40.0;
 };
 
 /// Island Three comes as a counter-rotating pair: their spins cancel, so the pair can be turned to
@@ -80,6 +85,46 @@ struct AtmosphereSpec
     double temperatureK      = 293.0;
 };
 
+/// A stroke of a shape drawn on the land's plan (x across the band, y along it, metres from the
+/// shape's own centre): a capsule whose half-width goes from r0 at one end to r1 at the other.
+struct PlanStroke
+{
+    double x0 = 0.0;
+    double y0 = 0.0;
+    double r0 = 0.0;
+    double x1 = 0.0;
+    double y1 = 0.0;
+    double r1 = 0.0;
+};
+
+/// A point on the land's plan that a route passes through.
+struct PlanStop
+{
+    double acrossM = 0.0;
+    double alongM  = 0.0;
+};
+
+/// A lake with a shape of its own, for a habitat file that wants landmarks one can tell apart from
+/// across the habitat: strokes of water run together, less strokes of island. Only on land that
+/// runs round the axis. A habitat with any of these has no lakes placed by chance.
+struct LakeSpec
+{
+    double                  alongM  = 0.0;  // where its centre lies on the band
+    double                  acrossM = 0.0;
+    std::vector<PlanStroke> water;
+    std::vector<PlanStroke> islands;
+};
+
+/// A hill put in a chosen place: an ellipse on the plan, rising smoothly to its height.
+struct HillSpec
+{
+    double alongM      = 0.0;
+    double acrossM     = 0.0;
+    double halfAlongM  = 300.0;
+    double halfAcrossM = 300.0;
+    double heightM     = 40.0;
+};
+
 struct TerrainSpec
 {
     std::uint64_t seed            = 1975;
@@ -90,14 +135,44 @@ struct TerrainSpec
     int           lakesPerValley  = 2;      // shallow lakes on the river's course, per band
     double        lakeRadiusM     = 300.0;  // typical lake half-width across the band
     double        forestCover     = 0.35;   // share of the floor under woods
+    // What a file can add by hand on land that runs round the axis.
+    double                lakeDepthM  = 1.1;    // the deepest water, far from any shore
+    double                floodplainM = 220.0;  // how far the level meadows by the water reach
+    double                rimHeightM  = 0.0;    // ranges of mountains along the glass ends; 0: none
+    double                rimWidthM   = 900.0;  // how far in from the glass they reach
+    std::vector<LakeSpec> lakes;
+    std::vector<HillSpec> hills;
 };
 
 /// Towns and farms: villages of houses along the rivers, farmsteads out in the fields.
+/// A town put in a chosen place on land that runs round the axis, its main street along
+/// `headingDeg` (0 along the band toward plan +y, 90 across it toward plan +x).
+struct TownSite
+{
+    double alongM      = 0.0;
+    double acrossM     = 0.0;
+    double headingDeg  = 0.0;
+    double halfLengthM = 160.0;  // along the main street
+    double halfWidthM  = 90.0;
+};
+
+/// The railway on land that runs round the axis: the points its line passes through, in order, as
+/// (across, along) on the band. They have to lead once round it. None: a straight line round.
+struct RailwaySpec
+{
+    std::vector<PlanStop> route;
+    double                trainPassesAtS = -1.0;  // a train is at `showAlongM` this long after the
+    double                showAlongM     = 0.0;   // visit starts (negative: whenever it is due)
+    int                   carsPerTrain   = 1;
+};
+
 struct SettlementSpec
 {
     int    townsPerValley = 4;      // per band of land
     double townRadiusM    = 260.0;  // typical half-length of a town along its main street
     int    farmsPerValley = 14;     // per band of land
+    // Towns in chosen places; the rest of townsPerValley are placed by chance, clear of them.
+    std::vector<TownSite> towns;
 };
 
 /// A Stanford torus: a tube (minor radius a) bent into a wheel. The floor is the outer half of the
@@ -150,6 +225,7 @@ struct HabitatSpec
     AtmosphereSpec atmosphere;
     TerrainSpec    terrain;
     SettlementSpec settlements;
+    RailwaySpec    railway;
     double         populationDensityPerKm2 = 5000.0;  // of land
 };
 

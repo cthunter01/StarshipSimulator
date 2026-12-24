@@ -49,7 +49,7 @@ namespace StarshipSimulator
 
 /// How high the light through a glass end cap stands above the floor at that end, in radians: the
 /// mirrors outside can only fold it in so steeply, and at dusk hold it no lower than 15 degrees.
-[[nodiscard]] double endCapElevation(double openingAngle);
+[[nodiscard]] double endCapElevation(double openingAngle, double highestDeg = 40.0);
 
 /// How high the light through a sphere's polar window stands above the window's rim, in radians:
 /// never lower than half the window's latitude (and a little), or no light from beyond one pole

@@ -52,9 +52,12 @@ struct AppOptions
     bool                                 mute      = false;
     std::optional<std::filesystem::path> capturePath;  // render, save a PNG, then exit
     int                                  captureFrames = 90;
-    bool                                 captureUi     = false;
-    std::vector<std::string>             panels;  // opened at startup: editor, gallery, almanac
-    std::optional<std::string>           tour;    // a guided tour to set off on: a number or name
+    std::optional<int>       captureScale;      // supersampling, 1..4 (default: photo mode's)
+    int                      captureCount = 1;  // pictures to save: over 1, a numbered sequence
+    int                      captureEvery = 6;  // frames from one picture of a sequence to the next
+    bool                     captureUi    = false;
+    std::vector<std::string> panels;  // opened at startup: editor, gallery, almanac
+    std::optional<std::string> tour;  // a guided tour to set off on: a number or name
 };
 
 /// The weather a `--weather` name asks for ("clear", "fair", "cloudy", "overcast", "rain",
@@ -64,6 +67,11 @@ struct AppOptions
 /// Parses the arguments after the program name.
 [[nodiscard]] std::expected<AppOptions, std::string> parseAppOptions(
     std::span<const std::string_view> args);
+
+/// Where picture `index` (from 0) of a sequence of `count` goes: "shot.png" itself when there is
+/// only one, else "shot_000.png", "shot_001.png", ...
+[[nodiscard]] std::filesystem::path sequencePath(const std::filesystem::path& path, int index,
+                                                 int count);
 
 [[nodiscard]] std::string appUsage();
 

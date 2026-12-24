@@ -45,8 +45,9 @@ struct Scenario
     // earthworks, and fixing draws that came out in a different order under another compiler;
     // 5 Kalpana One, whose land runs round the axis; 6 Island One, a sphere; 7 the Stanford torus.
     // (M8's habitat kinds leave the O'Neill cylinder's world exactly as version 4 made it, Kalpana
-    // One's as 5 and Island One's as 6.)
-    static constexpr int kGeneratorVersion = 7;
+    // One's as 5 and Island One's as 6.) 8 lakes, hills, towns and a railway drawn in the file, which
+    // leave every world without them as it was.
+    static constexpr int kGeneratorVersion = 8;
 
     int             formatVersion    = kFormatVersion;
     int             generatorVersion = kGeneratorVersion;

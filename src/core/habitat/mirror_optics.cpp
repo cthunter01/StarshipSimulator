@@ -20,8 +20,7 @@ namespace
 constexpr double kTwilight = degreesToRadians(4.0);
 // How high the sun images through the end caps stand above the floor at the near end: the
 // mirrors outside can only fold the light in so steeply, and at dusk no lower than this.
-constexpr double kEndCapHighest = degreesToRadians(40.0);
-constexpr double kEndCapLowest  = degreesToRadians(15.0);
+constexpr double kEndCapLowest = degreesToRadians(15.0);
 // A sphere's polar windows: from the equator an image beyond a pole shows through the window only
 // while it stands higher than half the window's latitude above the rim (an inscribed angle), so the
 // light is held a little above that, and at most this high.
@@ -70,9 +69,9 @@ double sunElevation(double openingAngle)
     return std::atan2(std::sin(twice), std::abs(std::cos(twice)));
 }
 
-double endCapElevation(double openingAngle)
+double endCapElevation(double openingAngle, double highestDeg)
 {
-    return std::clamp(sunElevation(openingAngle), kEndCapLowest, kEndCapHighest);
+    return std::clamp(sunElevation(openingAngle), kEndCapLowest, degreesToRadians(highestDeg));
 }
 
 double polarWindowElevation(double openingAngle, double windowLatitudeDeg)
@@ -107,7 +106,7 @@ std::vector<SunBeam> endCapBeams(const HabitatGeometry& geometry, double opening
         sphere ? geometry.floorRadiusAt(geometry.profile().zMax()) : geometry.radius();
     const double elevation = sphere
                                  ? polarWindowElevation(openingAngle, spec.sphere.windowLatitudeDeg)
-                                 : endCapElevation(openingAngle);
+                                 : endCapElevation(openingAngle, spec.mirrors.highestSunDeg);
     const double beyond    = rim / std::tan(elevation);
     std::vector<SunBeam> beams;
     for (int end = 0; end < 2; ++end)
@@ -116,7 +115,7 @@ std::vector<SunBeam> endCapBeams(const HabitatGeometry& geometry, double opening
         const double glass = end == 0 ? geometry.profile().zMax() : geometry.profile().zMin();
         beams.push_back({.window    = end,
                          .towardSun = Vec3d(0.0, 0.0, sign),
-                         .intensity = intensity,
+                         .intensity = intensity * (end == 0 ? 1.0 : spec.mirrors.farEndShare),
                          .image     = Vec3d(0.0, 0.0, glass + (sign * beyond))});
     }
     return beams;

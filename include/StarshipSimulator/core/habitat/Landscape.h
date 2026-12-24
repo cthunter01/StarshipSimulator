@@ -52,7 +52,12 @@ struct Lake
     double halfLengthM = 0.0;  // along the band (in a valley: along the axis)
     double halfWidthM  = 0.0;  // across it
     Vec2d  plan{0.0};          // its centre on the band's plan (bands running round the axis)
+    // A lake drawn in the habitat's file: its shape, instead of the ellipse.
+    std::optional<LakeSpec> drawn;
 };
+
+/// Signed distance (m) from a point on a drawn lake's own plan to its shore, negative in the water.
+[[nodiscard]] double drawnLakeDistance(const LakeSpec& lake, const Vec2d& local);
 
 class Landscape
 {
@@ -67,6 +72,8 @@ public:
     /// On a band running round the axis: the river's centreline across the band (plan x) at a
     /// distance along it (plan y), and how fast it swings across (d x / d y).
     [[nodiscard]] Vec2d riverAcross(double alongM) const;
+    /// The deepest the water gets, far from any shore (m).
+    [[nodiscard]] double deepestM() const { return deepestM_; }
     /// How wide the flat meadows beside the water are here.
     [[nodiscard]] double floodplainM() const { return floodplainM_; }
 
@@ -84,11 +91,12 @@ public:
     /// away from the water.
     [[nodiscard]] static double shapeNearWater(double natural, double shore,
                                                double floodplainM = kFloodplainM,
-                                               double level       = kWaterLevelM);
+                                               double level       = kWaterLevelM,
+                                               double deepestM    = kWaterDepthM);
     /// The same, with this landscape's own floodplain.
     [[nodiscard]] double shape(double natural, double shore, double level = kWaterLevelM) const
     {
-        return shapeNearWater(natural, shore, floodplainM_, level);
+        return shapeNearWater(natural, shore, floodplainM_, level, deepestM_);
     }
 
 private:
@@ -98,17 +106,23 @@ private:
     [[nodiscard]] int    valleyAt(double theta) const;
     // Bands running round the axis.
     void                 planAround(const TerrainSpec& terrain);
+    void                 placeDrawnLakes(const TerrainSpec& terrain);
+    [[nodiscard]] double drawnShore(const Lake& lake, const Vec2d& local) const;
+    /// How far bays, points and nicks push a drawn shore about (m).
+    [[nodiscard]] double shoreDetail(const Lake& lake, const Vec2d& local) const;
     [[nodiscard]] double aroundMeander(double alongM) const;
     [[nodiscard]] double aroundShoreDistance(double z, double theta, double far) const;
 
-    LandscapeFrame    frame_;
-    double            floodplainM_     = kFloodplainM;
-    double            riverHalfWidthM_ = 0.0;
-    double            meanderM_        = 0.0;  // amplitude of the river's swing
-    double            riverZMin_       = 0.0;
-    double            riverZMax_       = 0.0;
-    double            woodsThreshold_  = 0.0;
-    std::vector<Lake> lakes_;
+    LandscapeFrame        frame_;
+    double                floodplainM_     = kFloodplainM;
+    double                deepestM_        = kWaterDepthM;
+    double                riverHalfWidthM_ = 0.0;
+    double                meanderM_        = 0.0;  // amplitude of the river's swing
+    double                riverZMin_       = 0.0;
+    double                riverZMax_       = 0.0;
+    double                woodsThreshold_  = 0.0;
+    std::vector<Lake>     lakes_;
+    std::vector<LakeSpec> drawnLakes_;  // from the habitat's file
     // The rivers' centrelines (theta) and their slant (d arc / d z), tabulated along z.
     std::vector<std::vector<Vec2d>> riverTable_;
     double                          riverTableStep_ = 1.0;

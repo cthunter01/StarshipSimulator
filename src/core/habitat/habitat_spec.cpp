@@ -1,5 +1,6 @@
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -102,6 +103,65 @@ void validateLand(const HabitatSpec& spec, std::vector<std::string>& problems)
     }
 }
 
+/// What a file draws by hand on land that runs round the axis.
+void validateDrawnLand(const HabitatSpec& spec, std::vector<std::string>& problems)
+{
+    const TerrainSpec& terrain = spec.terrain;
+    if (terrain.lakeDepthM < 1.1 || terrain.lakeDepthM > 40.0 || terrain.floodplainM < 20.0 ||
+        terrain.floodplainM > 220.0)
+    {
+        problems.emplace_back("lakes are 1.1..40 m deep and floodplains 20..220 m wide");
+    }
+    // How wide the mountains are matters only where there are some.
+    if (terrain.rimHeightM < 0.0 || terrain.rimHeightM > 0.25 * spec.radiusM ||
+        (terrain.rimHeightM > 0.0 &&
+         (terrain.rimWidthM < 100.0 || terrain.rimWidthM > 0.4 * spec.lengthM)))
+    {
+        problems.emplace_back(
+            "mountains along the rim are at most a quarter of the radius high, and 100 m to 0.4 of "
+            "the length wide");
+    }
+    const auto drawn = [](const PlanStroke& s) { return s.r0 > 0.0 && s.r1 > 0.0; };
+    for (const LakeSpec& lake : terrain.lakes)
+    {
+        if (lake.water.empty() || !std::ranges::all_of(lake.water, drawn) ||
+            !std::ranges::all_of(lake.islands, drawn))
+        {
+            problems.emplace_back("a drawn lake needs strokes of water, each wider than nothing");
+        }
+    }
+    for (const HillSpec& hill : terrain.hills)
+    {
+        if (hill.halfAlongM < 20.0 || hill.halfAcrossM < 20.0 || hill.heightM < 0.0 ||
+            hill.heightM > 0.25 * spec.radiusM)
+        {
+            problems.emplace_back(
+                "a hill reaches at least 20 m each way and is at most a quarter of the radius "
+                "high");
+        }
+    }
+    for (const TownSite& town : spec.settlements.towns)
+    {
+        if (town.halfLengthM < 40.0 || town.halfLengthM > 800.0 || town.halfWidthM < 40.0 ||
+            town.halfWidthM > 800.0)
+        {
+            problems.emplace_back("a town reaches 40..800 m each way");
+        }
+    }
+    const RailwaySpec& railway = spec.railway;
+    if (railway.carsPerTrain < 1 || railway.carsPerTrain > 8 ||
+        (!railway.route.empty() && railway.route.size() < 3))
+    {
+        problems.emplace_back(
+            "a railway has 1..8 cars to a train and at least 3 points on a route");
+    }
+    if (spec.mirrors.farEndShare < 0.0 || spec.mirrors.farEndShare > 1.0 ||
+        spec.mirrors.highestSunDeg < 20.0 || spec.mirrors.highestSunDeg > 85.0)
+    {
+        problems.emplace_back("the far end's share of the light is 0..1, its sun 20..85 degrees");
+    }
+}
+
 /// Spin gravity on the floor.
 void validateSpin(const HabitatSpec& spec, std::vector<std::string>& problems)
 {
@@ -179,6 +239,7 @@ void validateKalpana(const HabitatSpec& spec, std::vector<std::string>& problems
     validateSpin(spec, problems);
     validateAirAndLight(spec, problems);
     validateLand(spec, problems);
+    validateDrawnLand(spec, problems);
 }
 
 void validateTorus(const HabitatSpec& spec, std::vector<std::string>& problems)

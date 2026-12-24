@@ -111,6 +111,8 @@ public:
     /// The hills and mountains alone, before water shapes them (non-negative; smooth but for a
     /// torus's terraces).
     [[nodiscard]] double naturalHeight(double z, double theta) const;
+    /// The highest the terrain model can reach (m).
+    [[nodiscard]] double highestGroundM() const;
     /// The terraces up a torus's walls, part of naturalHeight: a staircase of level shelves (0
     /// elsewhere). They have sharp edges, so the terrain grid takes them at its full resolution.
     [[nodiscard]] double terraceHeight(double z) const;
@@ -138,7 +140,11 @@ public:
     [[nodiscard]] static double angularDistance(double a, double b);
 
 private:
-    [[nodiscard]] bool isSphere() const { return spec_.kind == HabitatKind::BERNAL_SPHERE; }
+    /// Whether this is a cylinder whose file raises hills or mountains of its own.
+    [[nodiscard]] bool landRunsRoundLevel() const;
+    /// The mountains along the glass ends and the hills put in by hand, above the rolling hills.
+    [[nodiscard]] double raisedHeight(double z, double theta, double hills) const;
+    [[nodiscard]] bool   isSphere() const { return spec_.kind == HabitatKind::BERNAL_SPHERE; }
     /// Whether the floor curves up away from the land's middle line, to the polar windows of a
     /// sphere or up the walls of a torus's tube to its ceiling.
     [[nodiscard]] bool floorCurves() const

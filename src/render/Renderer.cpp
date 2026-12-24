@@ -320,17 +320,20 @@ FrameResult Renderer::renderFrame(const SceneView& view, const FrameOptions& opt
     {
         scale = std::clamp(options.captureScale, 1U, 4U);
     }
-    std::uint32_t sceneWidth  = width * scale;
-    std::uint32_t sceneHeight = height * scale;
+    const bool          fixedSize   = options.sceneWidth > 0 && options.sceneHeight > 0;
+    const std::uint32_t baseWidth   = fixedSize ? options.sceneWidth : width;
+    const std::uint32_t baseHeight  = fixedSize ? options.sceneHeight : height;
+    std::uint32_t       sceneWidth  = baseWidth * scale;
+    std::uint32_t       sceneHeight = baseHeight * scale;
     try
     {
         targets_.resize(sceneWidth, sceneHeight);
     }
     catch (const std::exception&)
     {
-        scale       = 1;  // no room for the big one: take the picture at window size
-        sceneWidth  = width;
-        sceneHeight = height;
+        scale       = 1;  // no room for the big one: take the picture at its plain size
+        sceneWidth  = baseWidth;
+        sceneHeight = baseHeight;
         targets_.resize(sceneWidth, sceneHeight);
     }
     if (options.ui != nullptr)
