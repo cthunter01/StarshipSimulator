@@ -43,6 +43,7 @@
 #include "StarshipSimulator/render/ShadowMap.h"
 #include "StarshipSimulator/render/passes/MarkerPass.h"
 #include "StarshipSimulator/render/passes/TonemapPass.h"
+#include "StarshipSimulator/render/passes/cover_passes.h"
 #include "StarshipSimulator/render/passes/habitat_passes.h"
 #include "StarshipSimulator/render/passes/sky_passes.h"
 #include "StarshipSimulator/render/passes/town_passes.h"
@@ -61,6 +62,7 @@ struct Renderer::Passes
     BodyPass            bodies;
     HullPass            hull;
     LandscapePass       landscape;
+    CoverPass           cover;
     CloudPass           clouds;
     BirdPass            birds;
     RainPass            rain;
@@ -204,6 +206,7 @@ std::unique_ptr<Renderer::Passes> Renderer::createPasses() const
         .bodies    = BodyPass(device, shaders_, formats),
         .hull      = HullPass(device, shaders_, formats),
         .landscape = LandscapePass(device, shaders_, formats),
+        .cover     = CoverPass(device, shaders_, formats),
         .clouds    = CloudPass(device, shaders_, formats),
         .birds     = BirdPass(device, shaders_, formats),
         .rain      = RainPass(device, shaders_, formats),
@@ -498,6 +501,11 @@ DrawStats Renderer::drawLand(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
         view.settlements != nullptr ? *view.settlements : *noSettlements_;
     if (view.landscape != nullptr)
     {
+        if (view.cover != nullptr)
+        {
+            add(passes_->cover.draw(commands, pass, *view.cover, *view.landscape, settlements,
+                                    habitatFrame));
+        }
         add(passes_->landscape.draw(commands, pass, *view.landscape, settlements, habitatFrame));
         add(passes_->buildings.draw(commands, pass, settlements, *view.landscape, habitatFrame));
         if (view.props != nullptr)
@@ -538,6 +546,10 @@ void Renderer::uploadPerFrameData(SDL_GPUCommandBuffer* commands, const SceneVie
     if (view.landscape != nullptr)
     {
         view.landscape->prepare(copy, view.camera.position, frustum);
+        if (view.cover != nullptr)
+        {
+            view.cover->prepare(copy, view.camera.position, frustum, view.coverSettings);
+        }
     }
     if (view.props != nullptr)
     {

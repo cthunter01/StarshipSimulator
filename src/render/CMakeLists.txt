@@ -3,6 +3,7 @@ add_library(StarshipSimulator_render STATIC
     DynamicBuffer.cpp
     GpuBirds.cpp
     GpuDevice.cpp
+    GpuGroundCover.cpp
     GpuLandscape.cpp
     GpuPeople.cpp
     GpuProps.cpp
@@ -18,6 +19,7 @@ add_library(StarshipSimulator_render STATIC
     ShadowMap.cpp
     texture.cpp
     upload.cpp
+    passes/cover_passes.cpp
     passes/habitat_passes.cpp
     passes/MarkerPass.cpp
     passes/sky_passes.cpp

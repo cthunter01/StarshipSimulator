@@ -80,6 +80,7 @@
 #include "StarshipSimulator/physics/PhysicsWorld.h"
 #include "StarshipSimulator/render/GpuBirds.h"
 #include "StarshipSimulator/render/GpuDevice.h"
+#include "StarshipSimulator/render/GpuGroundCover.h"
 #include "StarshipSimulator/render/GpuLandscape.h"
 #include "StarshipSimulator/render/GpuPeople.h"
 #include "StarshipSimulator/render/GpuProps.h"
@@ -271,6 +272,16 @@ std::vector<Clearing> startClearings(const HabitatGeometry& geometry, const Star
         clearings.push_back({.centre = geometry.surfacePoint(riverZ, bank), .radiusM = 20.0});
     }
     return clearings;
+}
+
+/// Everything small that covers the ground, kept off the railways.
+GroundCover groundCoverOf(const GeneratedWorld& world)
+{
+    constexpr double kTracksideM = 2.1;  // from the middle of the track to where the ballast ends
+    return {world.geometry, world.terrain,
+            [lines = world.tramLines](double z, double theta, double clearM) {
+                return nearTrack(lines, z, theta, kTracksideM + clearM);
+            }};
 }
 
 /// Builds geometry and meshes; safe to run on a worker thread.
@@ -579,6 +590,7 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     auto gpuWorld = std::make_unique<GpuWorld>(device_.get(), world.meshes);
     auto gpuLandscape =
         std::make_unique<GpuLandscape>(device_.get(), *world.terrain, std::move(*world.lod));
+    auto gpuCover = std::make_unique<GpuGroundCover>(device_.get(), groundCoverOf(world));
     auto gpuTrees = std::make_unique<GpuTrees>(device_.get(), *world.trees);
     auto gpuSettlements =
         std::make_unique<GpuSettlements>(device_.get(), world.settlementMeshes, world.settlements);
@@ -596,6 +608,7 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     geometry_              = std::move(world.geometry);
     world_                 = std::move(gpuWorld);
     landscape_             = std::move(gpuLandscape);
+    groundCover_           = std::move(gpuCover);
     trees_                 = std::move(gpuTrees);
     gpuSettlements_        = std::move(gpuSettlements);
     gpuTransit_            = std::move(gpuTransit);
@@ -2577,21 +2590,24 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
                                   static_cast<double>(habitat.sun.w)));
     }
     const SceneView scene{
-        .camera      = camera(),
-        .world       = world_.get(),
-        .landscape   = landscape_.get(),
-        .trees       = trees_.get(),
-        .settlements = gpuSettlements_.get(),
-        .props       = gpuProps_.get(),
-        .propPoses   = propPoses_,
-        .birds       = gpuBirds_.get(),
-        .birdPoses   = birdPoses_,
-        .people      = gpuPeople_.get(),
-        .peoplePoses = peoplePoses_,
-        .transit     = gpuTransit_.get(),
-        .trams       = trams_,
-        .shadow      = shadow,
-        .habitat     = habitat,
+        .camera        = camera(),
+        .world         = world_.get(),
+        .landscape     = landscape_.get(),
+        .cover         = groundCover_.get(),
+        .coverSettings = {.density = 1.0,
+                          .windMS  = std::clamp(weather_.windAlongMS, 1.5, 12.0)},
+        .trees         = trees_.get(),
+        .settlements   = gpuSettlements_.get(),
+        .props         = gpuProps_.get(),
+        .propPoses     = propPoses_,
+        .birds         = gpuBirds_.get(),
+        .birdPoses     = birdPoses_,
+        .people        = gpuPeople_.get(),
+        .peoplePoses   = peoplePoses_,
+        .transit       = gpuTransit_.get(),
+        .trams         = trams_,
+        .shadow        = shadow,
+        .habitat       = habitat,
         .sky =
             gpu::makeSkyUniforms(habitatFromSky_, static_cast<double>(hudSettings_.starBrightness),
                                  kMilkyWayScale * static_cast<double>(hudSettings_.milkyWay)),

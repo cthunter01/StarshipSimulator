@@ -1,0 +1,33 @@
+#pragma once
+
+#include <SDL3/SDL_gpu.h>
+
+#include "StarshipSimulator/render/GpuGroundCover.h"
+#include "StarshipSimulator/render/GpuHandle.h"
+#include "StarshipSimulator/render/GpuLandscape.h"
+#include "StarshipSimulator/render/GpuSettlements.h"
+#include "StarshipSimulator/render/RenderTargets.h"
+#include "StarshipSimulator/render/ShaderLibrary.h"
+#include "StarshipSimulator/render/passes/habitat_passes.h"
+
+namespace StarshipSimulator
+{
+
+/// What covers the ground near by: grass, reeds, flowers, ferns, stones and driftwood. Drawn before
+/// the landscape, most of which it hides close to the eye.
+class CoverPass
+{
+public:
+    CoverPass(SDL_GPUDevice* device, const ShaderLibrary& shaders, const SceneFormats& formats);
+
+    DrawStats draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                   const GpuGroundCover& cover, const GpuLandscape& landscape,
+                   const GpuSettlements& settlements, const HabitatFrame& view) const;
+
+private:
+    GpuGraphicsPipeline grass_;
+    GpuGraphicsPipeline plants_;
+    GpuGraphicsPipeline stones_;
+};
+
+}  // namespace StarshipSimulator

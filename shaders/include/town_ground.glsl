@@ -1,9 +1,13 @@
 // The towns' ground maps (streets, squares, gardens, lamplight), packed in one atlas. Must match
 // StarshipSimulator::gpu::GroundAtlas. Define TOWN_ATLAS_BINDING (a fragment sampler) and
-// TOWN_RECORDS_BINDING (a fragment storage buffer) before including.
+// TOWN_RECORDS_BINDING (a fragment storage buffer) before including; in a vertex shader, TOWN_SET
+// as 0 too.
+#ifndef TOWN_SET
+#define TOWN_SET 2
+#endif
 
-layout(set = 2, binding = TOWN_ATLAS_BINDING) uniform sampler2D townAtlas;
-layout(std430, set = 2, binding = TOWN_RECORDS_BINDING) readonly buffer TownRecords
+layout(set = TOWN_SET, binding = TOWN_ATLAS_BINDING) uniform sampler2D townAtlas;
+layout(std430, set = TOWN_SET, binding = TOWN_RECORDS_BINDING) readonly buffer TownRecords
 {
     vec4 records[];
 }

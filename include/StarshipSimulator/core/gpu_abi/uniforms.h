@@ -161,6 +161,22 @@ struct alignas(16) MaterialUniforms
 };
 static_assert(sizeof(MaterialUniforms) == 32);
 
+/// One draw of what covers the ground (shaders/include/cover.glsl, block "Cover").
+struct alignas(16) CoverUniforms
+{
+    // x: a tile's metres round the axis, y: along the profile, z: instances per tile in this draw,
+    // w: the draw's first tile
+    Vec4f tile{1.0F};
+    // x: instances in a full tile, y: full out to here (m), z: the power of the distance by which
+    // they thin out beyond, w: none beyond here (m)
+    Vec4f thin{1.0F};
+    // x: which of a kind's meshes, y: how many share the instances, z: CoverKind, w: density 0..1
+    Vec4f variant{0.0F, 1.0F, 0.0F, 1.0F};
+    Vec4f wind{1.0F, 0.0F, 0.0F, 0.0F};  // xy: its direction (round, along), z: m/s
+    Vec4f extra{0.0F};  // x: segments of a blade of grass, y: 1 with a gravel path round the lakes
+};
+static_assert(sizeof(CoverUniforms) == 80);
+
 /// Tonemapping (shaders/tonemap.frag, block "Tonemap").
 struct alignas(16) TonemapUniforms
 {

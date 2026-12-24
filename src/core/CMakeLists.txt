@@ -37,7 +37,9 @@ add_library(StarshipSimulator_core STATIC
     procgen/birds.cpp
     procgen/buildings.cpp
     procgen/clouds.cpp
+    procgen/cover_meshes.cpp
     procgen/enclosure_mesh.cpp
+    procgen/ground_cover.cpp
     procgen/habitat_mesher.cpp
     procgen/hull_mesh.cpp
     procgen/mesh.cpp

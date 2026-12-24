@@ -16,11 +16,13 @@
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/clouds.h"
+#include "StarshipSimulator/core/procgen/ground_cover.h"
 #include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/procgen/props.h"
 #include "StarshipSimulator/core/procgen/star_field.h"
 #include "StarshipSimulator/render/GpuBirds.h"
 #include "StarshipSimulator/render/GpuDevice.h"
+#include "StarshipSimulator/render/GpuGroundCover.h"
 #include "StarshipSimulator/render/GpuLandscape.h"
 #include "StarshipSimulator/render/GpuPeople.h"
 #include "StarshipSimulator/render/GpuProps.h"
@@ -60,7 +62,9 @@ struct SceneView
     Camera                         camera;
     const GpuWorld*                world     = nullptr;  // the habitat; nothing but the sky if null
     GpuLandscape*                  landscape = nullptr;  // its terrain (patches picked per frame)
-    const GpuTrees*                trees     = nullptr;  // its trees
+    GpuGroundCover*                cover     = nullptr;  // grass, reeds and stones near by
+    CoverSettings                  coverSettings;        // how much of it, and the wind in it
+    const GpuTrees*                trees       = nullptr;  // its trees
     const GpuSettlements*          settlements = nullptr;  // its towns and farms
     GpuProps*                      props = nullptr;  // loose props (instances picked per frame)
     std::span<const PropPlacement> propPoses;        // where each prop is now
