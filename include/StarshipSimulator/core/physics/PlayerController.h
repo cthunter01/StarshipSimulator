@@ -1,11 +1,14 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
+#include <utility>
 
 #include "StarshipSimulator/core/camera.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/CharacterMover.h"
+#include "StarshipSimulator/core/procgen/terrain_grid.h"
 
 namespace StarshipSimulator
 {
@@ -58,6 +61,9 @@ class PlayerController
 public:
     /// Uses `mover` (not owned; may be null) for collisions from now on.
     void setMover(CharacterMover* mover) { mover_ = mover; }
+    /// The ground as it was built, with its cuttings and terraces; without it the ground is the
+    /// habitat's own.
+    void setTerrain(std::shared_ptr<const TerrainGrid> terrain) { terrain_ = std::move(terrain); }
     void step(const MoveIntent& intent, const LookRig& look, const HabitatGeometry& geometry,
               double dt);
 
@@ -110,13 +116,14 @@ private:
     bool constrain(const HabitatGeometry& geometry);
     void updateViewUp(double dt);
 
-    Vec3d           eye_{-4000.0, 0.0, 0.0};
-    Vec3d           velocity_{0.0};
-    Vec3d           viewUp_{1.0, 0.0, 0.0};
-    Locomotion      locomotion_ = Locomotion::WALK;
-    bool            grounded_   = false;
-    WingState       wings_;
-    CharacterMover* mover_ = nullptr;
+    Vec3d                              eye_{-4000.0, 0.0, 0.0};
+    Vec3d                              velocity_{0.0};
+    Vec3d                              viewUp_{1.0, 0.0, 0.0};
+    Locomotion                         locomotion_ = Locomotion::WALK;
+    bool                               grounded_   = false;
+    WingState                          wings_;
+    CharacterMover*                    mover_ = nullptr;
+    std::shared_ptr<const TerrainGrid> terrain_;
 };
 
 }  // namespace StarshipSimulator

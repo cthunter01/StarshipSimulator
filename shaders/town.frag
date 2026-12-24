@@ -166,6 +166,10 @@ vec3 lampColour(float pick)
     return mix(vec3(1.0, 0.56, 0.23), vec3(1.0, 0.80, 0.56), pick * pick);
 }
 
+// While there is still light in the air a lamp has to be stronger to be seen than it does when the
+// eye has opened to the night.
+float againstDusk() { return mix(1.0, 3.4, afterglow()); }
+
 // Whether the window numbered `which` of a wall is lit now, and how brightly: a third never are.
 vec3 windowLight(vec2 which, float seed)
 {
@@ -178,10 +182,10 @@ vec3 windowLight(vec2 which, float seed)
     }
     float now    = smoothstep(when * 0.86, when * 0.86 + 0.07, on);
     float bright = mix(0.25, 1.0, hash12(which * 2.3 + seed * 17.0));
-    return lampColour(hash12(which + seed * 5.7 + 2.0)) * (0.075 * bright * now);
+    return lampColour(hash12(which + seed * 5.7 + 2.0)) * (0.075 * bright * now * againstDusk());
 }
 // Their average, for walls too far off to tell one window from the next.
-vec3 meanWindowLight() { return vec3(1.0, 0.68, 0.38) * (0.075 * 0.40 * smoothstep(0.0, 0.95, lightsOn())); }
+vec3 meanWindowLight() { return vec3(1.0, 0.60, 0.28) * (0.075 * 0.40 * againstDusk() * smoothstep(0.0, 0.95, lightsOn())); }
 
 // ---- Walls ----------------------------------------------------------------------------------------
 

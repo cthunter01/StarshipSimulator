@@ -9,7 +9,7 @@ namespace StarshipSimulator
 struct LightQuality
 {
     gpu::ShadowSettings shadows;
-    float               ambientOcclusion = 1.0F;  // strength; 0 leaves its passes out
+    float               ambientOcclusion = 0.72F;  // strength; 0 leaves its passes out
 
     /// For slower machines: coarser shadow maps, and no ambient occlusion.
     [[nodiscard]] static LightQuality lighter()

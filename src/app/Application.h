@@ -143,15 +143,16 @@ private:
     void placeAtStart();
     void applyView(std::string_view name);
     /// Goes to one of the scenario's bookmarks: its place, lens, hour and weather.
-    void applyBookmark(const Bookmark& mark);
-    void say(std::string_view caption);  // at the foot of the view
-    void holdWeather(std::string_view name);
-    void applyWaterView(std::string_view name);
-    void applyTownView(std::string_view name);
-    void applyTransitView(std::string_view name);
-    void boardTrain();
-    void rideTrain();
-    void walkTo(double z, double theta, double yawDeg, double pitchDeg);
+    void                 applyBookmark(const Bookmark& mark);
+    void                 say(std::string_view caption);  // at the foot of the view
+    void                 holdWeather(std::string_view name);
+    void                 applyWaterView(std::string_view name);
+    void                 applyTownView(std::string_view name);
+    [[nodiscard]] double openAhead(const SurfaceSpot& spot, double yawDeg);
+    void                 applyTransitView(std::string_view name);
+    void                 boardTrain();
+    void                 rideTrain();
+    void                 walkTo(double z, double theta, double yawDeg, double pitchDeg);
     /// The eye of someone standing there, on the ground as it is drawn and collided with.
     [[nodiscard]] Vec3d  standingEye(const SurfaceSpot& spot) const;
     void                 flyTo(const Vec3d& eye, double yawDeg, double pitchDeg);

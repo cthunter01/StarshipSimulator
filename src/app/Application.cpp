@@ -118,6 +118,7 @@ constexpr std::size_t   kMaxThrownBalls       = 12;    // older ones vanish
 constexpr double        kKickReach            = 2.5;   // m
 constexpr double        kPathStep             = 0.05;  // s between trajectory dots
 constexpr double        kMaxFlightTime        = 60.0;  // s
+constexpr double        kOpenViewM            = 30.0;  // room enough in front of a view
 constexpr double        kBenchmarkViewSeconds = 3.0;
 constexpr double        kBenchmarkWarmup      = 0.5;
 constexpr double        kBenchmarkPanRate     = degreesToRadians(20.0);  // per second
@@ -127,6 +128,7 @@ constexpr Vec3d  kNorth(0.0, 0.0, 1.0);       // the "north" of the look rig: to
 constexpr double kStarMagnitudeLimit = 7.5;   // a little fainter than the naked eye in a dark sky
 constexpr double kMilkyWayScale      = 0.02;  // NASA's map (0..1) to scene radiance
 constexpr double kAfterglowLevel     = 0.07;  // the blue hour's light, against full day
+constexpr double kDuskExposure       = 1.4;   // and how much more at dusk than the light alone asks
 constexpr double kNightExposure      = 60.0;  // how far the view brightens in darkness
 // Flying nearer the axis than this share of the radius, the view holds still while "up" swings
 // round.
@@ -630,6 +632,7 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     settlements_ = std::make_shared<const Settlements>(std::move(world.settlements));
     physics_     = std::move(world.physics);
     player_.setMover(&physics_->character());
+    player_.setTerrain(terrain_);
     metrics_ = computeMetrics(geometry_->spec());
     tours_   = habitatTours(*geometry_, scenario_.title);
     touring_.reset();
@@ -849,7 +852,20 @@ void Application::walkTo(double z, double theta, double yawDeg, double pitchDeg)
     player_.placeOnGround(*geometry_, z, theta);
     if (terrain_)
     {
-        player_.teleport(standingEye({.z = z, .theta = theta}));
+        Vec3d eye = standingEye({.z = z, .theta = theta});
+        if (physics_)
+        {
+            // Not under the paving of a terrace, a bridge or a platform: on top of it.
+            constexpr double kAboveM = 0.9;
+            const Vec3d      up      = HabitatGeometry::localUp(eye);
+            const auto       hit = physics_->raycast(eye + (up * kAboveM), -up,
+                                                     kAboveM + player_.settings.eyeHeight - 0.02);
+            if (hit && hit->distance > 0.01)
+            {
+                eye = hit->point + (up * player_.settings.eyeHeight);
+            }
+        }
+        player_.teleport(eye);
     }
     viewRoll_ = 0.0;
     look_.setFrame(player_.viewUp(), kNorth);
@@ -1430,16 +1446,56 @@ void Application::applyTownView(std::string_view name)
         walkTo(spot.z, spot.theta, yawFrom(stand, stand + (back ? -dir : dir)), 3.0);
         return;
     }
-    const Vec2d       stand = square + (away * 11.0);
-    const SurfaceSpot spot  = place.plane.surface(stand);
-    walkTo(spot.z, spot.theta, yawFrom(stand, hall), 6.0);
+    // Across the square from the hall; where that is a drop or somebody's wall, wherever round the
+    // square there is the most to see.
+    double best = -1.0;
+    Vec2d  stand(0.0);
+    for (const double out : {11.0, 8.0, 5.5})
+    {
+        for (int turn = 0; turn < 8 && best < kOpenViewM; ++turn)
+        {
+            const double angle = kPi / 4.0 * ((turn + 1) / 2) * (turn % 2 == 0 ? 1.0 : -1.0);
+            const Vec2d  side((away.x * std::cos(angle)) - (away.y * std::sin(angle)),
+                              (away.x * std::sin(angle)) + (away.y * std::cos(angle)));
+            const Vec2d  from = square + (side * out);
+            const double open = openAhead(place.plane.surface(from), yawFrom(from, square));
+            if (open > best + 1.0)
+            {
+                best  = open;
+                stand = from;
+            }
+        }
+    }
+    const SurfaceSpot spot = place.plane.surface(stand);
+    walkTo(spot.z, spot.theta, yawFrom(stand, square), 6.0);
+}
+
+/// How far one can see from a place on foot, a little up and over whatever stands in the middle.
+double Application::openAhead(const SurfaceSpot& spot, double yawDeg)
+{
+    walkTo(spot.z, spot.theta, yawDeg, 12.0);
+    if (!physics_)
+    {
+        return kOpenViewM;
+    }
+    double nearest = kOpenViewM;
+    for (const double side : {-18.0, 0.0, 18.0})
+    {
+        look_.setAngles(degreesToRadians(yawDeg + side), degreesToRadians(12.0));
+        const auto hit = physics_->raycast(player_.eyePosition(), look_.forward(), kOpenViewM);
+        nearest        = std::min(nearest, hit ? hit->distance : kOpenViewM);
+    }
+    return nearest;
 }
 
 void Application::applyCameraPose(const CameraPose& pose)
 {
     const Vec3d eye(pose.x, pose.y, pose.z);
     player_.teleport(eye);
-    const double height = geometry_->ground(eye).heightAboveGround - player_.settings.eyeHeight;
+    // Above the ground as it was built, which a cutting or a terrace may have moved.
+    const SurfaceSpot spot{.z = pose.z, .theta = HabitatGeometry::angleOf(eye)};
+    const Vec3d       standing = standingEye(spot);
+    const double      height   = std::hypot(standing.x, standing.y) - std::hypot(eye.x, eye.y);
     if (height > 0.5)
     {
         player_.setLocomotion(Locomotion::FLY);
@@ -1447,7 +1503,8 @@ void Application::applyCameraPose(const CameraPose& pose)
     else
     {
         player_.setLocomotion(Locomotion::WALK);
-        player_.placeOnGround(*geometry_, pose.z, HabitatGeometry::angleOf(eye));
+        player_.placeOnGround(*geometry_, spot.z, spot.theta);
+        player_.teleport(standingEye(spot));
     }
     look_.setFrame(player_.viewUp(), kNorth);
     look_.setAngles(degreesToRadians(pose.yawDeg), degreesToRadians(pose.pitchDeg));
@@ -1885,7 +1942,11 @@ double Application::autoExposure() const
     const double dusk =
         kAfterglowLevel * afterglow(mirrorAngle()) * geometry_->spec().mirrors.skyGlass;
     // By day a meadow in the sun belongs a little above middle grey, not near white.
+    // At dusk it opens a little further than the light alone asks: there is much to make out yet.
+    const double late =
+        std::clamp(dusk / kAfterglowLevel, 0.0, 1.0) * (1.0 - std::min(daylight, 1.0));
     return std::pow(1.0 / (daylight + dusk + (1.0 / kNightExposure)), 0.8) *
+           std::lerp(1.0, kDuskExposure, late) *
            std::lerp(1.0, kDayExposure, std::min(daylight, 1.0));
 }
 

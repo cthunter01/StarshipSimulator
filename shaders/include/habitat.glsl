@@ -8,7 +8,7 @@ layout(std140, set = UNIFORM_SET, binding = 1) uniform Habitat
                     // torus: its ceiling's windows, as a tube angle either side of the innermost)
     vec4 strips;    // x: strip angle, y: strip count, z: habitat z min, w: habitat z max
     vec4 beams[6];  // xyz: toward the sun image seen through window i, w: intensity
-    vec4 sunColor;  // rgb: full sunlight
+    vec4 sunColor;  // rgb: full sunlight, w: how much stronger that is than the light in the air
     vec4 ambientUp;
     vec4 ambientDown;
     vec4 atmosphere;  // x: density falloff k (1/m^2), y: pressure / 1 atm, z: haze, w: daylight
@@ -183,7 +183,7 @@ vec3 airLight()
     // Lit by the sun and as much again by the glowing ends and the land: cooler than the sun's own
     // light where the ends are a sky.
     vec3 cool = mix(vec3(1.0), vec3(0.74, 0.93, 1.22), habitat.air.y * smoothstep(0.1, 0.9, habitat.atmosphere.w));
-    return habitat.sunColor.rgb * cool * habitat.atmosphere.w * 0.42 + vec3(0.0004, 0.0005, 0.0009) +
+    return habitat.sunColor.rgb / habitat.sunColor.w * cool * habitat.atmosphere.w * 0.42 + vec3(0.0004, 0.0005, 0.0009) +
            afterglow() * vec3(0.011, 0.020, 0.043);
 }
 
@@ -222,7 +222,7 @@ struct Haze
 vec3 mistLight()
 {
     vec3 cool = mix(vec3(1.0), vec3(0.86, 0.97, 1.13), habitat.air.y * smoothstep(0.1, 0.9, habitat.atmosphere.w));
-    return habitat.sunColor.rgb * cool * habitat.atmosphere.w * 0.34 + vec3(0.0006) +
+    return habitat.sunColor.rgb / habitat.sunColor.w * cool * habitat.atmosphere.w * 0.34 + vec3(0.0006) +
            afterglow() * vec3(0.012, 0.019, 0.036);
 }
 

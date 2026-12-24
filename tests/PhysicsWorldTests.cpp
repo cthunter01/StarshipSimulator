@@ -2,7 +2,9 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <utility>
 
 #include <gtest/gtest.h>
 
@@ -264,6 +266,39 @@ TEST(PhysicsWorld, PlayerWalksAndJumpsWithTheMover)
     const double g = world.geometry->gravityAt(kRadius);
     EXPECT_NEAR(before.y - player.eyePosition().y, 4.0 / 3.0 * w * v * v * v / (g * g), 0.02);
     EXPECT_NEAR(steps * kStep, 2.0 * v / g, 0.05);
+}
+
+TEST(PhysicsWorld, ThePlayerStaysDownInACutting)
+{
+    // The whole floor dug three metres deep, as a railway's cutting is dug into a hill.
+    constexpr double kDugM    = 3.0;
+    const auto       geometry = smallHabitat();
+    auto             dug      = sampleTerrain(*geometry, 2.0, 2);
+    dug.heightMin             = -5.0F;
+    dug.heightRange           = 10.0F;
+    for (std::uint32_t row = 0; row < dug.layout.rows(); ++row)
+    {
+        for (std::uint32_t column = 0; column < dug.layout.columns; ++column)
+        {
+            dug.setHeight(column, row, -kDugM);
+        }
+    }
+    const auto       terrain = std::make_shared<const TerrainGrid>(std::move(dug));
+    PhysicsWorld     physics(geometry, terrain, PhysicsSettings{.threads = 0});
+    PlayerController player;
+    player.setMover(&physics.character());
+    player.setTerrain(terrain);
+    player.teleport(floorPoint(player.settings.eyeHeight - kDugM));
+    const LookRig look(Vec3d(1.0, 0.0, 0.0), Vec3d(0.0, 0.0, 1.0));
+    for (int i = 0; i < 120; ++i)
+    {
+        player.step(MoveIntent{.forward = 1.0}, look, *geometry, kStep);
+        physics.step(kStep, player.eyePosition());
+    }
+    EXPECT_TRUE(player.grounded());
+    EXPECT_GT(player.eyePosition().z, 0.5);
+    EXPECT_NEAR(std::hypot(player.eyePosition().x, player.eyePosition().y),
+                kRadius + kDugM - player.settings.eyeHeight, 0.05);
 }
 
 TEST(PhysicsWorld, PushedCrateSlidesAndSettles)

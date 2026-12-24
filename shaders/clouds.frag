@@ -111,7 +111,7 @@ CloudSun cloudSun(vec3 p, vec3 view)
             continue;
         }
         vec3 through = exp(-extinction() * densityPath(p, p + toward * beamPathLength(p, toward), 4));
-        vec3 light   = habitat.sunColor.rgb * through * power;
+        vec3 light   = habitat.sunColor.rgb / sqrt(habitat.sunColor.w) * through * power;
         int  slot    = pointImages() ? min(i, 1) : 0;
         if (pointImages())
         {
@@ -343,7 +343,7 @@ void marchRain(inout March march, vec3 eye, vec3 view, float limit)
     vec3  away  = vec3(-mu);
     vec3  bow   = exp(-pow((acos(clamp(-mu, -1.0, 1.0)) - radians(vec3(42.2, 41.4, 40.6))) /
                               radians(vec3(0.55)), vec3(2.0)));
-    vec3  sun   = habitat.sunColor.rgb * habitat.beams[0].w *
+    vec3  sun   = habitat.sunColor.rgb / habitat.sunColor.w * habitat.beams[0].w *
                  (vec3(0.10 + (0.10 * henyeyGreenstein(mu, 0.8))) + (0.16 * bow));
     vec3  sky   = ambientLight(centre, localUp(centre)) * 0.62;
     float step  = (till - from) / float(RAIN_STEPS);

@@ -34,6 +34,9 @@ constexpr Vec3d kSunColor(1.0, 0.94, 0.84);
 constexpr Vec3d kAfterglowColor(0.020, 0.034, 0.070);  // what the ends give after sunset
 constexpr Vec3d kFarSideColor(0.29, 0.33, 0.33);
 constexpr Vec3d kGroundBounce(0.10, 0.10, 0.075);
+// Glass ends that glow like a sky fill the shade as one does.
+constexpr Vec3d  kSkyGlassFill(0.10, 0.14, 0.20);
+constexpr double kSkyGlassSun = 0.45;
 
 /// Colour temperatures that give the planets their familiar tints as points of light.
 double planetColorKelvin(astro::Body body)
@@ -170,11 +173,18 @@ HabitatUniforms makeHabitatUniforms(const HabitatGeometry& geometry, double open
         const double late = 1.0 - glm::smoothstep(0.15, 0.95, daylight);
         const Vec3d  warm =
             glm::mix(Vec3d(1.0), Vec3d(1.05, 0.66, 0.36), late * geometry.spec().mirrors.skyGlass);
-        habitat.sunColor = Vec4f(Vec4d(Vec3d(Vec3f(habitat.sunColor)) * warm, 1.0));
+        // The image is larger than a sky-high Sun's mirror could make it: more light to a beam, so
+        // that sun and shade part as they do on a bright afternoon.
+        const double strong = 1.0 + (kSkyGlassSun * geometry.spec().mirrors.skyGlass);
+        habitat.sunColor    = Vec4f(Vec4d(Vec3d(Vec3f(habitat.sunColor)) * warm * strong, strong));
     }
     habitat.air.x       = static_cast<float>(geometry.spec().atmosphere.aerosolPerKm / 1000.0);
     habitat.ambientUp   = Vec4f(Vec4d(kFarSideColor * (lighting.ambient * daylight), 0.0));
     habitat.ambientDown = Vec4f(Vec4d(kGroundBounce * (lighting.ambient * daylight), 0.0));
+    const Vec3d fill =
+        kSkyGlassFill * (geometry.spec().mirrors.skyGlass * lighting.ambient * daylight);
+    habitat.ambientUp += Vec4f(Vec4d(fill, 0.0));
+    habitat.ambientDown += Vec4f(Vec4d(fill * 0.5, 0.0));
 
     // Isothermal air in spin gravity: density ~ exp(-k (R^2 - r^2)).
     const double omega = geometry.omega();

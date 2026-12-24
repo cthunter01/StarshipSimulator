@@ -20,7 +20,7 @@ namespace
 constexpr double kAxisZoneRadius = 30.0;  // m: inside this, "up" is held steady
 constexpr double kUpResponseTime = 0.4;   // s: how fast the view re-aligns after leaving the axis
 // With a mover the body stands on the collision terrain, which can differ from the analytic ground
-// by a few centimetres: the analytic ground only catches a fall through the world.
+// by a few centimetres: this ground only catches a fall through the world.
 constexpr double kFallThroughM   = 1.0;
 constexpr double kCeilingMarginM = 0.6;  // the eye keeps this far from a ceiling or a wall
 
@@ -325,8 +325,17 @@ bool PlayerController::constrain(const HabitatGeometry& geometry)
         eye_             = inside;
         velocity_ -= std::min(0.0, glm::dot(velocity_, back)) * back;
     }
-    const GroundSample ground = geometry.ground(eye_);
-    const double       slack  = mover_ != nullptr ? kFallThroughM : 0.0;
+    GroundSample ground = geometry.ground(eye_);
+    if (terrain_)
+    {
+        // Where the ground was dug away or built up, it is that ground one can fall through.
+        const double theta = HabitatGeometry::angleOf(eye_);
+        const double built =
+            terrain_->groundHeight(eye_.z, theta) - geometry.terrainHeight(eye_.z, theta);
+        ground.groundRadius -= built;
+        ground.heightAboveGround -= built;
+    }
+    const double slack = mover_ != nullptr ? kFallThroughM : 0.0;
     if (ground.heightAboveGround >= settings.eyeHeight - slack)
     {
         return false;
