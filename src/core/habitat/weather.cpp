@@ -93,7 +93,16 @@ bool validClimate(const ClimateSpec& climate)
            climate.windSpeedMS <= 40.0 && climate.mistiness >= 0.0 && climate.mistiness <= 1.0 &&
            climate.yearDays >= 1.0 && climate.yearDays <= 10000.0 &&
            climate.seasonSwingHours >= 0.0 && climate.seasonSwingHours <= 8.0 &&
-           climate.seasonAtEpoch >= 0.0 && climate.seasonAtEpoch < 1.0;
+           climate.seasonAtEpoch >= 0.0 && climate.seasonAtEpoch < 1.0 &&
+           climate.cloudWindMS >= 0.0 && climate.cloudWindMS <= 40.0 &&
+           std::ranges::all_of(
+               climate.clouds,
+               [](const CloudSiteSpec& site) {
+                   return site.halfAlongM > 0.0 && site.halfAcrossM > 0.0 && site.amount >= -1.0 &&
+                          site.amount <= 1.0;
+               }) &&
+           (!climate.shower ||
+            (climate.shower->radiusM > 0.0 && climate.shower->radiusM <= 5000.0));
 }
 
 Weather weatherAt(const ClimateSpec& climate, const DayScheduleSpec& day, astro::SimTime time,

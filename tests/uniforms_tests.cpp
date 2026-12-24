@@ -77,7 +77,8 @@ TEST(HabitatUniforms, DescribeShapeLightAndAir)
     EXPECT_NEAR(static_cast<double>(habitat.atmosphere.x) * 4000.0 * 4000.0, 0.2332, 1e-3);
     EXPECT_FLOAT_EQ(habitat.atmosphere.w, 1.0F);  // full daylight
 
-    // The cloud deck sits as a pair of radii, and thick cloud dims the beams and the air.
+    // The cloud deck sits as a pair of radii, and thick cloud dims the air. The beams keep their
+    // strength: the shade under each cloud is worked out where it falls (clouds.glsl).
     Weather overcast;
     overcast.cloudCover                = 1.0;
     const gpu::HabitatUniforms clouded = gpu::makeHabitatUniforms(
@@ -87,7 +88,7 @@ TEST(HabitatUniforms, DescribeShapeLightAndAir)
     EXPECT_FLOAT_EQ(clouded.cloud.y, 4000.0F - 420.0F);
     EXPECT_FLOAT_EQ(clouded.cloud.z, 1.0F);
     EXPECT_LT(clouded.cloud.w, 0.3F);
-    EXPECT_LT(clouded.beams.at(0).w, 0.3F * habitat.beams.at(0).w);
+    EXPECT_FLOAT_EQ(clouded.beams.at(0).w, habitat.beams.at(0).w);
     EXPECT_LT(clouded.atmosphere.w, habitat.atmosphere.w);
 
     const gpu::HabitatUniforms night =

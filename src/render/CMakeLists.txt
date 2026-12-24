@@ -18,6 +18,7 @@ add_library(StarshipSimulator_render STATIC
     ShadowMap.cpp
     texture.cpp
     upload.cpp
+    passes/CloudPass.cpp
     passes/habitat_passes.cpp
     passes/MarkerPass.cpp
     passes/sky_passes.cpp

@@ -1,28 +1,34 @@
 #version 450
 
-// The cloud deck over the valleys: a shell of cloud a few hundred metres up, ray-marched through
-// the habitat's own air. Looking up you see its flat base; from the axis you look down on its
-// tops; from the ground you also see the deck on the far side, hanging under the land overhead.
+// The cloud deck over the valleys, and the passing shower under it, ray-marched through the
+// habitat's own air at half the picture's size (cloud_composite.frag lays the result over it).
+// Looking up you see the clouds' flat undersides; round the curve of the land you see them from the
+// side; from the axis you look down on their tops; and through the gaps in the near deck you see
+// the deck on the far side, hanging under the land overhead.
+//
+// The cloud field is a distance, near enough, so a ray strides through clear air and shortens its
+// step as it closes on a cloud: every ray meets the same surface, whatever its neighbours do, and
+// there is nothing for a dither to hide.
 #define UNIFORM_SET 3
 #include "frame.glsl"
 #include "habitat.glsl"
+#include "cloud_field.glsl"
 #include "clouds.glsl"
 
-// Drawn on the stand-in shell (cloud_shell.vert): the depth test against the land runs before this
-// shader, so pixels where the land is in front never march.
-layout(early_fragment_tests) in;
-
-layout(location = 0) in vec3 inCameraRelative;
+layout(location = 0) in vec2 inNdc;
 
 layout(set = 2, binding = 0) uniform sampler2D cloudMap;
+layout(set = 2, binding = 1) uniform sampler3D cloudNoise;
+layout(set = 2, binding = 2) uniform sampler3D cloudDepth;  // cloud_light.frag
+layout(set = 2, binding = 3) uniform sampler2D shadeMap;    // cloud_shade.frag
+layout(set = 2, binding = 4) uniform sampler2D distances;   // cloud_distance.frag
 
-layout(location = 0) out vec4 outColor;
+layout(location = 0) out vec4 outColor;  // rgb: the light from the clouds, a: how much they hide
 
-const float EXTINCTION = 0.0055;  // per metre at full density
-const int   NEAR_STEPS = 40;      // for the first stretch of deck a ray meets
-const int   FAR_STEPS  = 10;      // and for the far side's, kilometres away and mostly hidden
-const float MAX_RANGE  = 14000.0;
-const float MIN_STEP   = 35.0;  // metres: no finer, however near the cloud is
+const int   NEAR_STEPS = 110;  // for the first stretch of deck a ray meets
+const int   FAR_STEPS  = 64;   // and for the far side's, kilometres away
+const int   RAIN_STEPS = 20;
+const float MAX_RANGE  = 16000.0;
 
 // Where a ray from the camera meets the cylinder of radius r about the axis.
 bool cylinder(vec3 origin, vec3 direction, float r, out float near, out float far)
@@ -31,6 +37,8 @@ bool cylinder(vec3 origin, vec3 direction, float r, out float near, out float fa
     float b    = dot(origin.xy, direction.xy);
     float c    = dot(origin.xy, origin.xy) - (r * r);
     float disc = (b * b) - (a * c);
+    near       = 0.0;
+    far        = 0.0;
     if (a < 1e-9 || disc <= 0.0)
     {
         return false;
@@ -41,172 +49,347 @@ bool cylinder(vec3 origin, vec3 direction, float r, out float near, out float fa
     return true;
 }
 
-// Which beams light a stretch of the deck, and how strongly: worked out at the two ends of the
-// stretch and blended between them, rather than at every step (the windows' edges pass slowly
-// across a cloud, and the aperture test is not cheap).
-struct SpanLight
+// ---- Light -------------------------------------------------------------------------------------
+
+float henyeyGreenstein(float mu, float g)
 {
-    vec3 from;       // the beams' light where the stretch starts
-    vec3 to;         // and where it ends
-    vec3 towardSun;  // the brightest beam's direction
+    return (1.0 - (g * g)) / pow(1.0 + (g * g) - (2.0 * g * mu), 1.5);
+}
+
+// Cloud droplets throw most light on forward, in a peak a few degrees wide that lines a cloud's edge
+// with silver when the sun is behind it.
+float dropletPhase(float mu)
+{
+    return (0.55 * henyeyGreenstein(mu, 0.78)) + (0.18 * henyeyGreenstein(mu, 0.93)) +
+           (0.27 * henyeyGreenstein(mu, -0.25));
+}
+
+// What lights a stretch of cloud, worked out once for the stretch: it hardly changes along it.
+struct CloudSun
+{
+    vec3  light[2];
+    vec3  toward[2];
+    float phase[2];
+    vec3  above;  // ambient light from the far side of the habitat, and from the land below
+    vec3  below;
 };
 
-vec3 beamsAt(vec3 p, inout float best, inout vec3 towardSun)
+CloudSun cloudSun(vec3 p, vec3 view)
 {
-    vec3 light = vec3(0.0);
+    CloudSun sun;
+    sun.light[0]  = vec3(0.0);
+    sun.light[1]  = vec3(0.0);
+    sun.toward[0] = localUp(p);
+    sun.toward[1] = localUp(p);
+    float best    = 0.0;
     for (int i = 0; i < beamCount(); ++i)
     {
-        float intensity = habitat.beams[i].w;
-        if (intensity <= 0.0)
+        vec3  toward = beamDirection(p, i);
+        float power  = habitat.beams[i].w * beamAperture(p, toward, i);
+        if (power <= 0.0)
         {
             continue;
         }
-        float strength = intensity * beamAperture(p, beamDirection(p, i), i);
-        light += habitat.sunColor.rgb * strength;
-        if (strength > best)
+        vec3 through = exp(-extinction() * densityPath(p, p + toward * beamPathLength(p, toward), 4));
+        vec3 light   = habitat.sunColor.rgb * through * power;
+        int  slot    = pointImages() ? min(i, 1) : 0;
+        if (pointImages())
         {
-            best      = strength;
-            towardSun = beamDirection(p, i);
+            sun.light[slot]  = light;
+            sun.toward[slot] = toward;
+        }
+        else
+        {
+            sun.light[0] += light;
+            if (power > best)
+            {
+                best          = power;
+                sun.toward[0] = toward;
+            }
         }
     }
-    return light;
+    sun.phase[0] = dropletPhase(dot(view, sun.toward[0]));
+    sun.phase[1] = dropletPhase(dot(view, sun.toward[1]));
+    vec3 up      = localUp(p);
+    // What comes from the far side has crossed kilometres of air, which leaves it bluer.
+    const vec3 THROUGH_AIR = vec3(0.80, 0.93, 1.16);
+    sun.above = ambientLight(p, up) * THROUGH_AIR;
+    // And under a cloud the land lies in its shade, lit by the far side rather than by the sun.
+    sun.below = ambientLight(p, -up) * vec3(0.87, 0.95, 1.07);
+    return sun;
 }
 
-SpanLight spanLight(vec3 from, vec3 to)
+// Light scattered toward the eye by cloud at a point, per unit of light it takes out. `depth` is
+// the cloud between here and the sun, `inside` how deep in the cloud this is (m), `lump` whether on
+// the crown of a bulge or in a crease.
+vec3 cloudGlow(CloudSun sun, vec2 depth, float inside, float height, float lump)
 {
-    SpanLight lit  = SpanLight(vec3(0.0), vec3(0.0), vec3(0.0));
-    float     best = 0.0;
-    lit.from       = beamsAt(from, best, lit.towardSun);
-    lit.to         = beamsAt(to, best, lit.towardSun);
-    return lit;
-}
-
-// The light scattered out of the deck at a point: sunlight from above, dimmed by the cloud it has
-// come through, plus the glow of the far side and of the sunlit land below. The depth below the
-// deck's top does most of the work (bright tops, grey bases); one look along the beam adds the
-// shadows the taller heaps throw across the deck.
-vec3 cloudLight(vec3 p, float height, float lod, SpanLight lit, float along)
-{
-    vec3 light = vec3(0.0);
-    vec3 beams = mix(lit.from, lit.to, along);
-    if (dot(beams, beams) > 0.0)
+    // One scattering keeps the light's direction and dies out quickly; light scattered many times
+    // over leaks through far more slowly, and is what makes a cloud white.
+    float bulge = mix(0.52, 1.06, smoothstep(0.25, 0.85, lump));
+    float many  = 1.0 - (0.62 * exp(-max(inside, 0.0) / (26.0 * deckScale())));
+    vec3  light = vec3(0.0);
+    for (int i = 0; i < 2; ++i)
     {
-        // Near clouds get the shadows of their neighbours; far off they would not show.
-        float beside =
-            lod < 2.5 ? cloudCoverage(cloudMap, p + (lit.towardSun * 260.0), lod + 1.0) : 0.5;
-        light = beams * exp(-(2.6 * (1.0 - height)) - (0.9 * beside));
+        float once = 0.25 * sun.phase[i] * exp(-depth[i]);
+        float soft = 0.20 * mix(1.0, sun.phase[i], 0.35) * exp(-0.35 * depth[i]);
+        float deep = 0.80 * many * bulge *
+                     ((0.74 * exp(-0.20 * depth[i])) + (0.26 / (1.0 + (0.25 * depth[i]))));
+        light += sun.light[i] * (once + soft + deep);
     }
-    // Ambient: the bright far side above, the land below.
-    vec3 ambient = mix(habitat.ambientDown.rgb * 0.9, habitat.ambientUp.rgb * 1.3, height);
-    return (light * 0.5) + ambient;
+    // The land below and the far side above light it from everywhere else, less so in the creases.
+    float open = mix(0.45, 1.0, exp(-max(inside, 0.0) / (60.0 * deckScale()))) * bulge;
+    return light + (mix(sun.below * 0.95, sun.above * 0.62, smoothstep(0.0, 0.8, height)) * open);
+}
+
+// ---- The march ---------------------------------------------------------------------------------
+
+struct March
+{
+    vec3  light;     // gathered so far
+    float through;   // how much still gets past
+    float meanT;     // where the cloud is, weighted by what it hides
+    float weight;
+};
+
+void marchDeck(inout March march, vec3 eye, vec3 view, float from, float to, int budget,
+               float pixelAngle)
+{
+    float    scale  = deckScale();
+    float    texelM = 2.0 * PI * habitat.cloud.y / float(textureSize(cloudMap, 0).x);
+    float    cubeM  = 1.6 * deckDepth() / float(textureSize(cloudNoise, 0).x);
+    CloudSun sun    = cloudSun(eye + (view * mix(from, to, 0.35)), view);
+    float    t      = from;
+    float    before = 0.0;   // density at the last step
+    float    stride = 0.0;   // and how long that step was
+    for (int i = 0; i < budget && t < to; ++i)
+    {
+        vec3 p = eye + (view * t);
+        if (sphericalHull() && dot(p, p) > (habitat.light.w - 5.0) * (habitat.light.w - 5.0))
+        {
+            break;  // out through a sphere's wall (or its glass): no cloud beyond it
+        }
+        float footprint = max(t * pixelAngle, 0.2);
+        float finest    = max(9.0 * scale, 2.2 * footprint);
+        float height    = deckHeight(p);
+        CloudColumn column = cloudColumn(cloudMap, p, log2(max(footprint / texelM, 1.0)));
+        float body    = cloudBody(column, height);
+        float outside = -body - lumpReach();
+        if (outside > 0.0)
+        {
+            // Clear air for at least this far (the field rises about a metre per metre).
+            before = 0.0;
+            stride = clamp(0.8 * outside / bodySlope(column, height), finest * 0.7, 320.0 * scale);
+            t += stride;
+            continue;
+        }
+        vec3  at   = lumpCoords(column.uv, height);
+        float lod  = log2(footprint / cubeM);  // of the biggest bulges; the smaller ones add theirs
+        float lump;
+        float fray;
+        float inside = cloudLumps(cloudNoise, at, body, height, max(lod, 0.0), lump, fray);
+        if (inside < -(KNOB_M + FINE_M) * scale)
+        {
+            before = 0.0;
+            stride = max(finest * 0.7, 0.35 * (-inside - ((KNOB_M + FINE_M) * scale)));
+            t += stride;
+            continue;
+        }
+        // The smaller bulges, while they are big enough to see.
+        float knobs = textureLod(cloudNoise, at * 4.0, max(lod + 2.0, 0.0)).r;
+        inside += scale * KNOB_M * mix(1.0, 0.65, fray) * ((knobs * 1.9) - 1.1);
+        lump = (0.62 * lump) + (0.38 * knobs);
+        if (footprint < 2.5 * scale)
+        {
+            float fine = textureLod(cloudNoise, at * 15.0, max(lod + 3.9, 0.0)).r;
+            float near = 1.0 - smoothstep(1.2, 2.5, footprint / scale);
+            inside += near * scale * FINE_M * ((fine * 1.9) - 1.1);
+            lump = mix(lump, fine, 0.22 * near);
+        }
+        if (fray > 0.05)
+        {
+            float rags = textureLod(cloudNoise, (at * vec3(5.0, 5.0, 3.0)) + 0.37,
+                                    max(lod + 2.3, 0.0)).g;
+            inside -= scale * RAGS_M * fray * (1.0 - smoothstep(0.25, 0.8, rags));
+        }
+        float density = cloudDensity(inside, height, cloudBase(column, lump), fray);
+        if (density <= 0.0 && before <= 0.0)
+        {
+            stride = max(finest * 0.6, -0.35 * inside);
+            t += stride;
+            continue;
+        }
+        if (before <= 0.0 && stride > finest * 1.3)
+        {
+            // A long stride ended inside: go back for the edge, or it would show as a hard sliver.
+            stride *= 0.5;
+            t -= stride;
+            continue;
+        }
+        // The light over the step just taken: half way between its two ends.
+        float mean  = 0.5 * (density + before);
+        float taken = 1.0 - exp(-cloudExtinction() * (1.0 + (0.6 * column.rain)) * mean *
+                                max(stride, finest * 0.5));
+        vec2  depth = textureLod(cloudDepth, vec3(column.uv, clamp(height, 0.02, 0.98)), 0.0).rg;
+        // The volume is too coarse for the bulges to shade each other: one look toward the sun.
+        float reach = 24.0 * scale;
+        vec3  q     = p + (sun.toward[0] * reach);
+        float tall  = deckHeight(q);
+        CloudColumn next = cloudColumn(cloudMap, q, 1.0);
+        float ahead;
+        float loose;
+        float toSun = cloudLumps(cloudNoise, lumpCoords(next.uv, tall), cloudBody(next, tall), tall,
+                                 max(lod + 0.5, 0.0), ahead, loose);
+        depth.r += cloudExtinction() * reach * 0.8 *
+                   clamp((toSun + (scale * KNOB_M * 0.3)) / (30.0 * scale), 0.0, 1.0);
+        march.light += march.through * taken * cloudGlow(sun, depth, inside, height, lump);
+        march.meanT += march.through * taken * t;
+        march.weight += march.through * taken;
+        march.through *= 1.0 - taken;
+        if (march.through < 0.015)
+        {
+            break;
+        }
+        before = density;
+        // Longer steps deeper in, where one part of a cloud looks like the next.
+        stride = finest * (1.0 + (1.6 * (1.0 - march.through)));
+        t += stride;
+    }
+}
+
+// ---- The shower --------------------------------------------------------------------------------
+
+// Rain falling past the side of the shower: shafts of it, leaning the way falling things do here
+// (antispinward: the ground runs away from under them).
+void marchRain(inout March march, vec3 eye, vec3 view, float limit)
+{
+    float reach = habitat.air.w;
+    if (reach <= 1.0)
+    {
+        return;
+    }
+    // A ball round the whole of it, to leave out the rays that miss.
+    float along  = habitat.strips.w - habitat.strips.z;
+    float angle  = habitat.air.y + habitat.season.w;
+    float middle = 0.5 * (habitat.cloud.y + habitat.shape.x);
+    vec3  centre = vec3(middle * cos(angle), middle * sin(angle),
+                        habitat.strips.z + mod(habitat.air.z + habitat.weather.w - habitat.strips.z, along));
+    float fallM  = habitat.shape.x - habitat.cloud.y;
+    float ball   = length(vec2(1.35 * reach + (0.14 * fallM), 0.55 * fallM));
+    vec3  to     = eye - centre;
+    float b      = dot(to, view);
+    float disc   = (b * b) - dot(to, to) + (ball * ball);
+    if (disc <= 0.0)
+    {
+        return;
+    }
+    float from = max(-b - sqrt(disc), 0.0);
+    float till = min(-b + sqrt(disc), limit);
+    if (till <= from)
+    {
+        return;
+    }
+    vec3  light = vec3(0.0);
+    vec3  towardSun = beamDirection(centre, 0);
+    float mu        = dot(view, towardSun);
+    // Drops are far bigger than cloud droplets: a sharper peak forward, and the bow round the point
+    // opposite the sun, red outermost.
+    vec3  away  = vec3(-mu);
+    vec3  bow   = exp(-pow((acos(clamp(-mu, -1.0, 1.0)) - radians(vec3(42.2, 41.4, 40.6))) /
+                              radians(vec3(0.55)), vec3(2.0)));
+    vec3  sun   = habitat.sunColor.rgb * habitat.beams[0].w *
+                 (vec3(0.10 + (0.10 * henyeyGreenstein(mu, 0.8))) + (0.16 * bow));
+    vec3  sky   = ambientLight(centre, localUp(centre)) * 0.62;
+    float step  = (till - from) / float(RAIN_STEPS);
+    for (int i = 0; i < RAIN_STEPS; ++i)
+    {
+        float t      = from + (step * (float(i) + 0.5));
+        vec3  p      = eye + (view * t);
+        float radius = length(p.xy);
+        float below  = (radius - habitat.cloud.y) / fallM;  // 0 at the cloud, 1 at the ground
+        if (below <= -0.05 || below >= 1.05)
+        {
+            continue;
+        }
+        // Where these drops left the cloud.
+        vec2  uv   = cloudUv(p);
+        uv.x += 0.14 * max(below, 0.0) * fallM / (2.0 * PI * radius);
+        float edge = showerDistance(uv, radius);
+        if (edge >= 1.1)
+        {
+            continue;
+        }
+        vec2  drift  = vec2(uv.x * habitat.deck.y, uv.y * habitat.deck.z);
+        float shafts = textureLod(cloudNoise, vec3(drift * 1.0, 0.31 + (0.04 * below)), 0.0).g;
+        float dense  = (1.0 - smoothstep(0.35, 1.1, edge + (0.7 * (shafts - 0.5)))) *
+                      smoothstep(-0.05, 0.10, below) * mix(1.0, 0.72, below);
+        float taken  = 1.0 - exp(-2.1e-3 * dense * step);
+        float lit    = cloudShade(shadeMap, p, towardSun);
+        light += march.through * taken * ((sun * lit) + sky);
+        march.meanT += march.through * taken * t;
+        march.weight += march.through * taken;
+        march.through *= 1.0 - taken;
+    }
+    march.light += light;
 }
 
 void main()
 {
-    vec3 view = normalize(inCameraRelative);
-    vec3 eye  = frame.cameraPosition.xyz;
-    if (habitat.cloud.z <= 0.001)
+    vec4  far   = frame.inverseViewProjection * vec4(inNdc, 1.0, 1.0);
+    vec3  view  = normalize(far.xyz / far.w);
+    vec3  eye   = frame.cameraPosition.xyz;
+    float solid = texelFetch(distances, ivec2(gl_FragCoord.xy), 0).r;
+    float angle = max(length(fwidth(view)) * 0.7, 1e-7);
+    March march = March(vec3(0.0), 1.0, 0.0, 0.0);
+
+    // Nothing beyond the ends of the habitat.
+    float limit = min(solid, MAX_RANGE);
+    if (abs(view.z) > 1e-6)
     {
-        discard;
+        limit = min(limit, ((view.z > 0.0 ? habitat.strips.w : habitat.strips.z) - eye.z) / view.z);
     }
 
     // The shell between the deck's base and top, in up to two stretches along the ray: the near
     // side of the habitat and, beyond the axis, the far side.
-    float baseNear = 0.0;
-    float baseFar  = 0.0;
-    float lowest   = habitat.cloud.y + (0.1 * (habitat.cloud.y - habitat.cloud.x));  // sagging base
-    if (!cylinder(eye, view, lowest, baseNear, baseFar) || baseFar <= 0.0)
-    {
-        discard;
-    }
+    float lowest  = habitat.cloud.y + (habitat.air.w > 1.0 ? 0.10 * deckDepth() : 0.0);
+    float baseNear;
+    float baseFar;
+    bool  deck    = habitat.cloud.z > 0.001 && cylinder(eye, view, lowest, baseNear, baseFar) &&
+                 baseFar > 0.0;
     float topNear = 0.0;
     float topFar  = 0.0;
-    bool  through = cylinder(eye, view, habitat.cloud.x, topNear, topFar) && topFar > 0.0;
-    vec2  spans[2];
-    int   count = 0;
-    if (through)
+    bool  through = deck && cylinder(eye, view, habitat.cloud.x, topNear, topFar) && topFar > 0.0;
+    // Under the deck the rain comes first; from above it, last.
+    bool  under   = length(eye.xy) > habitat.cloud.y;
+    if (under)
     {
-        spans[count++] = vec2(baseNear, topNear);
-        spans[count++] = vec2(topFar, baseFar);
+        marchRain(march, eye, view, limit);
     }
-    else
+    if (deck)
     {
-        spans[count++] = vec2(baseNear, baseFar);
-    }
-
-    // The map's texels are this many metres apart around the habitat; pick a mip from how far
-    // away the cloud is, so the distant deck does not shimmer.
-    float texelM     = (2.0 * PI * habitat.shape.x) / float(textureSize(cloudMap, 0).x);
-    float pixelAngle = max(length(fwidth(view)), 1e-7);
-
-    vec3  scattered    = vec3(0.0);
-    float transmitted  = 1.0;
-    float depthT       = -1.0;
-    float weightedT    = 0.0;
-    float weight       = 0.0;
-    bool first = true;
-    for (int span = 0; span < count; ++span)
-    {
-        float from = max(spans[span].x, 0.0);
-        float to   = min(spans[span].y, MAX_RANGE);
-        if (to <= from || transmitted < 0.02)
+        float nearEnd = min(through ? topNear : baseFar, limit);
+        if (nearEnd > max(baseNear, 0.0))
         {
-            continue;
+            marchDeck(march, eye, view, max(baseNear, 0.0), nearEnd, NEAR_STEPS, angle);
         }
-        // Fine steps near the camera, coarse further off, never fewer than a few (a stretch that
-        // grazes the deck can be kilometres long). The first stretch met gets most of the budget:
-        // the far side's deck is seen through it, small and hazy.
-        int budget = first ? NEAR_STEPS : FAR_STEPS;
-        first      = false;
-        int       steps = clamp(int((to - from) / max(MIN_STEP, 0.015 * from)), 5, budget);
-        float     step  = (to - from) / float(steps);
-        SpanLight lit   = spanLight(eye + (view * from), eye + (view * to));
-        // Dither the first step so the layers do not band. Plain hashed noise, not an ordered
-        // pattern: a regular dither shows up as hatching across a still picture.
-        uint  hash   = (uint(gl_FragCoord.x) * 1973u) + (uint(gl_FragCoord.y) * 9277u) + 26699u;
-        hash         = (hash ^ (hash >> 15)) * 2246822519u;
-        hash         = (hash ^ (hash >> 13)) * 3266489917u;
-        float jitter = float(hash >> 8) * (1.0 / 16777216.0);
-        for (int i = 0; i < steps; ++i)
+        if (through && march.through > 0.015 && topFar < limit)
         {
-            float t = from + (step * (float(i) + jitter));
-            vec3  p = eye + (view * t);
-            if (sphericalHull() && dot(p, p) > (habitat.light.w - 5.0) * (habitat.light.w - 5.0))
-            {
-                break;  // out through a sphere's wall (or its glass): no cloud beyond it
-            }
-            float lod = max(log2(max(t * pixelAngle, 1.0) / texelM), 0.0);
-            float height;
-            float density = cloudDensity(cloudMap, p, lod, height);
-            if (density <= 0.001)
-            {
-                continue;
-            }
-            float taken = 1.0 - exp(-EXTINCTION * density * step);
-            scattered += transmitted * taken *
-                         cloudLight(p, height, lod + 1.0, lit, (t - from) / (to - from));
-            transmitted *= 1.0 - taken;
-            weightedT += transmitted * taken * t;
-            weight += transmitted * taken;
-            if (depthT < 0.0)
-            {
-                depthT = t;
-            }
-            if (transmitted < 0.02)
-            {
-                break;
-            }
+            marchDeck(march, eye, view, max(topFar, 0.0), min(baseFar, limit),
+                      topNear <= 0.0 ? NEAR_STEPS : FAR_STEPS, angle);
         }
     }
-    float alpha = 1.0 - transmitted;
-    if (alpha < 0.004 || depthT < 0.0)
+    if (!under)
     {
-        discard;
+        marchRain(march, eye, view, limit);
     }
 
+    float hidden = 1.0 - march.through;
+    if (hidden < 0.002 || march.weight <= 0.0)
+    {
+        outColor = vec4(0.0);
+        return;
+    }
     // Seen through the habitat's air, like everything else.
-    float mean  = weight > 0.0 ? weightedT / weight : depthT;
-    Haze  haze  = aerialPerspective(eye, eye + (view * mean));
-    vec3  color = (scattered * haze.transmittance) + (haze.inscatter * alpha);
-    outColor    = vec4(color, alpha);
+    Haze haze = aerialPerspective(eye, eye + (view * (march.meanT / march.weight)));
+    outColor  = vec4((march.light * haze.transmittance) + (haze.inscatter * hidden), hidden);
 }

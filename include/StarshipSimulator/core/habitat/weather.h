@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
+#include <vector>
 
 #include "StarshipSimulator/core/astro/astro_time.h"
 #include "StarshipSimulator/core/habitat/day_schedule.h"
@@ -12,6 +14,27 @@
 // the same sky.
 namespace StarshipSimulator
 {
+
+/// A heap of cloud, or a clearing, put into the sky by hand: where it stands on the plan of the
+/// first band of land when the visit starts (it blows away with the rest), how far it reaches, and
+/// how much cover it adds (1: solid cloud whatever the weather, -1: always clear).
+struct CloudSiteSpec
+{
+    double alongM      = 0.0;
+    double acrossM     = 0.0;
+    double halfAlongM  = 300.0;
+    double halfAcrossM = 300.0;
+    double amount      = 0.0;
+};
+
+/// A shower still falling somewhere while the rest of the land dries: the middle of it on the plan
+/// when the visit starts, and how wide it is. It travels with the clouds.
+struct ShowerSpec
+{
+    double alongM  = 0.0;
+    double acrossM = 0.0;
+    double radiusM = 350.0;
+};
 
 /// How a habitat's climate is set up: its cloud deck, how often it rains, and the length of its
 /// year (the mirrors' seasons).
@@ -27,6 +50,10 @@ struct ClimateSpec
     double seasonSwingHours = 2.0;    // how far the day length swings over that year
     double seasonAtEpoch    = 0.0;    // where in the year J2000 (2000-01-01 12:00) falls, 0..1:
                                       // the knob that puts a habitat's spring where you want it
+    double cloudWindMS = 0.0;  // how fast the deck blows along the land: 0 for the wind below it,
+                               // though it is usually a good deal faster up there
+    std::vector<CloudSiteSpec> clouds{};  // heaps and clearings in chosen places
+    std::optional<ShowerSpec>  shower{};
 };
 
 /// How the plants look through the year.

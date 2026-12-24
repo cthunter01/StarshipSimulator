@@ -1,98 +1,59 @@
-// The deck of cloud over the valleys: a map wrapped once round the habitat and once along it
-// (StarshipSimulator::CloudMap), with the cover and the wind's drift from the habitat uniforms.
-// The deck lies between the radii habitat.cloud.x (its top, nearest the axis) and habitat.cloud.y
-// (its base). Include habitat.glsl first.
+// The clouds as everything else sees them: the shade they throw. Include habitat.glsl first.
+//
+// The clouds themselves live in cloud_field.glsl, which only the cloud passes need. Once a frame
+// cloud_shade.frag follows the sunbeams through the deck and writes down, for every place on the
+// deck's underside, how much of the light comes out there. That is the map every surface shader is
+// given as its cloudMap, so the shade lies exactly where the cloud you can see puts it.
+//   r: light getting through along the brightest beam (of two suns, the one beyond +z)
+//   g: the same along the beam from beyond -z, where there are two
+//   b: how wet the passing shower has left the ground below, 1 where it is raining now
+//   a: how much cloud there is overhead, whatever the light: for reflections
 
-// Where the cloud map is read for a point in the habitat, drifting with the wind.
-vec2 cloudUv(vec3 p)
+// Where that map is read for a point in the habitat.
+vec2 shadeUv(vec3 p)
 {
     float along = max(habitat.strips.w - habitat.strips.z, 1.0);
-    return vec2((atan(p.y, p.x) + habitat.season.w) / (2.0 * PI),
-                (p.z + habitat.weather.w - habitat.strips.z) / along);
+    return vec2(atan(p.y, p.x) / (2.0 * PI), clamp((p.z - habitat.strips.z) / along, 0.001, 0.999));
 }
 
-// Cover from a texel of the map: the big shapes, roughened by the detail.
-float coverFrom(vec2 m, float z)
-{
-    float shape = m.x + 0.35 * (m.y - 0.5);
-    float open  = 1.0 - habitat.cloud.z;
-    // The clouds thin out toward the ends of the land, where the endcaps (or the poles) are.
-    float fade = habitat.band.z;
-    float ends = smoothstep(habitat.shape.y - fade, habitat.shape.y + 1.5 * fade, z) *
-                 (1.0 - smoothstep(habitat.shape.z - 1.5 * fade, habitat.shape.z + fade, z));
-    return smoothstep(open - 0.02, open + 0.09, shape) * ends;
-}
-
-// How much cloud stands over a point, 0..1, whatever its height: what a sunbeam has to pass.
-float cloudCoverage(sampler2D cloudMap, vec3 p, float lod)
-{
-    if (habitat.cloud.z <= 0.001)
-    {
-        return 0.0;
-    }
-    return coverFrom(textureLod(cloudMap, cloudUv(p), lod).rg, p.z);
-}
-
-// The density of cloud at a point in the deck (0 outside it). `top` comes back as how high the
-// sample sits in the deck (0 at the base, 1 at the top), for shading.
-float cloudDensity(sampler2D cloudMap, vec3 p, float lod, out float height)
-{
-    float radius = length(p.xy);
-    float deck   = max(habitat.cloud.y - habitat.cloud.x, 1.0);
-    if (radius > habitat.cloud.y + (0.1 * deck) || radius < habitat.cloud.x)
-    {
-        height = 0.0;
-        return 0.0;
-    }
-    vec2 m = textureLod(cloudMap, cloudUv(p), lod).rg;
-    // The base is not a perfect cylinder: it rises and falls by a tenth of the deck, so its far
-    // horizon is ragged rather than a drawn line.
-    float lift = 0.2 * deck * (m.y - 0.5);
-    height     = clamp(((habitat.cloud.y + lift) - radius) / deck, 0.0, 1.0);  // 0 base, 1 top
-    if (height <= 0.0 || height >= 1.0)
-    {
-        return 0.0;
-    }
-    float cover = coverFrom(m, p.z);
-    if (cover <= 0.0)
-    {
-        return 0.0;
-    }
-    // Flat bases and piled-up tops: the thicker the cloud, the higher it climbs.
-    float detail = textureLod(cloudMap, cloudUv(p) * 4.0, lod + 2.0).g;  // 4x finer: two mips
-    float top    = clamp(0.25 + (0.85 * cover) + (0.25 * (detail - 0.5)), 0.15, 1.0);
-    float shape  = smoothstep(0.0, 0.07, height) * (1.0 - smoothstep(top - 0.3, top, height));
-    return cover * shape;
-}
-
-// How much of a sunbeam reaches a point under the deck: one look at the cloud where the beam
-// crosses the middle of it.
+// How much of a sunbeam reaches a point: 1 in the open, a tenth or so under a thick cloud.
 float cloudShade(sampler2D cloudMap, vec3 p, vec3 towardSun)
 {
     if (habitat.cloud.z <= 0.001)
     {
         return 1.0;
     }
-    float middle = 0.5 * (habitat.cloud.x + habitat.cloud.y);
-    if (length(p.xy) < middle)
+    // Follow the beam to where it comes out of the deck's underside: the nearer crossing of that
+    // cylinder. (The further one is the deck over the far side of the habitat.)
+    float base = habitat.cloud.y;
+    float r    = length(p.xy);
+    vec3  exit = p;
+    if (r > base)
     {
-        return 1.0;  // already above the deck
+        float a    = dot(towardSun.xy, towardSun.xy);
+        float b    = dot(p.xy, towardSun.xy);
+        float c    = dot(p.xy, p.xy) - (base * base);
+        float disc = (b * b) - (a * c);
+        if (a < 1e-8 || disc <= 0.0 || b >= 0.0)
+        {
+            return 1.0;
+        }
+        exit = p + (towardSun * ((-b - sqrt(disc)) / a));
     }
-    // Where the beam crosses the cylinder of that radius (toward the axis, so the far root).
-    float a = dot(towardSun.xy, towardSun.xy);
-    float b = dot(p.xy, towardSun.xy);
-    float c = dot(p.xy, p.xy) - (middle * middle);
-    float disc = (b * b) - (a * c);
-    if (a < 1e-8 || disc <= 0.0)
+    vec2  through = textureLod(cloudMap, shadeUv(exit), 0.0).rg;
+    float shade   = pointImages() && towardSun.z < 0.0 ? through.g : through.r;
+    // A mountain standing up into the deck has less and less of it in the way.
+    return mix(1.0, shade, smoothstep(habitat.cloud.x, base, r));
+}
+
+// How wet the ground is at a point, 0..1: the habitat's wetness, more where the shower is or has
+// just been, less where the sun has been on it.
+float groundWetness(sampler2D cloudMap, vec3 p)
+{
+    if (habitat.air.w <= 1.0)
     {
-        return 1.0;
+        return habitat.weather.z;
     }
-    float t = (-b + sqrt(disc)) / a;
-    if (t <= 0.0)
-    {
-        return 1.0;
-    }
-    // A wide sample: the deck is thick, so its shadow edges are soft.
-    float cover = cloudCoverage(cloudMap, p + (towardSun * t), 2.0);
-    return 1.0 - (0.88 * cover);
+    float rained = textureLod(cloudMap, shadeUv(p), 0.0).b;
+    return clamp(habitat.weather.z * mix(0.55, 1.18, rained), 0.0, 1.0);
 }

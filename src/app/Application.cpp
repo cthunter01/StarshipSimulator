@@ -50,6 +50,7 @@
 #include "StarshipSimulator/core/habitat/Enclosure.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
+#include "StarshipSimulator/core/habitat/cloud_deck.h"
 #include "StarshipSimulator/core/habitat/day_schedule.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/habitat/land_layout.h"
@@ -262,8 +263,8 @@ std::vector<Clearing> startClearings(const HabitatGeometry& geometry, const Star
 }
 
 /// Builds geometry and meshes; safe to run on a worker thread.
-GeneratedWorld generateWorld(const HabitatSpec& spec, const StartSpec& visitStart,
-                             const std::vector<Bookmark>& bookmarks)
+GeneratedWorld generateWorld(const HabitatSpec& spec, const ClimateSpec& climate,
+                             const StartSpec& visitStart, const std::vector<Bookmark>& bookmarks)
 {
     const auto     start = std::chrono::steady_clock::now();
     GeneratedWorld world;
@@ -302,14 +303,7 @@ GeneratedWorld generateWorld(const HabitatSpec& spec, const StartSpec& visitStar
         addStandingTrees(*world.trees, world.settlements);
         world.settlementMeshes = buildSettlementMeshes(world.settlements);
         world.track            = buildTrackMeshes(world.tramLines);
-        // The clouds, wrapped once round the habitat and once along it. Where the land runs round
-        // the axis the habitat is short, and the clouds come smaller to fit.
-        const double around = 2.0 * kPi * world.geometry->radius();
-        const double along  = world.geometry->profile().zMax() - world.geometry->profile().zMin();
-        world.clouds = world.geometry->band(0).axis == BandAxis::AROUND
-                           ? makeCloudMap(hashSeed(spec.terrain.seed, 0xC10D), around, along,
-                                          std::clamp(0.15 * around, 200.0, 900.0))
-                           : makeCloudMap(hashSeed(spec.terrain.seed, 0xC10D), around, along);
+        world.clouds           = makeHabitatClouds(*world.geometry, climate);
         // The physics: what the towns built, and everything lying about in them.
         world.physics = std::make_unique<PhysicsWorld>(world.geometry, world.terrain);
         world.physics->addColliders(settlementColliders(world.settlements));
@@ -505,7 +499,8 @@ Application::Application(AppOptions options)
         hudSettings_.showAlmanac = hudSettings_.showAlmanac || panel == "almanac";
     }
 
-    GeneratedWorld world = generateWorld(scenario_.habitat, scenario_.start, scenario_.bookmarks);
+    GeneratedWorld world =
+        generateWorld(scenario_.habitat, scenario_.climate, scenario_.start, scenario_.bookmarks);
     if (!world.geometry)
     {
         throw std::runtime_error(std::format("Cannot build the habitat: {}", world.error));
@@ -574,19 +569,20 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     }
     renderer_.setHull(world.hull);
     renderer_.setCloudMap(world.clouds);
-    auto        gpuTransit = std::make_unique<GpuTransit>(device_.get(), world.track);
-    const Vec3d eye        = player_.eyePosition();
-    const bool  hadWorld   = geometry_ != nullptr;
-    geometry_              = std::move(world.geometry);
-    world_                 = std::move(gpuWorld);
-    landscape_             = std::move(gpuLandscape);
-    trees_                 = std::move(gpuTrees);
-    gpuSettlements_        = std::move(gpuSettlements);
-    gpuTransit_            = std::move(gpuTransit);
-    tramLines_             = std::move(world.tramLines);
-    terrain_               = std::move(world.terrain);
-    settlements_           = std::make_shared<const Settlements>(std::move(world.settlements));
-    physics_               = std::move(world.physics);
+    cloudSettings_.metresPerUnit = world.clouds.metresPerUnit;
+    auto        gpuTransit       = std::make_unique<GpuTransit>(device_.get(), world.track);
+    const Vec3d eye              = player_.eyePosition();
+    const bool  hadWorld         = geometry_ != nullptr;
+    geometry_                    = std::move(world.geometry);
+    world_                       = std::move(gpuWorld);
+    landscape_                   = std::move(gpuLandscape);
+    trees_                       = std::move(gpuTrees);
+    gpuSettlements_              = std::move(gpuSettlements);
+    gpuTransit_                  = std::move(gpuTransit);
+    tramLines_                   = std::move(world.tramLines);
+    terrain_                     = std::move(world.terrain);
+    settlements_ = std::make_shared<const Settlements>(std::move(world.settlements));
+    physics_     = std::move(world.physics);
     player_.setMover(&physics_->character());
     metrics_ = computeMetrics(geometry_->spec());
     tours_   = habitatTours(*geometry_, scenario_.title);
@@ -637,9 +633,9 @@ void Application::startGeneration(const HabitatSpec& spec, bool placeAtStartPoin
         return;  // one at a time
     }
     placeWhenReady_ = placeAtStartPoint;
-    pending_ =
-        std::async(std::launch::async, generateWorld, spec, scenario_.start, scenario_.bookmarks);
-    status_ = "Generating the habitat...";
+    pending_        = std::async(std::launch::async, generateWorld, spec, scenario_.climate,
+                                 scenario_.start, scenario_.bookmarks);
+    status_         = "Generating the habitat...";
 }
 
 void Application::pollGeneration()
@@ -1430,18 +1426,10 @@ void Application::updateWeather(double realSeconds)
     {
         weather_.season = static_cast<double>(hudSettings_.season);
     }
-    weather_.look        = seasonLook(weather_.season);
-    cloudSettings_.baseM = scenario_.climate.cloudBaseM;
-    cloudSettings_.topM  = scenario_.climate.cloudTopM;
+    weather_.look = seasonLook(weather_.season);
     // The clouds blow with the wind in real time, like the spin: the sky is not a clock.
-    // The main wind blows along the land: along the axis down a valley, round it where the land
-    // runs round.
-    const double radius    = std::max(geometry_->radius() - scenario_.climate.cloudBaseM, 1.0);
-    const bool   round     = geometry_->band(0).axis == BandAxis::AROUND;
-    const double alongAxis = round ? weather_.windAroundMS : weather_.windAlongMS;
-    const double roundAxis = round ? weather_.windAlongMS : weather_.windAroundMS;
-    cloudSettings_.driftM += alongAxis * realSeconds;
-    cloudSettings_.turnRad += (roundAxis / radius) * realSeconds;
+    blowClouds(cloudSettings_, *geometry_, scenario_.climate, weather_, animationSeconds_,
+               realSeconds);
 }
 
 audio::SoundMix Application::soundMix() const
@@ -1480,7 +1468,7 @@ audio::SoundMix Application::soundMix() const
     const double daylight    = daylightFactor(mirrorAngle());
     mix.leaves               = std::clamp(woods * (0.45 + breeze), 0.0, 1.0) * onTheGround;
     mix.water                = water * onTheGround;
-    mix.rain                 = weather_.rain;
+    mix.rain = std::max(weather_.rain, showerAt(*geometry_, cloudSettings_, weather_, eye));
     const bool inTown = settlements_ != nullptr && settlements_->townAt(eye.z, theta) != nullptr;
     mix.town          = inTown ? 0.8 * onTheGround : 0.0;
     mix.night         = 1.0 - glm::smoothstep(0.05, 0.4, daylight);

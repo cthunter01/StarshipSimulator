@@ -20,6 +20,7 @@ add_library(StarshipSimulator_core STATIC
     gpu_abi/metal_shader.cpp
     gpu_abi/spirv_reflect.cpp
     gpu_abi/uniforms.cpp
+    habitat/cloud_deck.cpp
     habitat/day_schedule.cpp
     habitat/Enclosure.cpp
     habitat/HabitatGeometry.cpp

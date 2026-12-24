@@ -41,6 +41,7 @@
 #include "StarshipSimulator/render/GpuTrees.h"
 #include "StarshipSimulator/render/RenderTargets.h"
 #include "StarshipSimulator/render/ShadowMap.h"
+#include "StarshipSimulator/render/passes/CloudPass.h"
 #include "StarshipSimulator/render/passes/MarkerPass.h"
 #include "StarshipSimulator/render/passes/TonemapPass.h"
 #include "StarshipSimulator/render/passes/habitat_passes.h"
@@ -85,8 +86,6 @@ namespace
 
 constexpr std::uint32_t kBytesPerPixel = 4;
 
-constexpr std::array<std::uint8_t, 2> kClearSky{0, 0};
-
 /// Plain linear filtering, clamped: for copying one full-screen image into another.
 GpuSampler createClampSampler(SDL_GPUDevice* device)
 {
@@ -105,26 +104,6 @@ GpuSampler createClampSampler(SDL_GPUDevice* device)
     return sampler;
 }
 
-/// Linear filtering with mipmaps, repeating both ways/// Linear filtering with mipmaps, repeating
-/// both ways: the cloud map wraps round the habitat and along it.
-GpuSampler createWrappingSampler(SDL_GPUDevice* device)
-{
-    const SDL_GPUSamplerCreateInfo info{
-        .min_filter     = SDL_GPU_FILTER_LINEAR,
-        .mag_filter     = SDL_GPU_FILTER_LINEAR,
-        .mipmap_mode    = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR,
-        .address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
-        .address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
-        .address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT,
-        .max_lod        = 1000.0F,
-    };
-    GpuSampler sampler(device, SDL_CreateGPUSampler(device, &info));
-    if (!sampler.valid())
-    {
-        throw std::runtime_error(std::format("Cannot create a sampler: {}", SDL_GetError()));
-    }
-    return sampler;
-}
 constexpr double kPropRange    = 400.0;   // m: props farther away are too small to see
 constexpr double kTransitRange = 2500.0;  // the track runs the length of the valley
 
@@ -178,10 +157,6 @@ Renderer::Renderer(GpuDevice& device, std::filesystem::path shaderDirectory,
     targets_(device.get(), chooseSceneFormats(device.get(), SDL_GPU_SAMPLECOUNT_4)),
     skyTextures_(device.get()),
     shadowMap_(device.get(), kShadowMapResolution),
-    // Until a habitat is generated: a clear sky.
-    cloudMap_(createSolidTexture(device.get(), SDL_GPU_TEXTUREFORMAT_R8G8_UNORM,
-                                 std::as_bytes(std::span(kClearSky)))),
-    cloudSampler_(createWrappingSampler(device.get())),
     noSettlements_(std::make_unique<GpuSettlements>(device.get(), std::span<const SettlementMesh>(),
                                                     Settlements{})),
     passes_(createPasses())
@@ -239,6 +214,7 @@ std::expected<void, std::string> Renderer::reloadShaders()
     try
     {
         auto passes = createPasses();
+        passes->clouds.setMap(clouds_);
         SDL_WaitForGPUIdle(device_->get());
         passes_ = std::move(passes);
         return {};
@@ -278,15 +254,8 @@ void Renderer::setHull(const CpuMesh& hull)
 
 void Renderer::setCloudMap(const CloudMap& clouds)
 {
-    if (clouds.width == 0 || clouds.height == 0)
-    {
-        return;
-    }
-    cloudMap_ = createTexture(device_->get(), {.width   = clouds.width,
-                                               .height  = clouds.height,
-                                               .format  = SDL_GPU_TEXTUREFORMAT_R8G8_UNORM,
-                                               .pixels  = std::as_bytes(std::span(clouds.texels)),
-                                               .mipmaps = true});
+    clouds_ = clouds;
+    passes_->clouds.setMap(clouds_);
 }
 
 FrameResult Renderer::renderFrame(const SceneView& view, const FrameOptions& options)
@@ -376,8 +345,8 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
                                     .shadow         = &view.shadow,
                                     .shadowMap      = shadowMap_.texture(),
                                     .shadowSampler  = shadowMap_.sampler(),
-                                    .cloudMap       = cloudMap_.get(),
-                                    .cloudSampler   = cloudSampler_.get(),
+                                    .cloudMap       = passes_->clouds.shade(),
+                                    .cloudSampler   = passes_->clouds.shadeSampler(),
                                     .solid          = targets_.solid(),
                                     .solidSampler   = passes_->solidSampler.get()};
 
@@ -401,6 +370,7 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
         .cycle            = true,
     };
     uploadPerFrameData(commands, view, frustum);
+    passes_->clouds.prepare(commands, frame, view.habitat);
     drawShadows(commands, view, frame);
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(commands, &color, 1, &depth);
 
@@ -434,14 +404,14 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
             passes_->birds.draw(commands, pass, *view.birds, habitatFrame);
         }
         passes_->markers.draw(commands, pass, viewProjection, view.camera.position, view.markers);
-        pass = beginSeeThrough(commands, pass);
+        pass = beginSeeThrough(commands, pass, &habitatFrame);
         if (view.landscape != nullptr)
         {
             passes_->water.draw(commands, pass, *view.landscape, habitatFrame);
         }
         const DrawStats glass = passes_->glass.draw(commands, pass, *view.world, habitatFrame);
         // The clouds and the rain are inside the glass, in front of everything they cover.
-        passes_->clouds.draw(commands, pass, habitatFrame);
+        passes_->clouds.draw(pass, habitatFrame);
         passes_->rain.draw(commands, pass, habitatFrame);
         result.chunksDrawn    = terrain.chunks + glass.chunks + partner.chunks;
         result.trianglesDrawn = terrain.triangles + glass.triangles + partner.triangles;
@@ -449,15 +419,17 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
     else
     {
         passes_->markers.draw(commands, pass, viewProjection, view.camera.position, view.markers);
-        pass = beginSeeThrough(commands, pass);
+        pass = beginSeeThrough(commands, pass, nullptr);
     }
     SDL_EndGPURenderPass(pass);
 }
 
 /// Ends the pass that drew everything solid and starts the one for what can be seen through, on the
-/// same targets, with the solid picture now readable (RenderTargets::solid).
+/// same targets, with the solid picture now readable (RenderTargets::solid). In a habitat the
+/// clouds are worked out in between, as far as the solid picture lets one see.
 SDL_GPURenderPass* Renderer::beginSeeThrough(SDL_GPUCommandBuffer* commands,
-                                             SDL_GPURenderPass*    solidPass)
+                                             SDL_GPURenderPass*    solidPass,
+                                             const HabitatFrame*   habitatFrame)
 {
     SDL_EndGPURenderPass(solidPass);
     const bool msaa = targets_.multisampled();
@@ -468,6 +440,10 @@ SDL_GPURenderPass* Renderer::beginSeeThrough(SDL_GPUCommandBuffer* commands,
         const SDL_GPUTextureLocation to{.texture = targets_.solid()};
         SDL_CopyGPUTextureToTexture(copy, &from, &to, targets_.width(), targets_.height(), 1, true);
         SDL_EndGPUCopyPass(copy);
+    }
+    if (habitatFrame != nullptr)
+    {
+        passes_->clouds.march(commands, *habitatFrame, targets_.width(), targets_.height());
     }
     const SDL_GPUColorTargetInfo color{
         .texture               = targets_.color(),

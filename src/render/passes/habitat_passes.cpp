@@ -70,8 +70,6 @@ DrawStats drawChunks(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, co
     return stats;
 }
 
-constexpr std::uint32_t kCloudShellSegments = 128;  // SHELL_SEGMENTS in clouds_shell.glsl
-
 void pushHabitatFragmentUniforms(SDL_GPUCommandBuffer* commands, const HabitatFrame& view)
 {
     SDL_PushGPUFragmentUniformData(commands, 0, view.frame, sizeof(gpu::FrameUniforms));
@@ -315,23 +313,7 @@ void TreePass::drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
     }
 }
 
-// ---- Clouds ------------------------------------------------------------------------------------
-
-CloudPass::CloudPass(SDL_GPUDevice* device, const ShaderLibrary& shaders,
-                     const SceneFormats& formats)
-{
-    const GpuShader     vertex      = shaders.load("cloud_shell.vert");
-    const GpuShader     fragment    = shaders.load("clouds.frag");
-    PipelineDescription description = scenePipeline(formats);
-    description.vertexShader        = vertex.get();
-    description.fragmentShader      = fragment.get();
-    description.depth               = DepthMode::TEST_ONLY;
-    description.blend               = BlendMode::ALPHA;
-    description.cull                = SDL_GPU_CULLMODE_BACK;  // the near faces, where rays enter
-    below_                          = createPipeline(device, description, "cloud (below)");
-    description.cull                = SDL_GPU_CULLMODE_FRONT;  // the far faces, where they leave
-    inside_                         = createPipeline(device, description, "cloud (inside)");
-}
+// ---- Birds and rain ----------------------------------------------------------------------------
 
 BirdPass::BirdPass(SDL_GPUDevice* device, const ShaderLibrary& shaders, const SceneFormats& formats)
 {
@@ -408,29 +390,6 @@ void RainPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
     SDL_BindGPUGraphicsPipeline(pass, pipeline_.get());
     pushHabitatFragmentUniforms(commands, view);
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-}
-
-void CloudPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
-                     const HabitatFrame& view) const
-{
-    const Vec4f& deck = view.habitat->cloud;
-    if (deck.z <= 0.001F)
-    {
-        return;  // a clear sky
-    }
-    // Must match shellRadius() in shaders/include/clouds_shell.glsl.
-    const double shell =
-        static_cast<double>(deck.y) + (0.1 * static_cast<double>(deck.y - deck.x)) + 5.0;
-    const bool                         inside = std::hypot(view.camera.x, view.camera.y) < shell;
-    const SDL_GPUTextureSamplerBinding clouds{.texture = view.cloudMap,
-                                              .sampler = view.cloudSampler};
-    SDL_BindGPUGraphicsPipeline(pass, inside ? inside_.get() : below_.get());
-    SDL_BindGPUFragmentSamplers(pass, 0, &clouds, 1);
-    SDL_PushGPUVertexUniformData(commands, 0, view.frame, sizeof(gpu::FrameUniforms));
-    SDL_PushGPUVertexUniformData(commands, 1, view.habitat, sizeof(gpu::HabitatUniforms));
-    pushHabitatFragmentUniforms(commands, view);
-    // The side (six vertices a segment) and the two ends (three each): see cloud_shell.vert.
-    SDL_DrawGPUPrimitives(pass, 12 * kCloudShellSegments, 1, 0, 0);
 }
 
 // ---- Water -------------------------------------------------------------------------------------

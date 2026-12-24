@@ -139,7 +139,7 @@ public:
     void setSkyImages(const SkyImages& images);
     /// The outside of the habitat, drawn for the partner cylinder.
     void setHull(const CpuMesh& hull);
-    /// The habitat's cloud map (see makeCloudMap). Throws std::runtime_error on failure.
+    /// The habitat's cloud map (see makeHabitatClouds). Throws std::runtime_error on failure.
     void setCloudMap(const CloudMap& clouds);
 
     [[nodiscard]] const SceneFormats&          sceneFormats() const { return targets_.formats(); }
@@ -153,7 +153,8 @@ private:
 
     [[nodiscard]] std::unique_ptr<Passes> createPasses() const;
     [[nodiscard]] SDL_GPURenderPass*      beginSeeThrough(SDL_GPUCommandBuffer* commands,
-                                                          SDL_GPURenderPass*    solidPass);
+                                                          SDL_GPURenderPass*    solidPass,
+                                                          const HabitatFrame*   habitatFrame);
     void drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, std::uint32_t width,
                    std::uint32_t height, FrameResult& result);
     /// The inside of the habitat: terrain, buildings, props and trees.
@@ -183,8 +184,7 @@ private:
     SkyTextures          skyTextures_;
     ShadowMap            shadowMap_;
     GpuMesh              hull_;
-    GpuTexture           cloudMap_;  // the habitat's clouds, wrapped round it
-    GpuSampler           cloudSampler_;
+    CloudMap             clouds_;  // the habitat's; kept for when the passes are rebuilt
     // Bound for the landscape when there are no settlements (an empty ground-map atlas).
     std::unique_ptr<GpuSettlements> noSettlements_;
     std::unique_ptr<Passes>         passes_;

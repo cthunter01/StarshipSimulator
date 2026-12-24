@@ -9,6 +9,7 @@
 #include <limits>
 #include <span>
 #include <stdexcept>
+#include <vector>
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>
@@ -81,6 +82,131 @@ GpuTexture createTexture(SDL_GPUDevice* device, const TextureData& data)
     {
         SDL_GenerateMipmapsForGPUTexture(commands, texture.get());
     }
+    if (!SDL_SubmitGPUCommandBuffer(commands))
+    {
+        throw std::runtime_error(std::format("Cannot submit an upload: {}", SDL_GetError()));
+    }
+    return texture;
+}
+
+namespace
+{
+
+/// The next mip level: every texel the average of the eight (or fewer) it covers.
+std::vector<std::uint8_t> halved(const std::vector<std::uint8_t>& from, std::uint32_t width,
+                                 std::uint32_t height, std::uint32_t depth)
+{
+    const std::uint32_t       w = std::max(1U, width / 2);
+    const std::uint32_t       h = std::max(1U, height / 2);
+    const std::uint32_t       d = std::max(1U, depth / 2);
+    std::vector<std::uint8_t> to(static_cast<std::size_t>(w) * h * d * 2);
+    std::size_t               at = 0;
+    for (std::uint32_t z = 0; z < d; ++z)
+    {
+        for (std::uint32_t y = 0; y < h; ++y)
+        {
+            for (std::uint32_t x = 0; x < w; ++x)
+            {
+                for (std::uint32_t channel = 0; channel < 2; ++channel)
+                {
+                    std::uint32_t sum = 0;
+                    for (std::uint32_t corner = 0; corner < 8; ++corner)
+                    {
+                        const std::size_t cx = std::min((x * 2) + (corner & 1U), width - 1);
+                        const std::size_t cy =
+                            std::min((y * 2) + ((corner >> 1U) & 1U), height - 1);
+                        const std::size_t cz = std::min((z * 2) + (corner >> 2U), depth - 1);
+                        sum += from[((((cz * height) + cy) * width) + cx) * 2 + channel];
+                    }
+                    to[at++] = static_cast<std::uint8_t>((sum + 4) / 8);
+                }
+            }
+        }
+    }
+    return to;
+}
+
+}  // namespace
+
+GpuTexture createVolumeTexture(SDL_GPUDevice* device, const VolumeData& data)
+{
+    const std::size_t bytes = static_cast<std::size_t>(data.width) * data.height * data.depth * 2;
+    if (bytes == 0 || data.pixels.size() != bytes)
+    {
+        throw std::runtime_error(std::format("Cannot create a {}x{}x{} texture from {} bytes",
+                                             data.width, data.height, data.depth,
+                                             data.pixels.size()));
+    }
+    const auto levels =
+        static_cast<std::uint32_t>(std::bit_width(std::max({data.width, data.height, data.depth})));
+    const SDL_GPUTextureCreateInfo info{
+        .type                 = SDL_GPU_TEXTURETYPE_3D,
+        .format               = SDL_GPU_TEXTUREFORMAT_R8G8_UNORM,
+        .usage                = SDL_GPU_TEXTUREUSAGE_SAMPLER,
+        .width                = data.width,
+        .height               = data.height,
+        .layer_count_or_depth = data.depth,
+        .num_levels           = levels,
+        .sample_count         = SDL_GPU_SAMPLECOUNT_1,
+    };
+    // All the levels one after another in one transfer buffer.
+    std::vector<std::vector<std::uint8_t>> chain;
+    chain.emplace_back(data.pixels.begin(), data.pixels.end());
+    std::size_t total = bytes;
+    for (std::uint32_t level = 1; level < levels; ++level)
+    {
+        const std::uint32_t above = level - 1;
+        chain.push_back(halved(chain.back(), std::max(1U, data.width >> above),
+                               std::max(1U, data.height >> above),
+                               std::max(1U, data.depth >> above)));
+        total += chain.back().size();
+    }
+    const SDL_GPUTransferBufferCreateInfo transferInfo{.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+                                                       .size  = static_cast<std::uint32_t>(total)};
+    GpuTexture                            texture(device, SDL_CreateGPUTexture(device, &info));
+    const GpuTransferBuffer transfer(device, SDL_CreateGPUTransferBuffer(device, &transferInfo));
+    if (!texture.valid() || !transfer.valid())
+    {
+        throw std::runtime_error(std::format("Cannot create a {}x{}x{} texture: {}", data.width,
+                                             data.height, data.depth, SDL_GetError()));
+    }
+    void* mapped = SDL_MapGPUTransferBuffer(device, transfer.get(), false);
+    if (mapped == nullptr)
+    {
+        throw std::runtime_error(std::format("Cannot map a transfer buffer: {}", SDL_GetError()));
+    }
+    const std::span<std::byte> room(static_cast<std::byte*>(mapped), total);
+    std::size_t                at = 0;
+    for (const std::vector<std::uint8_t>& level : chain)
+    {
+        std::memcpy(room.subspan(at).data(), level.data(), level.size());
+        at += level.size();
+    }
+    SDL_UnmapGPUTransferBuffer(device, transfer.get());
+
+    SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(device);
+    if (commands == nullptr)
+    {
+        throw std::runtime_error(
+            std::format("Cannot acquire a command buffer: {}", SDL_GetError()));
+    }
+    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(commands);
+    at                    = 0;
+    for (std::uint32_t level = 0; level < levels; ++level)
+    {
+        const std::uint32_t              w = std::max(1U, data.width >> level);
+        const std::uint32_t              h = std::max(1U, data.height >> level);
+        const std::uint32_t              d = std::max(1U, data.depth >> level);
+        const SDL_GPUTextureTransferInfo source{.transfer_buffer = transfer.get(),
+                                                .offset          = static_cast<std::uint32_t>(at),
+                                                .pixels_per_row  = w,
+                                                .rows_per_layer  = h};
+        const SDL_GPUTextureRegion       destination{
+            .texture = texture.get(), .mip_level = level, .w = w, .h = h, .d = d};
+        SDL_UploadToGPUTexture(copy, &source, &destination, false);
+        at += chain.at(level).size();
+    }
+    SDL_EndGPUCopyPass(copy);
     if (!SDL_SubmitGPUCommandBuffer(commands))
     {
         throw std::runtime_error(std::format("Cannot submit an upload: {}", SDL_GetError()));

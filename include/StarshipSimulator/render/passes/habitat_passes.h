@@ -34,7 +34,7 @@ struct HabitatFrame
     const gpu::ShadowUniforms* shadow        = nullptr;
     SDL_GPUTexture*            shadowMap     = nullptr;
     SDL_GPUSampler*            shadowSampler = nullptr;
-    // The cloud map: the deck's shadows fall on everything below it.
+    // The light and shade under the cloud deck (CloudPass::shade), read by everything below it.
     SDL_GPUTexture* cloudMap     = nullptr;
     SDL_GPUSampler* cloudSampler = nullptr;
     // Everything solid in view: colour, and distance in alpha (RenderTargets::solid). Only for the
@@ -98,23 +98,6 @@ public:
 private:
     GpuGraphicsPipeline pipeline_;
     GpuGraphicsPipeline shadow_;
-};
-
-/// The deck of cloud over the valleys, ray-marched: seen from below, from inside, and hanging
-/// under the far side of the habitat overhead.
-class CloudPass
-{
-public:
-    CloudPass(SDL_GPUDevice* device, const ShaderLibrary& shaders, const SceneFormats& formats);
-
-    void draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
-              const HabitatFrame& view) const;
-
-private:
-    // The deck is drawn on a stand-in cylinder: from below it, on the faces where view rays enter
-    // it; from inside it, on the faces where they leave.
-    GpuGraphicsPipeline below_;
-    GpuGraphicsPipeline inside_;
 };
 
 /// Flocks of birds over the valleys (shaders/bird.vert).

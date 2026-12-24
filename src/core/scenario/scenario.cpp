@@ -617,6 +617,31 @@ void readBookmarks(TableReader& top, Scenario& scenario, std::optional<ScenarioE
     }
 }
 
+/// The clouds a file puts in chosen places, and the shower it leaves falling.
+void readDrawnSky(TableReader& climate, ClimateSpec& spec, std::optional<ScenarioError>& error)
+{
+    for (const toml::table* table : climate.tables("clouds"))
+    {
+        TableReader reader(*table, "climate.clouds", error);
+        reader.allowOnly({"along_m", "across_m", "half_along_m", "half_across_m", "amount"});
+        CloudSiteSpec& site = spec.clouds.emplace_back();
+        reader.read("along_m", site.alongM);
+        reader.read("across_m", site.acrossM);
+        reader.read("half_along_m", site.halfAlongM);
+        reader.read("half_across_m", site.halfAcrossM);
+        reader.read("amount", site.amount);
+    }
+    if (const toml::table* table = climate.table("shower"))
+    {
+        TableReader reader(*table, "climate.shower", error);
+        reader.allowOnly({"along_m", "across_m", "radius_m"});
+        ShowerSpec& shower = spec.shower.emplace();
+        reader.read("along_m", shower.alongM);
+        reader.read("across_m", shower.acrossM);
+        reader.read("radius_m", shower.radiusM);
+    }
+}
+
 void readSkyAndDay(TableReader& top, Scenario& scenario, std::optional<ScenarioError>& error)
 {
     if (const toml::table* sky = top.table("sky"))
@@ -642,7 +667,8 @@ void readSkyAndDay(TableReader& top, Scenario& scenario, std::optional<ScenarioE
     {
         TableReader reader(*climate, "climate", error);
         reader.allowOnly({"cloud_base_m", "cloud_top_m", "cloudiness", "raininess", "wind_speed_ms",
-                          "mistiness", "year_days", "season_swing_hours", "season_at_epoch"});
+                          "mistiness", "year_days", "season_swing_hours", "season_at_epoch",
+                          "cloud_wind_ms", "clouds", "shower"});
         reader.read("cloud_base_m", scenario.climate.cloudBaseM);
         reader.read("cloud_top_m", scenario.climate.cloudTopM);
         reader.read("cloudiness", scenario.climate.cloudiness);
@@ -652,6 +678,8 @@ void readSkyAndDay(TableReader& top, Scenario& scenario, std::optional<ScenarioE
         reader.read("year_days", scenario.climate.yearDays);
         reader.read("season_swing_hours", scenario.climate.seasonSwingHours);
         reader.read("season_at_epoch", scenario.climate.seasonAtEpoch);
+        reader.read("cloud_wind_ms", scenario.climate.cloudWindMS);
+        readDrawnSky(reader, scenario.climate, error);
     }
 }
 
@@ -690,7 +718,8 @@ void dayAndClimateProblems(const Scenario& scenario, std::vector<std::string>& p
         problems.emplace_back(
             "the climate needs a cloud deck 50 m or more above the floor (top above base), "
             "cloudiness, raininess and mistiness of 0..1, wind up to 40 m/s, a year of "
-            "1..10000 days and a season swing of 0..8 hours");
+            "1..10000 days and a season swing of 0..8 hours; clouds in chosen places need a size, "
+            "and an amount of -1..1");
     }
 }
 
@@ -920,6 +949,29 @@ void writeDrawnTerrain(std::string& out, const TerrainSpec& terrain)
     }
 }
 
+/// What the climate has only if the file says so.
+void writeDrawnSky(std::string& out, const ClimateSpec& climate)
+{
+    if (climate.cloudWindMS > 0.0)
+    {
+        out += std::format("cloud_wind_ms = {}\n", number(climate.cloudWindMS));
+    }
+    if (climate.shower)
+    {
+        out += std::format("\n[climate.shower]\nalong_m = {}\nacross_m = {}\nradius_m = {}\n",
+                           number(climate.shower->alongM), number(climate.shower->acrossM),
+                           number(climate.shower->radiusM));
+    }
+    for (const CloudSiteSpec& site : climate.clouds)
+    {
+        out += std::format(
+            "\n[[climate.clouds]]\nalong_m = {}\nacross_m = {}\nhalf_along_m = {}\n"
+            "half_across_m = {}\namount = {}\n",
+            number(site.alongM), number(site.acrossM), number(site.halfAlongM),
+            number(site.halfAcrossM), number(site.amount));
+    }
+}
+
 void writeTownsAndRailway(std::string& out, const HabitatSpec& spec)
 {
     for (const TownSite& town : spec.settlements.towns)
@@ -1026,6 +1078,7 @@ std::string serializeScenario(const Scenario& scenario)
         number(climate.cloudBaseM), number(climate.cloudTopM), number(climate.cloudiness),
         number(climate.raininess), number(climate.windSpeedMS), number(climate.mistiness),
         number(climate.yearDays), number(climate.seasonSwingHours), number(climate.seasonAtEpoch));
+    writeDrawnSky(out, climate);
     for (const Bookmark& mark : scenario.bookmarks)
     {
         out += std::format(

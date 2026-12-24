@@ -62,9 +62,13 @@ struct alignas(16) HabitatUniforms
     // x: 1 when the land runs round the axis (its patterns must wrap), y: the round's length (m),
     // z: how far the cloud deck fades in from the ends of the land (m)
     Vec4f band{0.0F};
-    // x: what the dust and damp in the air scatter, per metre at the floor; y, z, w: spare
+    // x: what the dust and damp in the air scatter, per metre at the floor; y, z: where the passing
+    // shower is (turn round the axis in rad, z in m, both before the clouds' drift), w: how wide
+    // it is (m; 0: none)
     Vec4f air{3.0e-6F, 0.0F, 0.0F, 0.0F};
-    // The cloud deck's own settings (see clouds.glsl); spare until it needs them
+    // The cloud deck (see cloud_field.glsl). x: metres from a cloud's outline per unit of the
+    // cloud map, y, z: how often the lumps' noise repeats round the habitat and along it, w: how
+    // much light a metre of cloud takes out
     Vec4f deck{0.0F};
 };
 static_assert(sizeof(HabitatUniforms) == 16 * (2 + kMaxSunBeams + 13));
@@ -181,14 +185,24 @@ struct LightingSettings
 /// Where the clouds are and how far they have drifted, for the habitat uniforms.
 struct CloudSettings
 {
-    double baseM   = 420.0;  // the deck, above the floor
-    double topM    = 820.0;
-    double driftM  = 0.0;  // how far they have blown along the axis
-    double turnRad = 0.0;  // and around the habitat
+    double baseM         = 420.0;  // the deck, above the floor
+    double topM          = 820.0;
+    double driftM        = 0.0;     // how far they have blown along the axis
+    double turnRad       = 0.0;     // and around the habitat
+    double metresPerUnit = 1500.0;  // the cloud map's (CloudMap::metresPerUnit)
+    // The passing shower: where it was before the drift, and how wide it is (0: none).
+    double showerTheta   = 0.0;
+    double showerZ       = 0.0;
+    double showerRadiusM = 0.0;
 };
 
-/// How much of the mirrors' light reaches the ground under this much cloud (1 clear, 0.25 under a
-/// solid deck). The same factor dims the beams, the air and the eye's adaptation.
+/// How much of the passing shower is left in this weather, 0..1: it belongs to a wet, broken sky,
+/// not to a dry one, nor to rain that falls everywhere.
+[[nodiscard]] double showerStrength(const Weather& weather);
+
+/// How much of the mirrors' light reaches the ground on average under this much cloud (1 clear,
+/// 0.25 under a solid deck): what dims the air's glow and the eye's adaptation. The beams
+/// themselves are not dimmed: each cloud's own shadow does that where it falls (clouds.glsl).
 [[nodiscard]] double cloudShade(double cloudCover);
 
 /// Builds the habitat uniforms for a mirror opening angle (radians), in this weather.

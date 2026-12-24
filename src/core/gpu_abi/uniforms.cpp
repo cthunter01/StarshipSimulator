@@ -70,12 +70,24 @@ FrameUniforms makeFrameUniforms(const Camera& camera, std::uint32_t width, std::
     return frame;
 }
 
+/// The cube of cloud noise is this many decks to a side.
+constexpr double kNoiseCubeDecks = 1.6;
+/// Optical depth of cloud as thick as the whole deck: cumulus lets through hardly anything
+/// directly.
+constexpr double kCloudExtinctionDecks = 18.0;
+
 /// How far the cloud deck fades in from the ends of an O'Neill cylinder's land (m).
 constexpr double kCloudFadeM = 400.0;
 
 double cloudShade(double cloudCover)
 {
     return 1.0 - (0.75 * glm::smoothstep(0.15, 0.95, cloudCover));
+}
+
+double showerStrength(const Weather& weather)
+{
+    return glm::smoothstep(0.35, 0.7, weather.wetness) * (1.0 - std::min(1.0, 2.0 * weather.rain)) *
+           glm::smoothstep(0.2, 0.35, weather.cloudCover);
 }
 
 HabitatUniforms makeHabitatUniforms(const HabitatGeometry& geometry, double openingAngle,
@@ -171,13 +183,22 @@ HabitatUniforms makeHabitatUniforms(const HabitatGeometry& geometry, double open
     habitat.weather   = Vec4f(Vec4d(weather.rain, weather.mist, weather.wetness, clouds.driftM));
     habitat.season =
         Vec4f(Vec4d(weather.look.fresh, weather.look.gold, weather.look.blossom, clouds.turnRad));
-    // Thick cloud dims the sunbeams, and the deck itself becomes the sky: a wide, even, dull
-    // light in place of the far side's green glow. Less light altogether, but softer.
-    const auto shade = static_cast<double>(habitat.cloud.w);
-    for (Vec4f& beam : habitat.beams)
-    {
-        beam.w *= static_cast<float>(shade);
-    }
+    // How the clouds are drawn (cloud_field.glsl). Their lumps come from a cube of noise that has
+    // to fit a whole number of times round the habitat and along it; a shallow deck has smaller
+    // clouds, which must stop the light in fewer metres.
+    const double deckM  = std::max(clouds.topM - clouds.baseM, 1.0);
+    const double middle = std::max(geometry.radius() - (0.5 * (clouds.baseM + clouds.topM)), 1.0);
+    const double cube   = kNoiseCubeDecks * deckM;
+    habitat.deck        = Vec4f(Vec4d(
+        clouds.metresPerUnit, std::max(1.0, std::round(2.0 * kPi * middle / cube)),
+        std::max(1.0, std::round((geometry.profile().zMax() - geometry.profile().zMin()) / cube)),
+        kCloudExtinctionDecks / deckM));
+    habitat.air.y       = static_cast<float>(clouds.showerTheta);
+    habitat.air.z       = static_cast<float>(clouds.showerZ);
+    habitat.air.w       = static_cast<float>(clouds.showerRadiusM * showerStrength(weather));
+    // Under thick cloud the deck itself becomes the sky: a wide, even, dull light in place of the
+    // far side's green glow. The beams stay as they are: every cloud throws its own shadow.
+    const auto   shade    = static_cast<double>(habitat.cloud.w);
     const double under    = glm::smoothstep(0.2, 0.95, weather.cloudCover);
     const Vec3d  deckGlow = kSunColor * (0.62 * daylight * lighting.ambient);
     habitat.ambientUp =
