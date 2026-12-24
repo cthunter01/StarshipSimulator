@@ -15,11 +15,11 @@ struct Ground
 // June after rain: greens that lean toward yellow or blue, some hay and barley, little bare soil.
 vec3 farmColor(float pick, float shade)
 {
-    const vec3 PASTURE = vec3(0.066, 0.104, 0.034);
-    const vec3 HAY     = vec3(0.110, 0.128, 0.046);
-    const vec3 CLOVER  = vec3(0.050, 0.092, 0.036);
-    const vec3 BARLEY  = vec3(0.178, 0.158, 0.076);
-    const vec3 MAIZE   = vec3(0.058, 0.096, 0.030);
+    const vec3 PASTURE = vec3(0.098, 0.148, 0.046);
+    const vec3 HAY     = vec3(0.150, 0.172, 0.062);
+    const vec3 CLOVER  = vec3(0.072, 0.130, 0.048);
+    const vec3 BARLEY  = vec3(0.225, 0.198, 0.092);
+    const vec3 MAIZE   = vec3(0.084, 0.138, 0.042);
     const vec3 EARTH   = vec3(0.092, 0.068, 0.046);
     const vec3 STUBBLE = vec3(0.150, 0.126, 0.074);
     vec3 color = pick < 0.34   ? PASTURE
@@ -182,9 +182,9 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     float small     = landNoise(uv, p, 6.5);
 
     // Grass that nobody ploughs: greener in the hollows, yellower on dry backs.
-    const vec3 GRASS = vec3(0.060, 0.098, 0.032);
-    const vec3 DRY   = vec3(0.104, 0.112, 0.046);
-    const vec3 DAMP  = vec3(0.040, 0.078, 0.026);
+    const vec3 GRASS = vec3(0.092, 0.146, 0.044);
+    const vec3 DRY   = vec3(0.146, 0.158, 0.062);
+    const vec3 DAMP  = vec3(0.066, 0.118, 0.036);
     vec3 grass = mix(GRASS, DRY, smoothstep(0.35, 0.8, 0.6 * broad + 0.4 * middling));
     grass      = mix(grass, DAMP, smoothstep(0.5, 0.95, wetness) * (0.4 + 0.5 * middling));
     grass *= 0.86 + 0.28 * small;
@@ -299,7 +299,7 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
             float hollow = smoothstep(0.42, 0.10, abs(abs(across) - 0.42));
             stony(uv, footprint, 0.10, vec3(0.170, 0.152, 0.122), ground, on);
             float spine   = smoothstep(0.62, 0.8, valueNoise(uv / 1.9)) * (1.0 - smoothstep(0.05, 0.22, abs(across)));
-            ground.albedo = mix(ground.albedo, vec3(0.055, 0.086, 0.030), 0.8 * spine * on);
+            ground.albedo = mix(ground.albedo, vec3(0.084, 0.130, 0.042), 0.8 * spine * on);
             float low     = 0.62 * valueNoise(uv / 1.35 + 3.7) + 0.26 * valueNoise(uv / 0.42) + 0.30 * hollow;
             float full    = 1.02 - 0.34 * habitat.weather.z;
             ground.puddle = smoothstep(full, full + 0.035, low) * on * detail(footprint, 0.6) *
@@ -314,7 +314,9 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
 void wetGround(float forest, inout Ground ground)
 {
     float wet     = max(habitat.weather.z, ground.gloss);
-    float porous  = 1.0 - 0.42 * wet;
+    // Soil and stone drink the water and darken; leaves shed it and hardly change.
+    float leafy   = smoothstep(1.15, 1.45, ground.albedo.g / max(ground.albedo.r, 1e-4));
+    float porous  = 1.0 - mix(0.42, 0.14, leafy) * wet;
     ground.albedo = pow(max(ground.albedo, vec3(1e-4)), vec3(1.0 + 0.10 * wet)) * porous;
     ground.albedo = mix(ground.albedo, ground.albedo * vec3(0.52, 0.50, 0.46), ground.puddle);
     ground.gloss  = max(ground.gloss, 0.14 * habitat.weather.z * (1.0 - forest));

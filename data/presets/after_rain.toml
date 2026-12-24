@@ -128,10 +128,10 @@ season_at_epoch = 0.851
 [[bookmarks]]
 name = "shore"
 caption = "The Hourglass, a few minutes after the rain. Now look up."
-along_m = 1455.3
+along_m = 1451.6
 across_m = 660.0
 heading_deg = 21.0
-pitch_deg = 2.0
+pitch_deg = 0.5
 fov_deg = 50.0
 local_hour = 15.5
 weather = "after_rain"
@@ -139,7 +139,7 @@ weather = "after_rain"
 [[bookmarks]]
 name = "reveal"
 caption = "The same place, looking up: the Fork, four kilometres overhead. You can go there."
-along_m = 1455.3
+along_m = 1451.6
 across_m = 660.0
 heading_deg = -62.0
 pitch_deg = 66.0
@@ -173,7 +173,7 @@ weather = "after_rain"
 [[bookmarks]]
 name = "blue_hour"
 caption = "The same shore as the light goes, and the lamps come on up the walls and overhead."
-along_m = 1455.3
+along_m = 1451.6
 across_m = 660.0
 heading_deg = 21.0
 pitch_deg = 9.0

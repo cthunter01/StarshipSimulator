@@ -134,7 +134,7 @@ double rollBack(double roll)
     return std::clamp(1.1 * std::abs(roll), 0.02, 0.7);
 }
 
-constexpr double kDayExposure        = 0.74;  // full sunlight on grass lands at middle grey
+constexpr double kDayExposure        = 0.84;  // full sunlight on grass lands at middle grey
 constexpr double kLabelSeconds       = 8.0;   // how long an identified name stays up
 constexpr double kLabelFadeSeconds   = 2.0;
 constexpr float  kBinocularsFovDeg   = 8.0F;

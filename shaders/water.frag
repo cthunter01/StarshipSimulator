@@ -138,6 +138,8 @@ vec4 reflectedInView(vec3 from, vec3 dir, float smear, vec3 up)
                 vec2 tap = clamp(at + tall * (float(k) / 3.0), vec2(0.002), vec2(0.998));
                 vec4 s   = textureLod(solidMap, tap, 0.0);
                 float w  = exp(-0.22 * float(k * k)) * (s.a > length(from) ? 1.0 : 0.02);
+                // One bright pixel, a wire or a window, must not outshine all the others.
+                w /= 1.0 + 6.0 * dot(max(s.rgb, vec3(0.0)), vec3(0.2126, 0.7152, 0.0722));
                 sum += min(s.rgb, vec3(8.0)) * w;
                 weight += w;
             }
