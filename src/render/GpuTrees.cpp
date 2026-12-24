@@ -79,16 +79,16 @@ std::size_t modelOf(const TreeInstance& tree)
     return (((tree.packed >> 20U) & 0xFU) * kTreeVariants) + treeVariant(tree.packed);
 }
 
-/// Adds a tile's trees to runs of the canopy: neighbours follow one another in the buffer and are
-/// drawn together.
-void addTile(const TreeTile& tile, std::vector<CanopyDraw>& draws)
+/// Adds a tile's first `count` trees to runs of the canopy: neighbours follow one another in the
+/// buffer and are drawn together.
+void addTile(const TreeTile& tile, std::uint32_t count, std::vector<CanopyDraw>& draws)
 {
     if (!draws.empty() && draws.back().firstInstance + draws.back().instanceCount == tile.first)
     {
-        draws.back().instanceCount += treesIn(tile);
+        draws.back().instanceCount += count;
         return;
     }
-    draws.push_back({.firstInstance = tile.first, .instanceCount = treesIn(tile)});
+    draws.push_back({.firstInstance = tile.first, .instanceCount = count});
 }
 
 std::uint32_t wholeTriangles(double share, std::uint32_t indices, std::uint32_t perPart)
@@ -241,14 +241,32 @@ void GpuTrees::uploadCanopy(SDL_GPUDevice* device)
     std::vector<TreeInstance> placed = layer_.instances;
     for (const TreeTile& tile : layer_.tiles)
     {
-        for (TreeInstance& tree : std::span(placed).subspan(tile.first, treesIn(tile)))
+        const auto trees = std::span(placed).subspan(tile.first, treesIn(tile));
+        for (TreeInstance& tree : trees)
         {
             tree.position = Vec3f(tile.origin + Vec3d(tree.position));
         }
+        // The first to be left out with distance come last, so that they need not be drawn at all.
+        std::ranges::stable_sort(trees, {},
+                                 [](const TreeInstance& t) { return treeRank(t.packed); });
+    }
+    ranks_.reserve(placed.size());
+    for (const TreeInstance& tree : placed)
+    {
+        ranks_.push_back(treeRank(tree.packed));
     }
     canopyInstances_ =
         createBufferWithData(device, SDL_GPU_BUFFERUSAGE_VERTEX, std::as_bytes(std::span(placed)));
     memoryBytes_ += placed.size() * sizeof(TreeInstance);
+}
+
+/// How many of a tile's trees are left at a distance (seen metres).
+std::uint32_t GpuTrees::keptIn(const TreeTile& tile, double seenM) const
+{
+    const auto ranks = std::span(ranks_).subspan(tile.first, treesIn(tile));
+    const auto last =
+        std::ranges::lower_bound(ranks, static_cast<float>(treesKept(seenM, kAllTreesToM)));
+    return static_cast<std::uint32_t>(last - ranks.begin());
 }
 
 void GpuTrees::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frustum& frustum,
@@ -284,7 +302,7 @@ void GpuTrees::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frustum
         }
         if (farthestInBox(camera, boxMin, boxMax) > farFrom)
         {
-            addTile(tile, canopy_);
+            addTile(tile, keptIn(tile, nearest * seenPerM_), canopy_);
         }
         if (nearest > nearEnd)
         {
@@ -397,7 +415,7 @@ TreeCasters GpuTrees::selectCasters(const Vec3d& camera, const Frustum& light,
         if (light.intersects(boxMin - camera, boxMax - camera) &&
             farthestInBox(camera, boxMin, boxMax) > casters.canopyFromM)
         {
-            addTile(tile, casters.canopy);
+            addTile(tile, treesIn(tile), casters.canopy);
         }
     }
     return casters;
@@ -407,7 +425,7 @@ gpu::TreeUniforms GpuTrees::uniforms(int samples) const
 {
     gpu::TreeUniforms uniforms;
     uniforms.view   = Vec4f(Vec4d(seenPerM_, samples, 1.0, 0.0));
-    uniforms.canopy = Vec4f(Vec4d(kCanopyFromM, kCanopyBlendM, 0.0, 0.0));
+    uniforms.canopy = Vec4f(Vec4d(kCanopyFromM, kCanopyBlendM, 0.0, kAllTreesToM));
     uniforms.crowns = crowns_;
     return uniforms;
 }

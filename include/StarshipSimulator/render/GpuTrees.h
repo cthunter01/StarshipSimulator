@@ -56,9 +56,10 @@ struct TreeCasters
 class GpuTrees
 {
 public:
-    static constexpr double kCanopyFromM   = 380.0;  // the canopy has taken over
-    static constexpr double kCanopyBlendM  = 90.0;   // over this distance
-    static constexpr double kModelShadowsM = 320.0;  // farther off, squares cast (true metres)
+    static constexpr double kCanopyFromM   = 380.0;   // the canopy has taken over
+    static constexpr double kCanopyBlendM  = 90.0;    // over this distance
+    static constexpr double kAllTreesToM   = 3200.0;  // farther off, fewer stand for all of them
+    static constexpr double kModelShadowsM = 320.0;   // farther off, squares cast (true metres)
 
     GpuTrees(SDL_GPUDevice* device, const TreeLayer& layer);
 
@@ -115,8 +116,9 @@ private:
         std::size_t endDraw   = 0;
     };
 
-    void uploadModels(SDL_GPUDevice* device);
-    void uploadCanopy(SDL_GPUDevice* device);
+    void                        uploadModels(SDL_GPUDevice* device);
+    void                        uploadCanopy(SDL_GPUDevice* device);
+    [[nodiscard]] std::uint32_t keptIn(const TreeTile& tile, double seenM) const;
     /// Adds the draws for some trees no nearer than `seenM` to `draws`, boughs first, and their
     /// instances to upload_.
     void addDraws(const Models& trees, double seenM, std::vector<TreeDraw>& draws);
@@ -141,6 +143,7 @@ private:
     std::vector<TreeDraw>                casters_;
     std::vector<CastingTile>             castingTiles_;
     std::vector<CanopyDraw>              canopy_;
+    std::vector<float>                   ranks_;  // of the canopy's trees, ascending in a tile
 };
 
 }  // namespace StarshipSimulator

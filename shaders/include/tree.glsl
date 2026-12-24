@@ -19,7 +19,8 @@ layout(std140, set = UNIFORM_SET, binding = TREES_UNIFORM) uniform Trees
     vec4 view;    // x: metres away -> metres as seen through a 50 degree lens on 1080 lines,
                   // y: samples to a pixel, z: how hard the wind blows, w: 1 = the shadow map
     vec4 canopy;  // x: where the distant trees have taken over (seen metres), y: over how far,
-                  // z: in shadow maps, how near trees cast with their models instead (metres)
+                  // z: in shadow maps, how near trees cast with their models instead (metres),
+                  // w: from where (seen metres) fewer trees stand for all of them
     vec4 crowns[TREE_SPECIES];  // the crown as a solid: its middle's height, half height, radius
                                 // (shares of the tree's height), w: 1 = a cone, 0 = rounded
 }
@@ -46,6 +47,18 @@ PlantedTree plantedTree(uint word)
     tree.tint    = float(word >> 24u) / 255.0;
     tree.width   = 0.85 + 0.3 * tree.tint;
     return tree;
+}
+
+// StarshipSimulator::treeRank: the order in which trees are left out with distance, 0..1.
+float treeRank(uint word)
+{
+    return (float((((word >> 12u) & 0xFFu) * 73u + (word >> 24u) * 151u) & 0xFFu) + 0.5) / 256.0;
+}
+// StarshipSimulator::treesKept: those with a rank below this are drawn.
+float treesKept(float seen, float full)
+{
+    float near = full / max(seen, 1.0);
+    return clamp(1.25 * near * near, 0.03, 1.25);
 }
 
 // ---- Fewer cards with distance -----------------------------------------------------------------

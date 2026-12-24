@@ -1050,6 +1050,18 @@ std::size_t treeVariant(std::uint32_t packed)
     return SplitMix64(packed).next() % kTreeVariants;
 }
 
+float treeRank(std::uint32_t packed)
+{
+    const std::uint32_t mixed = (((packed >> 12U) & 0xFFU) * 73U) + ((packed >> 24U) * 151U);
+    return (static_cast<float>(mixed & 0xFFU) + 0.5F) / 256.0F;
+}
+
+double treesKept(double seenM, double allToM)
+{
+    const double near = allToM / std::max(seenM, 1.0);
+    return std::clamp(1.25 * near * near, 0.03, 1.25);
+}
+
 double treeCardShare(double distanceM)
 {
     constexpr double kAllWithinM = 80.0;

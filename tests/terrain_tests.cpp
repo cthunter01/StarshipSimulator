@@ -298,6 +298,36 @@ TEST(TerrainLod, MorphBandsGrowWithDistance)
 // ---- Trees
 // ----------------------------------------------------------------------------------------
 
+TEST(Trees, FewerStandForAllOfThemFarOff)
+{
+    constexpr double kAllToM = 3200.0;
+    // Ranks are spread evenly over a wood, whatever grows in it.
+    std::vector<int> tenths(10, 0);
+    constexpr int    kTrees = 20000;
+    SplitMix64       random(7);
+    for (int i = 0; i < kTrees; ++i)
+    {
+        const std::uint32_t packed =
+            packTree(12.0, 2.0 * kPi * random.uniform(), TreeSpecies::BROADLEAF, random.uniform());
+        const float rank = treeRank(packed);
+        ASSERT_GT(rank, 0.0F);
+        ASSERT_LT(rank, 1.0F);
+        ++tenths.at(static_cast<std::size_t>(rank * 10.0F));
+    }
+    for (const int count : tenths)
+    {
+        EXPECT_NEAR(count, kTrees / 10, kTrees / 50);
+    }
+    // Every tree as far as they are told apart, then steadily fewer, but never none.
+    EXPECT_GE(treesKept(kAllToM, kAllToM), 1.2);
+    for (double seen = 100.0; seen < 60000.0; seen *= 1.3)
+    {
+        EXPECT_GE(treesKept(seen, kAllToM), treesKept(seen * 1.3, kAllToM));
+    }
+    EXPECT_NEAR(treesKept(2.0 * kAllToM, kAllToM), 1.25 / 4.0, 1e-9);
+    EXPECT_GT(treesKept(1e6, kAllToM), 0.0);
+}
+
 TEST(Trees, ModelsStandOneUnitTallAndThinOutWithDistance)
 {
     for (std::size_t s = 0; s < kTreeSpeciesCount; ++s)

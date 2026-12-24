@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -309,11 +310,17 @@ FrameResult Renderer::renderFrame(const SceneView& view, const FrameOptions& opt
     {
         scale = std::clamp(options.captureScale, 1U, 4U);
     }
-    const bool          fixedSize   = options.sceneWidth > 0 && options.sceneHeight > 0;
-    const std::uint32_t baseWidth   = fixedSize ? options.sceneWidth : width;
-    const std::uint32_t baseHeight  = fixedSize ? options.sceneHeight : height;
-    std::uint32_t       sceneWidth  = baseWidth * scale;
-    std::uint32_t       sceneHeight = baseHeight * scale;
+    const bool          fixedSize  = options.sceneWidth > 0 && options.sceneHeight > 0;
+    const std::uint32_t baseWidth  = fixedSize ? options.sceneWidth : width;
+    const std::uint32_t baseHeight = fixedSize ? options.sceneHeight : height;
+    // Enlarged for a photograph, or drawn smaller than the window to spare a slower machine.
+    const double share =
+        scale > 1 ? 1.0 : std::clamp(static_cast<double>(view.quality.pictureShare), 0.25, 1.0);
+    const auto sized = [&](std::uint32_t whole) {
+        return std::max(1U, static_cast<std::uint32_t>(std::lround(whole * scale * share)));
+    };
+    std::uint32_t sceneWidth  = sized(baseWidth);
+    std::uint32_t sceneHeight = sized(baseHeight);
     try
     {
         targets_.resize(sceneWidth, sceneHeight);

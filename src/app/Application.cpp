@@ -1482,6 +1482,13 @@ void Application::applyTownView(std::string_view name)
     }
     // Across the square from the hall; where that is a drop or somebody's wall, wherever round the
     // square there is the most to see.
+    const Vec2d       before = square + (away * 11.0);
+    const SurfaceSpot across = place.plane.surface(before);
+    if (openAhead(across, yawFrom(before, hall)) > 14.0)
+    {
+        walkTo(across.z, across.theta, yawFrom(before, hall), 6.0);
+        return;
+    }
     double best = -1.0;
     Vec2d  stand(0.0);
     for (const double out : {11.0, 8.0, 5.5})

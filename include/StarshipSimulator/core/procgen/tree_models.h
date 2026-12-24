@@ -72,6 +72,12 @@ struct TreeModel
 /// on a 1080-line picture): all of them up close, then fewer. shaders/include/tree.glsl has the
 /// same rule.
 [[nodiscard]] double treeCardShare(double distanceM);
+
+/// The order in which trees are left out with distance, 0..1 (treeRank in tree.glsl).
+[[nodiscard]] float treeRank(std::uint32_t packed);
+/// Trees with a rank below this are drawn at a distance, all of them up to `allToM`; those left
+/// cover as much as they all did (treesKept in tree.glsl).
+[[nodiscard]] double treesKept(double seenM, double allToM);
 /// The share of its boughs (by triangles, thickest first) drawn there.
 [[nodiscard]] double treeWoodShare(double distanceM);
 

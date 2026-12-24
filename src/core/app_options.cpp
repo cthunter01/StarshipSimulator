@@ -454,7 +454,8 @@ Options:
   --size WxH               Window size, e.g. 1920x1080
   --no-vsync               Present as fast as possible (mailbox or immediate)
   --mute                   No sound (captures and benchmarks are always silent)
-  --lighter                Coarser shadows and plainer light, for slower machines
+  --lighter                For slower machines: under half the pixels, enlarged to the window,
+                           with coarser shadows and plainer light
   --gpu-debug              SDL_GPU debug mode and Vulkan validation (default in Debug builds)
   --no-gpu-debug           Disable it
   --capture FILE.png       Render, save a screenshot to FILE.png, then exit

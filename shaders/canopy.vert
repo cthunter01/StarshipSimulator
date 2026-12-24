@@ -49,6 +49,17 @@ void main()
     {
         return;  // still drawn as a model
     }
+    // Where crowns are only a few pixels wide some shrink away, and those left grow to cover what
+    // they all did.
+    float kept = treesKept(seen, trees.canopy.w);
+    float stay = clamp((kept - treeRank(inPacked)) / (0.2 * kept), 0.0, 1.0);
+    if (stay <= 0.0)
+    {
+        return;
+    }
+    float grown = inversesqrt(min(0.9 * kept, 1.0));
+    tree.width  *= pow(grown, 0.6);
+    tree.height *= pow(grown, 0.4) * stay;
     vec4 crown  = trees.crowns[tree.species];
     vec3 up     = localUp(inTree);
     // A trunk too thin to be seen would leave its crown hanging in the air against the sky, so the

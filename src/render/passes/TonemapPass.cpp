@@ -55,8 +55,8 @@ TonemapPass::TonemapPass(SDL_GPUDevice* device, const ShaderLibrary& shaders,
     pipeline_ = GpuGraphicsPipeline(device, SDL_CreateGPUGraphicsPipeline(device, &info));
 
     const SDL_GPUSamplerCreateInfo samplerInfo{
-        .min_filter     = SDL_GPU_FILTER_NEAREST,
-        .mag_filter     = SDL_GPU_FILTER_NEAREST,
+        .min_filter     = SDL_GPU_FILTER_LINEAR,  // the scene may be smaller than the window
+        .mag_filter     = SDL_GPU_FILTER_LINEAR,
         .mipmap_mode    = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST,
         .address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
         .address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE,
