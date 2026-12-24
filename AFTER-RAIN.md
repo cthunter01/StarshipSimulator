@@ -9,31 +9,65 @@ cmake --preset clang-release && cmake --build --preset clang-release
 ./build/clang-release/bin/StarshipSimulator
 ```
 
-It opens standing beside the gravel path. **J** crosses to the other shore (about 85 s; any movement
-key takes over). **1** shore, **2** reveal, **3** other shore, **4** crossing, **5** blue hour.
-**F1** shows the instruments, **F** walks or flies.
+It opens standing beside a gravel path, with a train about to cross the viaduct.
 
-The original: `--scenario data/presets/island_three.toml`, or Tab, then the gallery.
+| Key | |
+| --- | --- |
+| **J** | cross to the other shore (about 85 s, no cut); any movement key takes over |
+| **1** to **5** | shore, reveal (look up), other shore (look back), high crossing, blue hour |
+| **T** | a seat on the train, and off again |
+| **F** | walk or fly; **W** flies where you look |
+| **F1** | the instruments |
+
+**Best view:** 1, wait for the train, then 2. **Best minute:** 1, then J.
+
+On a slower machine: `--lighter`, or the box in the instruments.
+
+**The original:** `--scenario data/presets/island_three.toml` (or Tab, then the gallery) shows Island
+Three with the new trees, grass, water and clouds. The program as it was before this work is commit
+`00e7579`.
 
 ## What works
 
-- A drawn valley: the Hourglass lake at your feet, the Fork directly overhead, hills, high rims.
-- One continuous crossing with no cut and no flip at the axis. Flying across by hand keeps its view too.
-- Glass ends that scatter light: the sky by day, gold at sunset, a blue hour, then stars.
-- Water that reflects the far bank and the land overhead, with glitter worked out from the waves.
-- Pebbled shores and a gravel path with puddles.
+- Two lakes with shapes you can recognise from four kilometres: the Hourglass at your feet, the Fork
+  overhead. You can fly from one to the other, land, and look back.
+- A hill town on terraces, with a square and a church; a railway with stations and a viaduct.
+- One sun, shining in through the glass at one end. It lights the land, the clouds and their
+  shadows together; the glowing glass fills the shade as a sky would.
+- Clouds with depth that drift, cast shadows and open over the far bank; a shower passing by.
+- Trees with real leaves near by and a canopy to the far side; grass, reeds, pebbles, puddles.
+- Water that reflects the far bank and the land overhead.
+- An eye that adapts, by day, to what it looks at.
 
-## In progress
+## Measured
 
-Trees, ground cover, the railway, the town, shadows and clouds are being rebuilt on their own
-branches (`wt/*`) and are not merged yet. The ones you see now are the old ones.
+RTX 3090 Ti, Vulkan (driver 615.78.8.0), 1920x1080, 4x multisampling, no vsync, release build.
+
+| | average | 99% of frames under |
+| --- | --- | --- |
+| Five views (`--benchmark`) | 6.1 ms | 11.0 ms |
+| The shore, the slowest of them | 10.2 ms | 11.1 ms |
+| The whole crossing (`--benchmark --journey 0`) | 6.6 ms | 12.3 ms |
+| Five views with `--lighter` | 3.9 ms | 7.0 ms |
+| Island Three | 3.3 ms | 13.1 ms |
+
+The crossing was timed before the last change, which only draws fewer distant trees. No other
+machine has been tried.
 
 ## Known problems
 
-- Clouds are streaked and can hide the lake you are looking back at.
-- The old pylons have invalid normals: they draw black, and leave bright dots in the water.
-- Frame times have not been measured yet.
+- Leaves seen from right underneath look like cards, and a few thin boughs are too straight.
+- People are simple block figures, plain next to the town.
+- Some grass grows through the back edge of station platforms.
+- Birds are dark specks from a distance.
+- At the blue hour the near grass is very dark.
+- The train's inside is plain.
 
 ## Next most useful experiment
 
-Merge the clouds, then keep the line between the two lakes clear of them.
+People: better figures in the square and on the path would do most for the sense of scale.
+
+## Checking it
+
+`--keys "T@2,W@5-9,QUIT@12"` presses keys by itself; `--capture FILE.png --view shore` takes a
+picture; `ctest --preset clang-release` runs the tests.

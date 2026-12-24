@@ -109,7 +109,8 @@ cmake --workflow --preset dev-msvc     # configure + build + test, MSVC Debug
 ```
 
 Controls: click the view to capture the mouse (Esc releases it). J sets off on the habitat's guided crossing and
-1 to 9 go to its bookmarked views, where it has them (*After Rain* does). WASD to move, Shift to run, Space to jump
+1 to 9 go to its bookmarked views, where it has them (*After Rain* does). T takes a seat on the train and gets off
+again. WASD to move, Shift to run, Space to jump
 (walk), rise (fly) or flap (wings), Ctrl to descend, F toggles walking/flying, V straps on a pair of wings,
 K opens the almanac (what this place is, in numbers), F2 is photo mode (long exposures and enlarged pictures),
 G throws a ball (its path is compared with the
@@ -125,6 +126,8 @@ Useful options (`--help` lists all):
 StarshipSimulator                                     # After Rain, on the shore
 StarshipSimulator --journey 0                         # ... and set off across at once
 StarshipSimulator --view blue_hour                    # one of its views (or shore, reveal, other_shore, crossing)
+StarshipSimulator --view train                        # in a seat on the train
+StarshipSimulator --lighter                           # for a slower machine: fewer pixels, coarser shadows
 StarshipSimulator --scenario data/presets/island_three.toml   # the original valley
 StarshipSimulator --view lookup                       # start looking up at the far side (or river, lake, ...)
 StarshipSimulator --view town                         # on a town square (or street, rooftops)
@@ -140,6 +143,7 @@ StarshipSimulator --tour 1                            # set off on a guided tour
 StarshipSimulator --panel gallery                     # open a panel at startup (editor, gallery, almanac)
 StarshipSimulator --capture shot.png --capture-ui     # render, save a PNG, exit
 StarshipSimulator --no-vsync --benchmark              # frame times over a fixed tour (use a Release build)
+StarshipSimulator --no-vsync --benchmark --journey 0  # ... or over the guided crossing
 ```
 
 | Preset | Platforms | What it is |
