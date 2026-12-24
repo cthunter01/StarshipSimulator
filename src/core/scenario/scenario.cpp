@@ -508,11 +508,12 @@ void readHabitat(const toml::table& table, HabitatSpec& spec, std::optional<Scen
     if (const toml::table* atmosphere = habitat.table("atmosphere"))
     {
         TableReader reader(*atmosphere, "habitat.atmosphere", error);
-        reader.allowOnly({"surface_pressure_kpa", "temperature_k"});
+        reader.allowOnly({"surface_pressure_kpa", "temperature_k", "aerosol_per_km"});
         double kilopascals = spec.atmosphere.surfacePressurePa / 1000.0;
         reader.read("surface_pressure_kpa", kilopascals);
         spec.atmosphere.surfacePressurePa = kilopascals * 1000.0;
         reader.read("temperature_k", spec.atmosphere.temperatureK);
+        reader.read("aerosol_per_km", spec.atmosphere.aerosolPerKm);
     }
     if (const toml::table* terrain = habitat.table("terrain"))
     {
@@ -979,6 +980,10 @@ std::string serializeScenario(const Scenario& scenario)
     out += std::format("\n[habitat.atmosphere]\nsurface_pressure_kpa = {}\ntemperature_k = {}\n",
                        number(spec.atmosphere.surfacePressurePa / 1000.0),
                        number(spec.atmosphere.temperatureK));
+    if (spec.atmosphere.aerosolPerKm != AtmosphereSpec{}.aerosolPerKm)
+    {
+        out += std::format("aerosol_per_km = {}\n", number(spec.atmosphere.aerosolPerKm));
+    }
     const TerrainSpec& terrain = spec.terrain;
     out += std::format(
         "\n[habitat.terrain]\nseed = {}\nhill_height_m = {}\nmountain_height_m = {}\n"

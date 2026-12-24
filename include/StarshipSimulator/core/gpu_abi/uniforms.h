@@ -62,8 +62,12 @@ struct alignas(16) HabitatUniforms
     // x: 1 when the land runs round the axis (its patterns must wrap), y: the round's length (m),
     // z: how far the cloud deck fades in from the ends of the land (m)
     Vec4f band{0.0F};
+    // x: what the dust and damp in the air scatter, per metre at the floor; y, z, w: spare
+    Vec4f air{3.0e-6F, 0.0F, 0.0F, 0.0F};
+    // The cloud deck's own settings (see clouds.glsl); spare until it needs them
+    Vec4f deck{0.0F};
 };
-static_assert(sizeof(HabitatUniforms) == 16 * (2 + kMaxSunBeams + 11));
+static_assert(sizeof(HabitatUniforms) == 16 * (2 + kMaxSunBeams + 13));
 static_assert(offsetof(HabitatUniforms, sunColor) == 16 * (2 + kMaxSunBeams));
 
 /// The starry sky (shaders/include/sky.glsl, block "Sky").

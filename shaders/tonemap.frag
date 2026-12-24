@@ -21,7 +21,7 @@ layout(location = 0) out vec4 outColor;
 void main()
 {
     vec3 hdr = texture(hdrScene, inUv).rgb * tonemap.params.x;
-    vec3 ldr = clamp(toneMapPbrNeutral(hdr), 0.0, 1.0);
+    vec3 ldr = toneMapFilm(hdr);
     // The grade works on display (sRGB-encoded) colour.
     vec3  display = linearToSrgb(ldr);
     float size    = float(textureSize(gradeLut, 0).y);

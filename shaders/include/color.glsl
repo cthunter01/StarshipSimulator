@@ -1,26 +1,22 @@
 // Colour helpers. All lighting is in linear RGB; encoding happens once, in tonemap.frag.
 
-// Khronos PBR Neutral tone mapper: keeps hues and base colours faithful, compresses highlights.
-// https://github.com/KhronosGroup/ToneMapping/tree/main/PBR_Neutral
-vec3 toneMapPbrNeutral(vec3 color)
+// A photographic response: middle grey (0.18) stays where it is, with a little more contrast around
+// it than the eye sees in the scene, a soft toe and a long shoulder that never clips. Applied per
+// channel to slightly mixed channels, so strong colours pale as they get bright, as they do on film,
+// instead of turning neon.
+vec3 toneMapFilm(vec3 color)
 {
-    const float startCompression = 0.8 - 0.04;
-    const float desaturation     = 0.15;
-
-    float x      = min(color.r, min(color.g, color.b));
-    float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
-    color -= offset;
-
-    float peak = max(color.r, max(color.g, color.b));
-    if (peak < startCompression)
-    {
-        return color;
-    }
-    const float d       = 1.0 - startCompression;
-    float       newPeak = 1.0 - d * d / (peak + d - startCompression);
-    color *= newPeak / peak;
-    float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
-    return mix(color, vec3(newPeak), g);
+    const float CONTRAST = 1.32;
+    const float MIX      = 0.055;  // how much each channel hears of the others
+    const float GREY     = 0.18;
+    color = max(color, vec3(0.0));
+    vec3 mixed = mix(color, vec3(dot(color, vec3(0.3, 0.5, 0.2))), MIX * 2.0);
+    vec3 x     = pow(mixed / GREY, vec3(CONTRAST));
+    vec3 y     = x / (x + vec3((1.0 - GREY) / GREY));
+    // The curve tops out at 1 only for infinite light: let white be about six stops over grey.
+    y *= 1.012;
+    float grey = dot(y, vec3(0.3, 0.5, 0.2));
+    return clamp(mix(vec3(grey), y, 1.0 / (1.0 - MIX)), 0.0, 1.0);
 }
 
 vec3 linearToSrgb(vec3 linear)

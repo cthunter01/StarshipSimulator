@@ -125,7 +125,7 @@ struct HudSettings
     float  starBrightness = 2.0F;
     float  milkyWay       = 1.0F;
     float  fieldOfViewDeg = 70.0F;  // vertical
-    float  grade          = 1.0F;   // painterly colour grade
+    float  grade          = 0.0F;   // painterly colour grade
     float  volume         = 0.8F;
     bool   forceWeather   = false;  // hold the weather still, for looking at it
     float  cloudCover     = 0.45F;

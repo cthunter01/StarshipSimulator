@@ -83,6 +83,9 @@ struct AtmosphereSpec
 {
     double surfacePressurePa = units::kStandardAtmosphere;
     double temperatureK      = 293.0;
+    // How much the dust and damp in the air scatter, per km at the floor. Very clean by default; a
+    // clear day in the country is about 0.03.
+    double aerosolPerKm = 0.003;
 };
 
 /// A stroke of a shape drawn on the land's plan (x across the band, y along it, metres from the

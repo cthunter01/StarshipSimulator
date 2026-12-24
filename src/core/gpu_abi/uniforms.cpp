@@ -31,8 +31,8 @@ constexpr double kSunAngularRadius = degreesToRadians(0.2666);  // at 1 AU
 // Warm white sunlight after the mirror and glass; the ambient light from the sunlit far side and
 // the glowing windows overhead, and light bounced up from the ground.
 constexpr Vec3d kSunColor(1.0, 0.94, 0.84);
-constexpr Vec3d kFarSideColor(0.30, 0.36, 0.28);
-constexpr Vec3d kGroundBounce(0.10, 0.10, 0.07);
+constexpr Vec3d kFarSideColor(0.29, 0.33, 0.33);
+constexpr Vec3d kGroundBounce(0.10, 0.10, 0.075);
 
 /// Colour temperatures that give the planets their familiar tints as points of light.
 double planetColorKelvin(astro::Body body)
@@ -142,6 +142,7 @@ HabitatUniforms makeHabitatUniforms(const HabitatGeometry& geometry, double open
         habitat.strips.y = 0.0F;  // no window strips along the hull
     }
     habitat.sunColor    = Vec4f(Vec4d(kSunColor * lighting.sunIntensity, 1.0));
+    habitat.air.x       = static_cast<float>(geometry.spec().atmosphere.aerosolPerKm / 1000.0);
     habitat.ambientUp   = Vec4f(Vec4d(kFarSideColor * (lighting.ambient * daylight), 0.0));
     habitat.ambientDown = Vec4f(Vec4d(kGroundBounce * (lighting.ambient * daylight), 0.0));
 

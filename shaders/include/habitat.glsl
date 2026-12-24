@@ -24,6 +24,8 @@ layout(std140, set = UNIFORM_SET, binding = 1) uniform Habitat
                    // w: the hull's radius if a sphere, else 0
     vec4 band;     // x: 1 when the land runs round the axis, y: the round's length (m), z: how far
                    // the cloud deck fades in from the ends of the land (m), w: a torus's tube radius
+    vec4 air;      // x: scattering by dust and damp (per m at the floor); y, z, w: spare
+    vec4 deck;     // the cloud deck's own settings (clouds.glsl); spare
 }
 habitat;
 
@@ -96,7 +98,7 @@ float distanceToWindow(vec3 p)
 // Isothermal air in spin gravity thins toward the axis: density ~ exp(-k (R^2 - r^2)).
 // Rayleigh scattering (blue) plus a little Mie haze (white), per metre at floor density.
 const vec3 RAYLEIGH = vec3(5.8e-6, 13.5e-6, 33.1e-6);
-const vec3 MIE      = vec3(3.0e-6);
+vec3       mieScattering() { return vec3(habitat.air.x); }
 
 float airDensity(vec3 p)
 {
@@ -119,40 +121,54 @@ float densityPath(vec3 a, vec3 b, int samples)
     return sum * length(b - a) / float(samples);
 }
 
-vec3 extinction() { return (RAYLEIGH + MIE) * habitat.atmosphere.y * habitat.atmosphere.z; }
+vec3 extinction() { return (RAYLEIGH + mieScattering()) * habitat.atmosphere.y * habitat.atmosphere.z; }
 
 // ---- Mist and rain -----------------------------------------------------------------------------
 // Water in the air: mist lying in the lowest tens of metres, and rain filling everything under the
 // cloud deck. Grey, so it whitens what it hides instead of colouring it.
 const vec3 WATER_HAZE = vec3(2.6e-3);  // per metre at full mist
 
-float mistDensity(vec3 p)
-{
-    if (torusTube() && !inTube(p))
-    {
-        return 0.0;
-    }
-    float radius  = length(p.xy);
-    float above   = max(habitat.shape.x - radius, 0.0);  // roughly metres above the floor
-    float lying   = habitat.weather.y * exp(-above / 40.0);
-    float falling = 0.30 * habitat.weather.x *
-                    smoothstep(habitat.cloud.y - 150.0, habitat.cloud.y + 50.0, radius);
-    return lying + falling;
-}
+const float MIST_HEIGHT = 40.0;  // metres over which lying mist thins to a third
 
-// Mist-weighted length (m) of the segment a -> b (midpoint rule).
-float mistPath(vec3 a, vec3 b, int samples)
+// Water-weighted length (m) of the segment a -> b. Lying mist is thin compared with how far one
+// sees across a habitat, so its layer is integrated exactly along each piece of the segment, with
+// the pieces crowded toward the two ends, where the ground is.
+float mistPath(vec3 a, vec3 b, int pieces)
 {
     if (habitat.weather.x + habitat.weather.y <= 0.0)
     {
         return 0.0;
     }
-    float sum = 0.0;
-    for (int i = 0; i < samples; ++i)
+    float lengthAll = length(b - a);
+    float lying     = 0.0;
+    float falling   = 0.0;
+    float t0        = 0.0;
+    float h0        = max(habitat.shape.x - length(a.xy), 0.0);
+    float e0        = exp(-h0 / MIST_HEIGHT);
+    for (int i = 1; i <= pieces; ++i)
     {
-        sum += mistDensity(mix(a, b, (float(i) + 0.5) / float(samples)));
+        float t1   = 0.5 - 0.5 * cos(PI * float(i) / float(pieces));
+        vec3  q    = mix(a, b, t1);
+        float r1   = length(q.xy);
+        float h1   = max(habitat.shape.x - r1, 0.0);
+        float e1   = exp(-h1 / MIST_HEIGHT);
+        float rise = h1 - h0;
+        float mean = abs(rise) > 0.5 ? MIST_HEIGHT * (e0 - e1) / rise : 0.5 * (e0 + e1);
+        if (torusTube() && !inTube(q))
+        {
+            mean = 0.0;
+        }
+        else
+        {
+            falling += (t1 - t0) *
+                       smoothstep(habitat.cloud.y - 150.0, habitat.cloud.y + 50.0, r1);
+        }
+        lying += (t1 - t0) * mean;
+        t0 = t1;
+        h0 = h1;
+        e0 = e1;
     }
-    return sum * length(b - a) / float(samples);
+    return lengthAll * (habitat.weather.y * lying + 0.30 * habitat.weather.x * falling);
 }
 
 // Radiance of the sunlit air itself (light scattered toward the viewer).
@@ -167,7 +183,7 @@ vec3 phaseWeight(vec3 view, vec3 from)
 {
     vec3  weight = vec3(0.0);
     float lit    = 0.0;
-    vec3  beta   = RAYLEIGH + MIE;
+    vec3  beta   = RAYLEIGH + mieScattering();
     for (int i = 0; i < beamCount(); ++i)
     {
         float intensity = habitat.beams[i].w;
@@ -178,7 +194,7 @@ vec3 phaseWeight(vec3 view, vec3 from)
         float mu       = dot(view, beamDirection(from, i));
         float rayleigh = 0.75 * (1.0 + mu * mu);
         float mie      = (1.0 - MIE_G * MIE_G) / pow(1.0 + MIE_G * MIE_G - 2.0 * MIE_G * mu, 1.5);
-        weight += intensity * (RAYLEIGH * rayleigh + MIE * mie) / beta;
+        weight += intensity * (RAYLEIGH * rayleigh + mieScattering() * mie) / beta;
         lit += intensity;
     }
     return lit > 0.0 ? weight / lit : vec3(1.0);

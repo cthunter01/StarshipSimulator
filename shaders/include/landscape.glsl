@@ -24,6 +24,9 @@ float waterLevel(vec4 profile)
 
 // The farthest distance the shore map holds (m): StarshipSimulator::kShoreMapReachM.
 const float SHORE_REACH = 200.0;
+// The gravel path round a drawn lake: kShorePathM and kShorePathHalfWidthM in Landscape.h.
+const float SHORE_PATH            = 9.0;
+const float SHORE_PATH_HALF_WIDTH = 0.95;
 
 float decodeHeight(float unorm) { return mix(landscape.heights.x, landscape.heights.y, unorm); }
 vec2  heightUv(vec2 cell) { return (cell + 0.5) / landscape.grid.xy; }

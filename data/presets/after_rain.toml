@@ -26,6 +26,7 @@ separation_m = 80000.0
 [habitat.atmosphere]
 surface_pressure_kpa = 101.325
 temperature_k = 289.0
+aerosol_per_km = 0.04
 
 [habitat.terrain]
 seed = 1977

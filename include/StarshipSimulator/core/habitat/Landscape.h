@@ -23,6 +23,11 @@ inline constexpr double kWaterDepthM = 1.1;
 /// How far the flat meadows beside the water reach, on land wide enough for them.
 inline constexpr double kFloodplainM = 220.0;
 
+/// Round every lake drawn in a habitat's file runs a gravel path: its middle this far from the shore
+/// (Landscape::shoreDistance), and half as wide as this. shaders/include/landscape.glsl has the same.
+inline constexpr double kShorePathM          = 9.0;
+inline constexpr double kShorePathHalfWidthM = 0.95;
+
 /// Where the habitat's land is: what the landscape needs from the habitat geometry. An O'Neill
 /// cylinder's valleys are described by the strips; a band of land running round the axis by
 /// `around`.
