@@ -36,6 +36,7 @@
 #include "StarshipSimulator/render/RenderTargets.h"
 #include "StarshipSimulator/render/ShaderLibrary.h"
 #include "StarshipSimulator/render/ShadowMap.h"
+#include "StarshipSimulator/render/passes/EyePass.h"
 #include "StarshipSimulator/render/passes/MarkerPass.h"
 #include "StarshipSimulator/render/passes/habitat_passes.h"
 #include "StarshipSimulator/render/passes/sky_passes.h"
@@ -85,7 +86,8 @@ struct SceneView
     std::optional<Mat4d>           partner;  // the partner cylinder: its frame -> the habitat frame
     std::span<const Marker>        markers;
     float                          exposure = 1.0F;
-    float                          grade    = 1.0F;  // strength of the painterly colour grade
+    EyeSettings                    eye;           // how it adapts to what is in view
+    float                          grade = 1.0F;  // strength of the painterly colour grade
     double                         animationSeconds = 0.0;  // real time, for ripples and the like
     // For the shadows: the habitat's shape, the beam that casts them (if any), how high the eye is
     // over the ground, and how finely to draw them.
@@ -215,6 +217,7 @@ private:
         [[nodiscard]] bool operator==(const KeptShadows&) const = default;
     };
     std::optional<KeptShadows> keptShadows_;
+    Vec3d                      lastEye_{0.0};  // the camera, last frame
     // Bound for the landscape when there are no settlements (an empty ground-map atlas).
     std::unique_ptr<GpuSettlements> noSettlements_;
     std::unique_ptr<Passes>         passes_;

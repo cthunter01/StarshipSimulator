@@ -98,13 +98,15 @@ TonemapPass::TonemapPass(SDL_GPUDevice* device, const ShaderLibrary& shaders,
 }
 
 void TonemapPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
-                       SDL_GPUTexture* hdrScene, float exposure, float grade) const
+                       SDL_GPUTexture* hdrScene, SDL_GPUTexture* eyeStops, float exposure,
+                       float grade) const
 {
     const gpu::TonemapUniforms uniforms{
         .params = Vec4f(exposure, encodeSrgb_ ? 1.0F : 0.0F, grade, 0.0F)};
-    const std::array<SDL_GPUTextureSamplerBinding, 2> bindings{{
+    const std::array<SDL_GPUTextureSamplerBinding, 3> bindings{{
         {.texture = hdrScene, .sampler = sampler_.get()},
         {.texture = gradeLut_.get(), .sampler = lutSampler_.get()},
+        {.texture = eyeStops, .sampler = sampler_.get()},
     }};
     SDL_BindGPUGraphicsPipeline(pass, pipeline_.get());
     SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), static_cast<Uint32>(bindings.size()));

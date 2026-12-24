@@ -41,6 +41,8 @@ struct Bookmark
     double                fovDeg     = 50.0;  // vertical
     std::optional<double> localHour;          // the habitat's clock; unset leaves the time alone
     std::string           weather;            // see weatherNamed(); empty leaves the weather alone
+    // How long the visit has lasted there: where the clouds and the trains are. Unset: go on.
+    std::optional<double> visitS;
 };
 
 /// The guided crossing between two of the bookmarks (see journey.h), and the landmark beside each:

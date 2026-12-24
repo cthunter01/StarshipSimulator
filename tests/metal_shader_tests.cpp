@@ -148,7 +148,7 @@ TEST(MetalShader, AllBuiltShadersTranslate)
     EXPECT_GE(translated, 30);
 }
 
-TEST(MetalShader, TonemapReadsItsTwoTexturesAndItsUniformsWhereSdlPutsThem)
+TEST(MetalShader, TonemapReadsItsThreeTexturesAndItsUniformsWhereSdlPutsThem)
 {
     const std::filesystem::path path =
         StarshipSimulator::pathFromUtf8(STARSHIPSIMULATOR_SHADER_DIR) / "tonemap.frag.spv";
@@ -162,8 +162,8 @@ TEST(MetalShader, TonemapReadsItsTwoTexturesAndItsUniformsWhereSdlPutsThem)
     const auto                   metal      = gpu::translateToMetal(words, reflection);
     ASSERT_TRUE(metal.has_value()) << metal.error();
     EXPECT_NE(metal->source.find("fragment "), std::string::npos);
-    EXPECT_EQ(indicesOf(metal->source, "texture"), (std::vector<std::uint32_t>{0, 1}));
-    EXPECT_EQ(indicesOf(metal->source, "sampler"), (std::vector<std::uint32_t>{0, 1}));
+    EXPECT_EQ(indicesOf(metal->source, "texture"), (std::vector<std::uint32_t>{0, 1, 2}));
+    EXPECT_EQ(indicesOf(metal->source, "sampler"), (std::vector<std::uint32_t>{0, 1, 2}));
     EXPECT_EQ(indicesOf(metal->source, "buffer"), (std::vector<std::uint32_t>{0}));
 }
 

@@ -281,7 +281,7 @@ TEST(SpirvReflect, AllBuiltShadersFollowTheSdlGpuLayout)
     EXPECT_GE(checked, 5);
 }
 
-TEST(SpirvReflect, TonemapShaderHasTwoTexturesAndOneUniformBlock)
+TEST(SpirvReflect, TonemapShaderHasThreeTexturesAndOneUniformBlock)
 {
     const std::filesystem::path path =
         StarshipSimulator::pathFromUtf8(STARSHIPSIMULATOR_SHADER_DIR) / "tonemap.frag.spv";
@@ -293,7 +293,7 @@ TEST(SpirvReflect, TonemapShaderHasTwoTexturesAndOneUniformBlock)
     const auto reflection = gpu::reflectSpirv(gpu::spirvWordsFromBytes(bytes).value());
     ASSERT_TRUE(reflection.has_value());
     EXPECT_EQ(reflection->stage, gpu::ShaderStage::FRAGMENT);
-    EXPECT_EQ(reflection->counts().samplers, 2U);  // the scene and the colour grade
+    EXPECT_EQ(reflection->counts().samplers, 3U);  // the scene, the colour grade, the eye
     EXPECT_EQ(reflection->counts().uniformBuffers, 1U);
 }
 

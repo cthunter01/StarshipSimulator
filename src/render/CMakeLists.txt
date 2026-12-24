@@ -20,6 +20,7 @@ add_library(StarshipSimulator_render STATIC
     texture.cpp
     upload.cpp
     passes/CloudPass.cpp
+    passes/EyePass.cpp
     passes/cover_passes.cpp
     passes/habitat_passes.cpp
     passes/light_passes.cpp

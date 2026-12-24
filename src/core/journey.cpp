@@ -21,6 +21,7 @@ constexpr double kClimbM         = 0.62;   // of the way to the axis: how straig
 constexpr double kOffAxisM       = 380.0;  // passes this far to one side of the axis
 constexpr double kLookFovDeg     = 50.0;
 constexpr double kFlyFovDeg      = 58.0;
+constexpr double kBackFovDeg     = 38.0;  // a longer lens, for the place one came from
 
 double ease(double t)
 {
@@ -217,7 +218,7 @@ Journey::Journey(const JourneyEnd& from, const JourneyEnd& to, const JourneyPace
     const JourneyPose arrived{
         .eye = to.eye, .orientation = facing(to.landmark - to.eye, upB), .fovDeg = kLookFovDeg};
     const JourneyPose lookingBack{
-        .eye = to.eye, .orientation = facing(from.landmark - to.eye, upB), .fovDeg = kFlyFovDeg};
+        .eye = to.eye, .orientation = facing(from.landmark - to.eye, upB), .fovDeg = kBackFovDeg};
     hold(arrived, pace.arriveS);
     turn(arrived, lookingBack, pace.lookBackS);
     hold(lookingBack, pace.stayS);

@@ -9,6 +9,8 @@ layout(set = 2, binding = 0) uniform sampler2D hdrScene;
 // Display colour -> graded colour: a size^3 table with its blue slices side by side.
 layout(set = 2, binding = 1) uniform sampler2D gradeLut;
 
+layout(set = 2, binding = 2) uniform sampler2D eyeStops;  // one pixel: adapt.frag
+
 // Must match StarshipSimulator::gpu::TonemapUniforms.
 layout(std140, set = 3, binding = 0) uniform Tonemap
 {
@@ -20,7 +22,8 @@ layout(location = 0) out vec4 outColor;
 
 void main()
 {
-    vec3 hdr = texture(hdrScene, inUv).rgb * tonemap.params.x;
+    vec3 hdr = texture(hdrScene, inUv).rgb * tonemap.params.x *
+               exp2(texelFetch(eyeStops, ivec2(0), 0).r);
     vec3 ldr = toneMapFilm(hdr);
     // The grade works on display (sRGB-encoded) colour.
     vec3  display = linearToSrgb(ldr);

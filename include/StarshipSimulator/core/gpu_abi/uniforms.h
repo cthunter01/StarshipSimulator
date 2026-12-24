@@ -234,6 +234,16 @@ struct alignas(16) TonemapUniforms
 };
 static_assert(sizeof(TonemapUniforms) == 16);
 
+/// How the eye adapts (shaders/adapt.frag, block "Eye").
+struct alignas(16) EyeUniforms
+{
+    // x: the meter's reading (stops) that needs no correction, y: how much of the difference is
+    // made up, z, w: at most this far down and up (stops)
+    Vec4f params{0.0F};
+    Vec4f pace{1.0F, 0.0F, 0.0F, 0.0F};  // x: how far to go this frame, y: the meter's top mipmap
+};
+static_assert(sizeof(EyeUniforms) == 32);
+
 /// Builds the per-frame uniforms for a camera and a render target size in pixels.
 [[nodiscard]] FrameUniforms makeFrameUniforms(const Camera& camera, std::uint32_t width,
                                               std::uint32_t height, double animationSeconds = 0.0);

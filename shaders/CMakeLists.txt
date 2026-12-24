@@ -49,6 +49,8 @@ StarshipSimulator_add_shaders(StarshipSimulator_shaders
         stone.frag
         stone.vert
         tonemap.frag
+        meter.frag
+        adapt.frag
         town.frag
         town_light.frag
         town_light.vert

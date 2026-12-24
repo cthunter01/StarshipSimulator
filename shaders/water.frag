@@ -33,7 +33,7 @@ layout(set = 2, binding = 7) uniform sampler2D solidMap;    // colour, and dista
 layout(location = 0) out vec4 outColor;
 
 const vec3 ABSORPTION = vec3(0.46, 0.115, 0.135);   // per metre: a clear lake below limestone hills
-const vec3 SCATTERING = vec3(0.010, 0.034, 0.032);  // light scattered back out by the water
+const vec3 SCATTERING = vec3(0.0042, 0.0150, 0.0150);  // light scattered back out by the water
 
 // The wind's work at a place: its slope variance (mean square), in moving cat's paws with calm
 // lanes between, and calmer in the lee of the shore.
@@ -43,7 +43,7 @@ float windVariance(vec2 uv, float t, float shore)
     float gust  = 0.5 + 0.62 * gradientNoise((uv - drift) / vec2(118.0, 67.0)).x +
                  0.34 * gradientNoise((uv - 1.7 * drift) / 31.0).x;
     float lee   = smoothstep(0.0, 45.0, -shore);
-    return mix(0.0014, 0.0175, smoothstep(0.18, 0.86, gust) * (0.25 + 0.75 * lee));
+    return mix(0.0005, 0.0105, smoothstep(0.24, 0.92, gust) * (0.25 + 0.75 * lee));
 }
 
 // The slope of the waves big enough to see, and what variance is left in those that are not.

@@ -1067,6 +1067,10 @@ void Application::applyBookmark(const Bookmark& mark)
     {
         holdWeather(mark.weather);
     }
+    if (mark.visitS)
+    {
+        animationSeconds_ = *mark.visitS;
+    }
     status_ = mark.caption;
     say(mark.caption);
 }
@@ -1885,6 +1889,18 @@ double Application::autoExposure() const
            std::lerp(1.0, kDayExposure, std::min(daylight, 1.0));
 }
 
+/// By day the eye also adapts to what it looks at: down among the trees or up at the clouds. After
+/// dark autoExposure() knows best, and a lit window must not dim the stars.
+EyeSettings Application::eyeSettings() const
+{
+    const double day = std::clamp(daylightFactor(mirrorAngle()), 0.0, 1.0);
+    return {.exposure     = static_cast<float>(autoExposure()),
+            .strength     = hudSettings_.autoExposure ? static_cast<float>(0.62 * day) : 0.0F,
+            .stopsDown    = 0.5F,
+            .stopsUp      = 1.0F,
+            .frameSeconds = static_cast<float>(frameSeconds_)};
+}
+
 std::optional<SkyLabel> Application::skyLabel() const
 {
     if (!identified_ || identifiedAge_ > kLabelSeconds + kLabelFadeSeconds)
@@ -2697,6 +2713,7 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
                                          : std::nullopt,
         .markers  = shapes,
         .exposure = static_cast<float>(static_cast<double>(hudSettings_.exposure) * autoExposure()),
+        .eye      = eyeSettings(),
         .grade    = hudSettings_.grade,
         .animationSeconds = animationSeconds_,
         .geometry         = geometry_.get(),
@@ -2793,6 +2810,7 @@ int Application::run()
             options_.capturePath ? kCaptureStepSeconds : static_cast<double>(now - previous) * 1e-9;
         previous = now;
         updateStats(realSeconds);
+        frameSeconds_   = realSeconds;
         captionSeconds_ = std::max(captionSeconds_ - realSeconds, 0.0);
         viewRoll_       = std::copysign(
             std::max(std::abs(viewRoll_) - (rollBack(viewRoll_) * realSeconds), 0.0), viewRoll_);

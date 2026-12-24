@@ -46,6 +46,7 @@
 #include "StarshipSimulator/render/RenderTargets.h"
 #include "StarshipSimulator/render/ShadowMap.h"
 #include "StarshipSimulator/render/passes/CloudPass.h"
+#include "StarshipSimulator/render/passes/EyePass.h"
 #include "StarshipSimulator/render/passes/MarkerPass.h"
 #include "StarshipSimulator/render/passes/TonemapPass.h"
 #include "StarshipSimulator/render/passes/cover_passes.h"
@@ -85,6 +86,7 @@ struct Renderer::Passes
     MarkerPass           markers;
     HillShadowPass       hillShadow;
     AmbientOcclusionPass occlusion;
+    EyePass              eye;
     TonemapPass          tonemap;
     GpuGraphicsPipeline exposure;  // copies the scene into the long exposure, keeping the brightest
     GpuSampler          exposureSampler;
@@ -115,6 +117,7 @@ GpuSampler createClampSampler(SDL_GPUDevice* device)
 }
 
 constexpr double kPropRange    = 400.0;   // m: props farther away are too small to see
+constexpr double kCutM         = 60.0;    // farther than anything flies in a frame
 constexpr double kTransitRange = 9000.0;  // each stretch of track knows how far off it shows
 
 std::optional<SDL_PixelFormat> pixelFormatOf(SDL_GPUTextureFormat format)
@@ -206,6 +209,7 @@ std::unique_ptr<Renderer::Passes> Renderer::createPasses() const
         .markers    = MarkerPass(device, shaders_, formats),
         .hillShadow = HillShadowPass(device, shaders_),
         .occlusion  = AmbientOcclusionPass(device, shaders_, formats),
+        .eye        = EyePass(device, shaders_),
         .tonemap    = TonemapPass(device, shaders_, device_->swapchainFormat()),
         .exposure =
             [&] {
@@ -327,6 +331,10 @@ FrameResult Renderer::renderFrame(const SceneView& view, const FrameOptions& opt
     }
     drawScene(commands, view, sceneWidth, sceneHeight, result);
     SDL_GPUTexture* shown = accumulate(commands, options, sceneWidth, sceneHeight);
+    // A view more than a few strides from the last one is a new place: no adapting to be watched.
+    const bool cut = glm::distance(view.camera.position, lastEye_) > kCutM;
+    lastEye_       = view.camera.position;
+    passes_->eye.adapt(commands, shown, view.eye, cut);
     drawDisplay(commands, swapchain, view, options.ui, shown);
     result.presented = true;
 
@@ -732,7 +740,7 @@ void Renderer::drawDisplay(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* targe
         .store_op = SDL_GPU_STOREOP_STORE,
     };
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(commands, &color, 1, nullptr);
-    passes_->tonemap.draw(commands, pass, source, view.exposure, view.grade);
+    passes_->tonemap.draw(commands, pass, source, passes_->eye.stops(), view.exposure, view.grade);
     if (ui != nullptr)
     {
         ImGui_ImplSDLGPU3_RenderDrawData(ui, commands, pass);

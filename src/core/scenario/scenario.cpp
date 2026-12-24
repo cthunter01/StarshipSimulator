@@ -640,7 +640,7 @@ void readBookmarks(TableReader& top, Scenario& scenario, std::optional<ScenarioE
     {
         TableReader reader(*table, "bookmarks", error);
         reader.allowOnly({"name", "caption", "along_m", "across_m", "above_m", "heading_deg",
-                          "pitch_deg", "fov_deg", "local_hour", "weather"});
+                          "pitch_deg", "fov_deg", "local_hour", "weather", "visit_s"});
         Bookmark& mark = scenario.bookmarks.emplace_back();
         reader.read("name", mark.name);
         reader.read("caption", mark.caption);
@@ -657,13 +657,19 @@ void readBookmarks(TableReader& top, Scenario& scenario, std::optional<ScenarioE
             mark.localHour = hour;
         }
         reader.read("weather", mark.weather);
+        double visit = -1.0;
+        reader.read("visit_s", visit);
+        if (table->contains("visit_s"))
+        {
+            mark.visitS = visit;
+        }
         if (mark.name.empty() || mark.aboveM < 0.0 || std::abs(mark.pitchDeg) > 90.0 ||
             mark.fovDeg < 10.0 || mark.fovDeg > 120.0 ||
-            (mark.localHour && (hour < 0.0 || hour >= 24.0)))
+            (mark.localHour && (hour < 0.0 || hour >= 24.0)) || (mark.visitS && visit < 0.0))
         {
             reader.fail(
                 "a bookmark needs a name, a height of 0 or more, a pitch within 90 degrees, "
-                "a field of view of 10..120 and an hour of 0..24",
+                "a field of view of 10..120, an hour of 0..24 and a visit of 0 seconds or more",
                 reader.line());
         }
     }
@@ -1196,6 +1202,10 @@ std::string serializeScenario(const Scenario& scenario)
         if (!mark.weather.empty())
         {
             out += std::format("weather = {}\n", tomlString(mark.weather));
+        }
+        if (mark.visitS)
+        {
+            out += std::format("visit_s = {}\n", number(*mark.visitS));
         }
     }
     if (scenario.journey)

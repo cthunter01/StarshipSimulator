@@ -196,6 +196,7 @@ private:
     void                       lookOut(Vec3d directionEqj, std::string_view name);
     [[nodiscard]] double       mirrorAngle() const;  // radians
     [[nodiscard]] double       autoExposure() const;
+    [[nodiscard]] EyeSettings  eyeSettings() const;
     [[nodiscard]] SkyModel     skyModel() const;
     [[nodiscard]] AlmanacState almanacState() const;
     /// How big a picture taken now would come out, in pixels.
@@ -293,6 +294,7 @@ private:
     double                       journeySeconds_ = 0.0;
     JourneyPose                  journeyPose_;
     double                       viewRoll_ = 0.0;  // of the camera (radians), always easing to 0
+    double                       frameSeconds_ = 0.0;  // real time since the last frame
 
     HudSettings   hudSettings_;
     EditorState   editor_;
