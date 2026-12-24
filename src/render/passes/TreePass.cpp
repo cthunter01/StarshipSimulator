@@ -144,23 +144,22 @@ TreePass::TreePass(SDL_GPUDevice* device, const ShaderLibrary& shaders, const Sc
     far.depth               = DepthMode::TEST_WRITE;
     canopy_                 = createPipeline(device, far, "tree canopy");
 
-    description.vertexShader      = shadowVertex.get();
-    description.fragmentShader    = shadowBark.get();
-    description.colorFormat       = SDL_GPU_TEXTUREFORMAT_INVALID;
-    description.depthFormat       = ShadowMap::kFormat;
-    description.samples           = SDL_GPU_SAMPLECOUNT_1;
-    description.cull              = SDL_GPU_CULLMODE_NONE;
-    description.depth             = DepthMode::SHADOW_WRITE;
-    description.depthBiasConstant = 2.0F;
-    description.depthBiasSlope    = 2.0F;
-    shadowBark_                   = createPipeline(device, description, "tree shadow");
-    description.fragmentShader    = shadowLeaves.get();
-    shadowLeaves_                 = createPipeline(device, description, "leaf shadow");
-    description.vertexShader      = canopyShadowVertex.get();
-    description.fragmentShader    = canopyShadow.get();
-    description.vertexBuffers     = std::span(&kCanopyBuffer, 1);
-    description.vertexAttributes  = kCanopyAttributes;
-    shadowCanopy_                 = createPipeline(device, description, "canopy shadow");
+    description.vertexShader     = shadowVertex.get();
+    description.fragmentShader   = shadowBark.get();
+    description.colorFormat      = SDL_GPU_TEXTUREFORMAT_INVALID;
+    description.depthFormat      = ShadowMap::kFormat;
+    description.samples          = SDL_GPU_SAMPLECOUNT_1;
+    description.cull             = SDL_GPU_CULLMODE_NONE;
+    description.depth            = DepthMode::SHADOW_WRITE;
+    description.depthBiasSlope   = kShadowSlopeBias;
+    shadowBark_                  = createPipeline(device, description, "tree shadow");
+    description.fragmentShader   = shadowLeaves.get();
+    shadowLeaves_                = createPipeline(device, description, "leaf shadow");
+    description.vertexShader     = canopyShadowVertex.get();
+    description.fragmentShader   = canopyShadow.get();
+    description.vertexBuffers    = std::span(&kCanopyBuffer, 1);
+    description.vertexAttributes = kCanopyAttributes;
+    shadowCanopy_                = createPipeline(device, description, "canopy shadow");
 }
 
 DrawStats TreePass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,

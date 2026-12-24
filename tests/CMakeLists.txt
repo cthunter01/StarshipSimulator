@@ -25,6 +25,7 @@ add_executable(StarshipSimulator_tests
     procgen_tests.cpp
     scenario_tests.cpp
     settlements_tests.cpp
+    shadow_cascades_tests.cpp
     SimClockTests.cpp
     SoundscapeTests.cpp
     sphere_tests.cpp

@@ -5,11 +5,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <expected>
 #include <filesystem>
 #include <format>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -26,7 +28,9 @@
 
 #include "StarshipSimulator/core/Frustum.h"
 #include "StarshipSimulator/core/camera.h"
+#include "StarshipSimulator/core/gpu_abi/shadow_cascades.h"
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
+#include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/buildings.h"
 #include "StarshipSimulator/core/procgen/clouds.h"
@@ -46,6 +50,7 @@
 #include "StarshipSimulator/render/passes/TonemapPass.h"
 #include "StarshipSimulator/render/passes/cover_passes.h"
 #include "StarshipSimulator/render/passes/habitat_passes.h"
+#include "StarshipSimulator/render/passes/light_passes.h"
 #include "StarshipSimulator/render/passes/sky_passes.h"
 #include "StarshipSimulator/render/passes/town_passes.h"
 #include "StarshipSimulator/render/pipeline.h"
@@ -57,28 +62,30 @@ namespace StarshipSimulator
 
 struct Renderer::Passes
 {
-    MilkyWayPass        milkyWay;
-    StarPass            stars;
-    PlanetPass          planets;
-    BodyPass            bodies;
-    HullPass            hull;
-    LandscapePass       landscape;
-    CoverPass           cover;
-    CloudPass           clouds;
-    BirdPass            birds;
-    RainPass            rain;
-    WaterPass           water;
-    TreePass            trees;
-    BuildingPass        buildings;
-    TownLightPass       lampLight;
-    PropPass            props;
-    PeoplePass          people;
-    TransitPass         transit;
-    TerrainPass         terrain;
-    MirrorPass          mirrors;
-    GlassPass           glass;
-    MarkerPass          markers;
-    TonemapPass         tonemap;
+    MilkyWayPass         milkyWay;
+    StarPass             stars;
+    PlanetPass           planets;
+    BodyPass             bodies;
+    HullPass             hull;
+    LandscapePass        landscape;
+    CoverPass            cover;
+    CloudPass            clouds;
+    BirdPass             birds;
+    RainPass             rain;
+    WaterPass            water;
+    TreePass             trees;
+    BuildingPass         buildings;
+    TownLightPass        lampLight;
+    PropPass             props;
+    PeoplePass           people;
+    TransitPass          transit;
+    TerrainPass          terrain;
+    MirrorPass           mirrors;
+    GlassPass            glass;
+    MarkerPass           markers;
+    HillShadowPass       hillShadow;
+    AmbientOcclusionPass occlusion;
+    TonemapPass          tonemap;
     GpuGraphicsPipeline exposure;  // copies the scene into the long exposure, keeping the brightest
     GpuSampler          exposureSampler;
     GpuSampler          solidSampler;
@@ -159,7 +166,7 @@ Renderer::Renderer(GpuDevice& device, std::filesystem::path shaderDirectory,
     shaders_(device.get(), std::move(shaderDirectory)),
     targets_(device.get(), chooseSceneFormats(device.get(), SDL_GPU_SAMPLECOUNT_4)),
     skyTextures_(device.get()),
-    shadowMap_(device.get(), kShadowMapResolution),
+    shadowMap_(device.get(), gpu::ShadowSettings{}.resolution),
     noSettlements_(std::make_unique<GpuSettlements>(device.get(), std::span<const SettlementMesh>(),
                                                     Settlements{})),
     passes_(createPasses())
@@ -176,28 +183,30 @@ std::unique_ptr<Renderer::Passes> Renderer::createPasses() const
     SDL_GPUDevice*      device  = device_->get();
     const SceneFormats& formats = targets_.formats();
     return std::make_unique<Passes>(Passes{
-        .milkyWay  = MilkyWayPass(device, shaders_, formats),
-        .stars     = StarPass(device, shaders_, formats, stars_),
-        .planets   = PlanetPass(device, shaders_, formats),
-        .bodies    = BodyPass(device, shaders_, formats),
-        .hull      = HullPass(device, shaders_, formats),
-        .landscape = LandscapePass(device, shaders_, formats),
-        .cover     = CoverPass(device, shaders_, formats),
-        .clouds    = CloudPass(device, shaders_, formats),
-        .birds     = BirdPass(device, shaders_, formats),
-        .rain      = RainPass(device, shaders_, formats),
-        .water     = WaterPass(device, shaders_, formats),
-        .trees     = TreePass(device, shaders_, formats),
-        .buildings = BuildingPass(device, shaders_, formats),
-        .lampLight = TownLightPass(device, shaders_, formats),
-        .props     = PropPass(device, shaders_, formats),
-        .people    = PeoplePass(device, shaders_, formats),
-        .transit   = TransitPass(device, shaders_, formats),
-        .terrain   = TerrainPass(device, shaders_, formats),
-        .mirrors   = MirrorPass(device, shaders_, formats),
-        .glass     = GlassPass(device, shaders_, formats),
-        .markers   = MarkerPass(device, shaders_, formats),
-        .tonemap   = TonemapPass(device, shaders_, device_->swapchainFormat()),
+        .milkyWay   = MilkyWayPass(device, shaders_, formats),
+        .stars      = StarPass(device, shaders_, formats, stars_),
+        .planets    = PlanetPass(device, shaders_, formats),
+        .bodies     = BodyPass(device, shaders_, formats),
+        .hull       = HullPass(device, shaders_, formats),
+        .landscape  = LandscapePass(device, shaders_, formats),
+        .cover      = CoverPass(device, shaders_, formats),
+        .clouds     = CloudPass(device, shaders_, formats),
+        .birds      = BirdPass(device, shaders_, formats),
+        .rain       = RainPass(device, shaders_, formats),
+        .water      = WaterPass(device, shaders_, formats),
+        .trees      = TreePass(device, shaders_, formats),
+        .buildings  = BuildingPass(device, shaders_, formats),
+        .lampLight  = TownLightPass(device, shaders_, formats),
+        .props      = PropPass(device, shaders_, formats),
+        .people     = PeoplePass(device, shaders_, formats),
+        .transit    = TransitPass(device, shaders_, formats),
+        .terrain    = TerrainPass(device, shaders_, formats),
+        .mirrors    = MirrorPass(device, shaders_, formats),
+        .glass      = GlassPass(device, shaders_, formats),
+        .markers    = MarkerPass(device, shaders_, formats),
+        .hillShadow = HillShadowPass(device, shaders_),
+        .occlusion  = AmbientOcclusionPass(device, shaders_, formats),
+        .tonemap    = TonemapPass(device, shaders_, device_->swapchainFormat()),
         .exposure =
             [&] {
                 const GpuShader     vertex   = shaders_.load("fullscreen.vert");
@@ -341,20 +350,29 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
         gpu::makeFrameUniforms(view.camera, width, height, view.animationSeconds);
     const Mat4d viewProjection = cameraRelativeViewProjection(
         view.camera, static_cast<double>(width) / static_cast<double>(height));
-    const Frustum      frustum(viewProjection);
-    const HabitatFrame habitatFrame{.frame          = &frame,
-                                    .habitat        = &view.habitat,
-                                    .viewProjection = viewProjection,
-                                    .camera         = view.camera.position,
-                                    .frustum        = &frustum,
-                                    .clouds         = &view.clouds,
-                                    .shadow         = &view.shadow,
-                                    .shadowMap      = shadowMap_.texture(),
-                                    .shadowSampler  = shadowMap_.sampler(),
-                                    .cloudMap       = passes_->clouds.shade(),
-                                    .cloudSampler   = passes_->clouds.shadeSampler(),
-                                    .solid          = targets_.solid(),
-                                    .solidSampler   = passes_->solidSampler.get()};
+    const Frustum frustum(viewProjection);
+    uploadPerFrameData(commands, view, frustum, height);
+    passes_->clouds.prepare(commands, frame, view.habitat, view.clouds);
+    const gpu::ShadowUniforms shadow = drawShadows(commands, view, frame);
+    const HabitatFrame        habitatFrame{.frame          = &frame,
+                                           .habitat        = &view.habitat,
+                                           .viewProjection = viewProjection,
+                                           .camera         = view.camera.position,
+                                           .frustum        = &frustum,
+                                           .clouds         = &view.clouds,
+                                           .shadow         = &shadow,
+                                           .shadowMap      = shadowMap_.texture(),
+                                           .shadowSampler  = shadowMap_.sampler(),
+                                           .cloudMap       = passes_->clouds.shade(),
+                                           .cloudSampler   = passes_->clouds.shadeSampler(),
+                                           .solid          = targets_.solid(),
+                                           .solidSampler   = passes_->solidSampler.get()};
+    if (view.landscape != nullptr && view.cover != nullptr)
+    {
+        passes_->cover.place(commands, *view.cover, *view.landscape,
+                             view.settlements != nullptr ? *view.settlements : *noSettlements_,
+                             habitatFrame);
+    }
 
     const bool                   msaa = targets_.multisampled();
     const SDL_GPUColorTargetInfo color{
@@ -375,15 +393,6 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
         .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
         .cycle            = true,
     };
-    uploadPerFrameData(commands, view, frustum, height);
-    passes_->clouds.prepare(commands, frame, view.habitat, view.clouds);
-    if (view.landscape != nullptr && view.cover != nullptr)
-    {
-        passes_->cover.place(commands, *view.cover, *view.landscape,
-                             view.settlements != nullptr ? *view.settlements : *noSettlements_,
-                             habitatFrame);
-    }
-    drawShadows(commands, view, frame);
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(commands, &color, 1, &depth);
 
     // Outside, from far to near: the sky at infinity, then the partner cylinder.
@@ -416,7 +425,7 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
             passes_->birds.draw(commands, pass, *view.birds, habitatFrame);
         }
         passes_->markers.draw(commands, pass, viewProjection, view.camera.position, view.markers);
-        pass = beginSeeThrough(commands, pass, &habitatFrame);
+        pass = beginSeeThrough(commands, pass, view, habitatFrame);
         if (view.landscape != nullptr)
         {
             passes_->water.draw(commands, pass, *view.landscape, habitatFrame);
@@ -435,7 +444,7 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
     else
     {
         passes_->markers.draw(commands, pass, viewProjection, view.camera.position, view.markers);
-        pass = beginSeeThrough(commands, pass, nullptr);
+        pass = beginSeeThrough(commands, pass, view, habitatFrame);
     }
     SDL_EndGPURenderPass(pass);
 }
@@ -444,8 +453,8 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
 /// same targets, with the solid picture now readable (RenderTargets::solid). In a habitat the
 /// clouds are worked out in between, as far as the solid picture lets one see.
 SDL_GPURenderPass* Renderer::beginSeeThrough(SDL_GPUCommandBuffer* commands,
-                                             SDL_GPURenderPass*    solidPass,
-                                             const HabitatFrame*   habitatFrame)
+                                             SDL_GPURenderPass* solidPass, const SceneView& view,
+                                             const HabitatFrame& habitatFrame)
 {
     SDL_EndGPURenderPass(solidPass);
     const bool msaa = targets_.multisampled();
@@ -457,10 +466,15 @@ SDL_GPURenderPass* Renderer::beginSeeThrough(SDL_GPUCommandBuffer* commands,
         SDL_CopyGPUTextureToTexture(copy, &from, &to, targets_.width(), targets_.height(), 1, true);
         SDL_EndGPUCopyPass(copy);
     }
-    if (habitatFrame != nullptr)
+    const bool inHabitat = view.world != nullptr;
+    if (inHabitat)
     {
-        passes_->clouds.march(commands, *habitatFrame, targets_.width(), targets_.height());
+        passes_->clouds.march(commands, habitatFrame, targets_.width(), targets_.height());
     }
+    const float strength  = view.quality.ambientOcclusion;
+    const bool  occlusion = inHabitat && strength > 0.0F &&
+                            passes_->occlusion.prepare(commands, habitatFrame, targets_.width(),
+                                                       targets_.height(), strength);
     const SDL_GPUColorTargetInfo color{
         .texture               = targets_.color(),
         .load_op               = SDL_GPU_LOADOP_LOAD,
@@ -475,7 +489,12 @@ SDL_GPURenderPass* Renderer::beginSeeThrough(SDL_GPUCommandBuffer* commands,
         .stencil_load_op  = SDL_GPU_LOADOP_DONT_CARE,
         .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
     };
-    return SDL_BeginGPURenderPass(commands, &color, 1, &depth);
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(commands, &color, 1, &depth);
+    if (occlusion)
+    {
+        passes_->occlusion.apply(commands, pass, habitatFrame);
+    }
+    return pass;
 }
 
 DrawStats Renderer::drawLand(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
@@ -614,56 +633,94 @@ SDL_GPUTexture* Renderer::accumulate(SDL_GPUCommandBuffer* commands, const Frame
     return trails_.get();
 }
 
-void Renderer::drawShadows(SDL_GPUCommandBuffer* commands, const SceneView& view,
-                           const gpu::FrameUniforms& frame)
+gpu::ShadowUniforms Renderer::drawShadows(SDL_GPUCommandBuffer* commands, const SceneView& view,
+                                          const gpu::FrameUniforms& frame)
 {
-    // Always cleared, so receivers can sample it even when no trees cast shadows.
-    const SDL_GPUDepthStencilTargetInfo target{
-        .texture          = shadowMap_.texture(),
-        .clear_depth      = 1.0F,
-        .load_op          = SDL_GPU_LOADOP_CLEAR,
-        .store_op         = SDL_GPU_STOREOP_STORE,
-        .stencil_load_op  = SDL_GPU_LOADOP_DONT_CARE,
-        .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
-        .cycle            = true,
-    };
-    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(commands, nullptr, 0, &target);
-    if (view.shadow.params.x > 0.5F)
+    const gpu::ShadowSettings& settings = view.quality.shadows;
+    if (settings.resolution != shadowMap_.resolution())
     {
-        gpu::FrameUniforms light = frame;
-        light.viewProjection     = view.shadow.lightFromCameraRelative;
-        // Things just outside the box can still throw shadows into it.
-        const double reach = static_cast<double>(view.shadow.params.z) * kShadowMapResolution;
-        if (view.trees != nullptr)
-        {
-            passes_->trees.drawShadow(
-                commands, pass, *view.trees,
-                view.trees->selectCasters(view.camera.position,
-                                          Frustum(Mat4d(view.shadow.lightFromCameraRelative)),
-                                          GpuTrees::kModelShadowsM),
-                light);
-        }
-        if (view.settlements != nullptr)
-        {
-            const Mat4d   lightMatrix(view.shadow.lightFromCameraRelative);
-            const Frustum lightFrustum(lightMatrix);
-            passes_->buildings.drawShadow(commands, pass, *view.settlements, lightMatrix,
-                                          lightFrustum, view.camera.position, reach);
-        }
-        if (view.props != nullptr)
-        {
-            passes_->props.drawShadow(commands, pass, *view.props, light);
-        }
-        if (view.people != nullptr)
-        {
-            passes_->people.drawShadow(commands, pass, *view.people, light, view.habitat);
-        }
-        if (view.transit != nullptr)
-        {
-            passes_->transit.drawShadow(commands, pass, *view.transit, light);
-        }
+        shadowMap_.resize(settings.resolution);
+        keptShadows_.reset();
     }
-    SDL_EndGPURenderPass(pass);
+    if (!view.shadowLight || view.geometry == nullptr)
+    {
+        keptShadows_.reset();  // by the next light, what stood there may be gone
+        return {};             // no light, no shadows: the shaders will not look at the maps
+    }
+    const gpu::ShadowLight&  light  = *view.shadowLight;
+    const Vec3d&             camera = view.camera.position;
+    const gpu::ShadowWindows windows =
+        gpu::fitShadowWindows(light,
+                              {.position     = camera,
+                               .forward      = view.camera.orientation * Vec3d(0.0, 0.0, -1.0),
+                               .aboveGroundM = view.eyeAboveGroundM},
+                              settings);
+
+    // The farthest cascade and the hills' shade hold only what never moves. They are drawn when the
+    // light has moved on, or when that cascade's window has taken one of its long steps.
+    const KeptShadows wanted{.trees       = view.trees,
+                             .settlements = view.settlements,
+                             .landscape   = view.landscape,
+                             .light       = light,
+                             .window      = windows.back()};
+    if (view.landscape != nullptr && (!keptShadows_ || !(keptShadows_->light == light) ||
+                                      keptShadows_->landscape != view.landscape))
+    {
+        SDL_GPURenderPass* pass = shadowMap_.begin(commands, ShadowMap::kHillLayer);
+        passes_->hillShadow.draw(commands, pass, *view.landscape, view.habitat, light.window);
+        SDL_EndGPURenderPass(pass);
+    }
+    for (std::size_t i = 0; i < gpu::kShadowCascades; ++i)
+    {
+        if (i + 1 == gpu::kShadowCascades && keptShadows_ == wanted)
+        {
+            continue;
+        }
+        const Mat4d        matrix = gpu::shadowViewProjection(light, windows.at(i), camera);
+        gpu::FrameUniforms seen   = frame;
+        seen.viewProjection       = Mat4f(matrix);
+        SDL_GPURenderPass* pass   = shadowMap_.begin(commands, static_cast<std::uint32_t>(i));
+        drawCasters(commands, pass, view, seen, Frustum(matrix), i);
+        SDL_EndGPURenderPass(pass);
+    }
+    keptShadows_ = wanted;
+    return gpu::makeShadowUniforms(light, windows, settings, *view.geometry, camera);
+}
+
+/// Everything that throws a shadow in one cascade. Props and people only do so close by, and the
+/// farthest cascade leaves out what moves.
+void Renderer::drawCasters(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                           const SceneView& view, const gpu::FrameUniforms& light,
+                           const Frustum& lightFrustum, std::size_t cascade)
+{
+    const bool   close  = cascade < 2;
+    const bool   moving = cascade + 1 < gpu::kShadowCascades;
+    const Vec3d& camera = view.camera.position;
+    if (view.trees != nullptr)
+    {
+        const double detailEnd = moving ? GpuTrees::kModelShadowsM : 0.0;
+        passes_->trees.drawShadow(commands, pass, *view.trees,
+                                  view.trees->selectCasters(camera, lightFrustum, detailEnd),
+                                  light);
+    }
+    if (view.settlements != nullptr)
+    {
+        passes_->buildings.drawShadow(commands, pass, *view.settlements,
+                                      Mat4d(light.viewProjection), lightFrustum, camera,
+                                      std::numeric_limits<double>::max());
+    }
+    if (view.props != nullptr && close)
+    {
+        passes_->props.drawShadow(commands, pass, *view.props, light);
+    }
+    if (view.people != nullptr && close)
+    {
+        passes_->people.drawShadow(commands, pass, *view.people, light, view.habitat);
+    }
+    if (view.transit != nullptr && moving)
+    {
+        passes_->transit.drawShadow(commands, pass, *view.transit, light);
+    }
 }
 
 void Renderer::drawDisplay(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* target,

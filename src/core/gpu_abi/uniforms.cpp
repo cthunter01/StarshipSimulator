@@ -261,31 +261,6 @@ LandscapeUniforms makeLandscapeUniforms(const TerrainGrid&               grid,
     return uniforms;
 }
 
-ShadowUniforms makeShadowUniforms(const Vec3d& cameraPosition, const Vec3d& towardSun, int window,
-                                  double halfExtentM, std::uint32_t resolution)
-{
-    constexpr double kDepthHalfRangeM = 1500.0;  // casters this far toward the sun still count
-    const Vec3d      travel           = -glm::normalize(towardSun);  // the way the light goes
-    const Vec3d helper = std::abs(travel.z) < 0.9 ? Vec3d(0.0, 0.0, 1.0) : Vec3d(1.0, 0.0, 0.0);
-    const Vec3d right  = glm::normalize(glm::cross(travel, helper));
-    const Vec3d up     = glm::cross(right, travel);
-
-    // Keep the texel grid fixed in the habitat: shift the box by the camera's sub-texel offset.
-    const double texel  = 2.0 * halfExtentM / static_cast<double>(resolution);
-    const double alongR = glm::dot(cameraPosition, right);
-    const double alongU = glm::dot(cameraPosition, up);
-    const Vec3d  centre = -((alongR - (std::floor(alongR / texel) * texel)) * right) -
-                          ((alongU - (std::floor(alongU / texel) * texel)) * up);
-
-    const Mat4d view       = glm::lookAt(centre - (travel * kDepthHalfRangeM), centre, up);
-    const Mat4d projection = glm::ortho(-halfExtentM, halfExtentM, -halfExtentM, halfExtentM, 0.0,
-                                        2.0 * kDepthHalfRangeM);
-    ShadowUniforms shadow;
-    shadow.lightFromCameraRelative = Mat4f(projection * view);
-    shadow.params = Vec4f(Vec4d(1.0, window, texel, 0.6 / (2.0 * kDepthHalfRangeM)));
-    return shadow;
-}
-
 BodyUniforms makeBodyUniforms(const astro::VisibleBody& body, const Mat3d& habitatFromInertial,
                               const LightingSettings& lighting)
 {

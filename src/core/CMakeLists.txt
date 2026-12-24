@@ -19,6 +19,7 @@ add_library(StarshipSimulator_core STATIC
     gpu_abi/color_grade.cpp
     gpu_abi/ground_atlas.cpp
     gpu_abi/metal_shader.cpp
+    gpu_abi/shadow_cascades.cpp
     gpu_abi/spirv_reflect.cpp
     gpu_abi/uniforms.cpp
     habitat/cloud_deck.cpp

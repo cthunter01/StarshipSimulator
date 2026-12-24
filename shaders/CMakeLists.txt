@@ -8,6 +8,10 @@ StarshipSimulator_add_shaders(StarshipSimulator_shaders
         body.vert
         building.frag
         accumulate.frag
+        ao.frag
+        ao_apply.frag
+        ao_blur.frag
+        ao_distance.frag
         bird.frag
         bird.vert
         cloud_composite.frag
@@ -23,6 +27,7 @@ StarshipSimulator_add_shaders(StarshipSimulator_shaders
         glass.frag
         grass.vert
         habitat.frag
+        hill_shadow.frag
         hull.frag
         landscape.frag
         landscape.vert

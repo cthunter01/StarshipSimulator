@@ -13,7 +13,9 @@
 
 #include "StarshipSimulator/core/assets/assets.h"
 #include "StarshipSimulator/core/camera.h"
+#include "StarshipSimulator/core/gpu_abi/shadow_cascades.h"
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
+#include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/clouds.h"
 #include "StarshipSimulator/core/procgen/ground_cover.h"
@@ -30,6 +32,7 @@
 #include "StarshipSimulator/render/GpuTransit.h"
 #include "StarshipSimulator/render/GpuTrees.h"
 #include "StarshipSimulator/render/GpuWorld.h"
+#include "StarshipSimulator/render/LightQuality.h"
 #include "StarshipSimulator/render/RenderTargets.h"
 #include "StarshipSimulator/render/ShaderLibrary.h"
 #include "StarshipSimulator/render/ShadowMap.h"
@@ -74,7 +77,6 @@ struct SceneView
     GpuTransit*                    transit = nullptr;  // the tramway
     std::span<const Tram>          trams;
     CoverSettings                  coverTuning;  // how much grass and such, and the wind in it
-    gpu::ShadowUniforms            shadow;       // the trees' shadow map (params.x = 0: none)
     gpu::HabitatUniforms           habitat;
     gpu::CloudUniforms             clouds;  // the passing shower
     gpu::SkyUniforms               sky;
@@ -85,6 +87,12 @@ struct SceneView
     float                          exposure = 1.0F;
     float                          grade    = 1.0F;  // strength of the painterly colour grade
     double                         animationSeconds = 0.0;  // real time, for ripples and the like
+    // For the shadows: the habitat's shape, the beam that casts them (if any), how high the eye is
+    // over the ground, and how finely to draw them.
+    const HabitatGeometry*          geometry = nullptr;
+    std::optional<gpu::ShadowLight> shadowLight;
+    double                          eyeAboveGroundM = 1.7;
+    LightQuality                    quality;
 };
 
 /// The sky's images, decoded on the CPU. Missing ones keep their placeholders.
@@ -159,7 +167,8 @@ private:
     [[nodiscard]] std::unique_ptr<Passes> createPasses() const;
     [[nodiscard]] SDL_GPURenderPass*      beginSeeThrough(SDL_GPUCommandBuffer* commands,
                                                           SDL_GPURenderPass*    solidPass,
-                                                          const HabitatFrame*   habitatFrame);
+                                                          const SceneView&      view,
+                                                          const HabitatFrame&   habitatFrame);
     void drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, std::uint32_t width,
                    std::uint32_t height, FrameResult& result);
     /// The inside of the habitat: terrain, buildings, props and trees.
@@ -170,8 +179,12 @@ private:
     /// Adds this frame to the long exposure and returns what the display should show.
     SDL_GPUTexture* accumulate(SDL_GPUCommandBuffer* commands, const FrameOptions& options,
                                std::uint32_t width, std::uint32_t height);
-    void            drawShadows(SDL_GPUCommandBuffer* commands, const SceneView& view,
-                                const gpu::FrameUniforms& frame);
+    /// Draws the sun's shadow maps and returns what the shaders need to read them.
+    gpu::ShadowUniforms drawShadows(SDL_GPUCommandBuffer* commands, const SceneView& view,
+                                    const gpu::FrameUniforms& frame);
+    void drawCasters(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, const SceneView& view,
+                     const gpu::FrameUniforms& light, const Frustum& lightFrustum,
+                     std::size_t cascade);
     void drawDisplay(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* target, const SceneView& view,
                      ImDrawData* ui, SDL_GPUTexture* source);
     [[nodiscard]] std::expected<std::filesystem::path, std::string> captureAndSubmit(
@@ -190,6 +203,18 @@ private:
     ShadowMap            shadowMap_;
     GpuMesh              hull_;
     CloudMap             clouds_;  // the habitat's; kept for when the passes are rebuilt
+    // What the shadow maps that are kept from frame to frame hold.
+    struct KeptShadows
+    {
+        const GpuTrees*       trees       = nullptr;
+        const GpuSettlements* settlements = nullptr;
+        const GpuLandscape*   landscape   = nullptr;
+        gpu::ShadowLight      light;
+        gpu::ShadowWindow     window;
+
+        [[nodiscard]] bool operator==(const KeptShadows&) const = default;
+    };
+    std::optional<KeptShadows> keptShadows_;
     // Bound for the landscape when there are no settlements (an empty ground-map atlas).
     std::unique_ptr<GpuSettlements> noSettlements_;
     std::unique_ptr<Passes>         passes_;

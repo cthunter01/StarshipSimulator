@@ -59,6 +59,8 @@ struct AppOptions
     std::vector<std::string> panels;      // opened at startup: editor, gallery, almanac
     std::optional<double>    journeyAtS;  // set off on the scenario's journey, this far into it
     std::optional<std::string> tour;      // a guided tour to set off on: a number or name
+    // Coarser shadows and no ambient occlusion, for slower machines.
+    bool lighter = false;
 };
 
 /// The weather a `--weather` name asks for ("clear", "fair", "cloudy", "overcast", "rain",

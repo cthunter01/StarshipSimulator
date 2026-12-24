@@ -159,6 +159,12 @@ TEST(AppOptions, SequencePicturesAreNumbered)
     EXPECT_EQ(StarshipSimulator::sequencePath("out/shot.png", 2, 3), "out/shot_002.png");
 }
 
+TEST(AppOptions, LighterForSlowerMachines)
+{
+    EXPECT_TRUE(parse({"--lighter"})->lighter);
+    EXPECT_FALSE(parse({})->lighter);
+}
+
 TEST(AppOptions, HelpFlag)
 {
     EXPECT_TRUE(parse({"-h"})->showHelp);

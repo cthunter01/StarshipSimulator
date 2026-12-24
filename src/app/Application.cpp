@@ -46,6 +46,7 @@
 #include "StarshipSimulator/core/astro/star_catalog.h"
 #include "StarshipSimulator/core/audio/Soundscape.h"
 #include "StarshipSimulator/core/camera.h"
+#include "StarshipSimulator/core/gpu_abi/shadow_cascades.h"
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
 #include "StarshipSimulator/core/habitat/Enclosure.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
@@ -92,7 +93,6 @@
 #include "StarshipSimulator/render/GpuWorld.h"
 #include "StarshipSimulator/render/Renderer.h"
 #include "StarshipSimulator/render/ShaderLibrary.h"
-#include "StarshipSimulator/render/ShadowMap.h"
 #include "StarshipSimulator/render/passes/MarkerPass.h"
 #include "hud.h"
 #include "sky_loader.h"
@@ -145,7 +145,6 @@ constexpr double kLabelFadeSeconds   = 2.0;
 constexpr float  kBinocularsFovDeg   = 8.0F;
 constexpr float  kNormalFovDeg       = 70.0F;
 constexpr double kCaptureStepSeconds = 1.0 / 60.0;
-constexpr double kShadowHalfExtentM  = 300.0;  // the trees' shadows reach this far around you
 
 SDL_Window* createWindow(const AppOptions& options)
 {
@@ -524,6 +523,10 @@ Application::Application(AppOptions options)
     simTime_ = options_.startTime.value_or(scenario_.sky.start);
     hudSettings_.fieldOfViewDeg =
         static_cast<float>(options_.fieldOfViewDeg.value_or(kNormalFovDeg));
+    if (options_.lighter)
+    {
+        hudSettings_.lightQuality = LightQuality::lighter();
+    }
     loadDraft(editor_, scenario_);
     refreshScenarioList();
     for (const std::string& panel : options_.panels)
@@ -2628,16 +2631,6 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
     const std::vector<Marker>   shapes = markers();
     const std::vector<BodyDraw> bodies = bodyDraws(lighting);
     const HabitatSpec&          spec   = geometry_->spec();
-    // The trees' shadows, along the beam that lights the ground here.
-    gpu::ShadowUniforms shadow;
-    if (const auto beam = dominantBeam(*geometry_, mirrorAngle(), player_.eyePosition()))
-    {
-        const auto beams = sunBeams(*geometry_, mirrorAngle());
-        shadow           = gpu::makeShadowUniforms(
-            player_.eyePosition(),
-            towardSunFrom(beams.at(static_cast<std::size_t>(*beam)), player_.eyePosition()), *beam,
-            kShadowHalfExtentM, kShadowMapResolution);
-    }
     propPoses_.clear();
     for (const PropState& prop : physics_->props())
     {
@@ -2690,7 +2683,6 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         .transit     = gpuTransit_.get(),
         .trams       = trams_,
         .coverTuning = {.windMS = std::clamp(weather_.windAlongMS, 1.5, 12.0)},
-        .shadow      = shadow,
         .habitat     = habitat,
         .clouds      = gpu::makeCloudUniforms(
             weather_, cloudSettings_,
@@ -2707,6 +2699,10 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         .exposure = static_cast<float>(static_cast<double>(hudSettings_.exposure) * autoExposure()),
         .grade    = hudSettings_.grade,
         .animationSeconds = animationSeconds_,
+        .geometry         = geometry_.get(),
+        .shadowLight      = gpu::shadowLight(*geometry_, mirrorAngle(), player_.eyePosition()),
+        .eyeAboveGroundM  = geometry_->ground(player_.eyePosition()).heightAboveGround,
+        .quality          = hudSettings_.lightQuality,
     };
     const FrameResult result = renderer_.renderFrame(scene, frameOptions);
     if (result.presented)

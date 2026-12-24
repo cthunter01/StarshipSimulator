@@ -409,6 +409,14 @@ void drawTimeAndLook(const HudModel& model, HudSettings& settings, HudActions& a
         ImGui::EndTooltip();
     }
     ImGui::SliderFloat("Haze", &settings.haze, 0.0F, 4.0F, "%.2f");
+    ImGui::SliderFloat("Shade in corners", &settings.lightQuality.ambientOcclusion, 0.0F, 1.5F,
+                       "%.2f");
+    bool coarse = settings.lightQuality.shadows.resolution < LightQuality{}.shadows.resolution;
+    if (ImGui::Checkbox("Coarser shadows (faster)", &coarse))
+    {
+        settings.lightQuality.shadows =
+            coarse ? LightQuality::lighter().shadows : LightQuality{}.shadows;
+    }
     ImGui::SliderFloat("Stars", &settings.starBrightness, 0.0F, 4.0F, "%.2f");
     ImGui::SliderFloat("Milky Way", &settings.milkyWay, 0.0F, 4.0F, "%.2f");
     ImGui::SliderFloat("Painted colours", &settings.grade, 0.0F, 1.0F, "%.2f");

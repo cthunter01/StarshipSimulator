@@ -22,6 +22,7 @@
 #include "StarshipSimulator/core/physics/PlayerController.h"
 #include "StarshipSimulator/core/scenario/scenario.h"
 #include "StarshipSimulator/render/GpuDevice.h"
+#include "StarshipSimulator/render/LightQuality.h"
 
 namespace StarshipSimulator
 {
@@ -140,6 +141,8 @@ struct HudSettings
     bool   showGallery    = false;
     bool   showAlmanac    = false;
     int    almanacPage    = 0;
+    // How finely shadows are drawn, and how dark corners are.
+    LightQuality lightQuality;
     // Photo mode: the HUD out of the way, and a long exposure to draw star trails with.
     bool                 photoMode    = false;
     bool                 trails       = false;
