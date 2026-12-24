@@ -51,7 +51,11 @@ void main()
     }
     vec4 crown  = trees.crowns[tree.species];
     vec3 up     = localUp(inTree);
-    vec3 middle = base + up * (crown.x * tree.height);
+    // A trunk too thin to be seen would leave its crown hanging in the air against the sky, so the
+    // crown settles as the trunk goes.
+    float clear  = max(crown.x - crown.y, 0.0) * tree.height;
+    float settle = 0.85 * smoothstep(450.0, 1500.0, seen);
+    vec3  middle = base + up * (crown.x * tree.height - clear * settle);
     vec3 view   = normalize(-middle);
     vec3 right  = normalize(cross(up, view) + vec3(0.0, 0.0, 1e-5));
     vec3 over   = cross(view, right);
@@ -64,7 +68,7 @@ void main()
     int   k      = gl_VertexIndex < 3 ? gl_VertexIndex : 6 - gl_VertexIndex;  // 0 1 2, 3 2 1
     vec2  corner = vec2(k & 1, k >> 1) * 2.0 - 1.0;
     // Down to the ground, for the trunk.
-    float gap = max(crown.x - crown.y, 0.0) * tree.height * level / max(tall, 0.01);
+    float gap = clear * (1.0 - settle) * level / max(tall, 0.01);
     corner.y  = corner.y < 0.0 ? -1.0 - gap : corner.y;
     vec3  relative = middle + right * (corner.x * radius) + over * (corner.y * tall);
 

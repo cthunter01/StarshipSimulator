@@ -321,8 +321,9 @@ GeneratedWorld generateWorld(const HabitatSpec& spec, const ClimateSpec& climate
                             });
         gradeForSettlements(*world.terrain, world.settlements);
         // The terraces of a drawn town are cut into the finest level of the terrain, so it reaches
-        // farther there: as far as the town is seen from across its lake.
-        const double finest = world.settlements.earthworks.empty() ? 50.0 : 200.0;
+        // farther there: as far as the town is seen from across its lake, and on to the ridges
+        // behind it, whose trees would stand in the air over a coarser one.
+        const double finest = world.settlements.earthworks.empty() ? 50.0 : 320.0;
         world.lod.emplace(*world.terrain, *world.geometry, finest * world.terrain->layout.cellArcM);
         stampSettlements(*world.terrain, world.settlements);
         addTramStops(world.tramLines, world.settlements);
