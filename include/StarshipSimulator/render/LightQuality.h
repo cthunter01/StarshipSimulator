@@ -14,7 +14,7 @@ struct LightQuality
     /// For slower machines: coarser shadow maps, and no ambient occlusion.
     [[nodiscard]] static LightQuality lighter()
     {
-        return {.shadows = {.resolution = 1024}, .ambientOcclusion = 0.0F};
+        return {.shadows = {.resolution = 1536}, .ambientOcclusion = 0.0F};
     }
 };
 

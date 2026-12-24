@@ -45,10 +45,10 @@ struct ShadowLight
 /// How far the cascades reach and how finely they are drawn.
 struct ShadowSettings
 {
-    std::uint32_t resolution = 2048;  // texels across each cascade
+    std::uint32_t resolution = 3072;  // texels across each cascade
     // Half the width of the ground each covers (m). They are pushed ahead of the camera, so they
     // reach about 1.7 times this far in front of it.
-    std::array<double, kShadowCascades> halfExtentM{14.0, 64.0, 390.0, 1700.0};
+    std::array<double, kShadowCascades> halfExtentM{20.0, 95.0, 400.0, 1700.0};
 };
 
 /// Where the viewer stands: what the cascades are arranged round.

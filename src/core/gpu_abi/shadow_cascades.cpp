@@ -26,7 +26,7 @@ constexpr double kHubAlongStep = 1.0;
 // Cascades are pushed this share of their half-width ahead of the camera.
 constexpr double kAhead = 0.72;
 // Texel sizes come from a ladder with this many rungs to a doubling.
-constexpr double kRungs = 4.0;
+constexpr double kRungs = 8.0;
 // How far the windows slide at a time, in texels: the last one is only drawn again when it moves.
 constexpr std::array<double, kShadowCascades> kSlideTexels{1.0, 1.0, 1.0, 128.0};
 constexpr double kSunTangent = 0.00465;  // of half the Sun's 0.53 degrees: how shadows soften
