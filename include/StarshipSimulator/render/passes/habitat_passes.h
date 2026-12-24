@@ -81,24 +81,27 @@ private:
     GpuGraphicsPipeline pipeline_;
 };
 
-/// Trees: instanced meshes in two detail levels that cross-fade, fading out into the terrain's
-/// painted canopy in the distance.
+/// Trees: the near ones with their boughs and leaves, the distant ones as the canopy of the woods.
 class TreePass
 {
 public:
     TreePass(SDL_GPUDevice* device, const ShaderLibrary& shaders, const SceneFormats& formats);
 
     DrawStats draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, const GpuTrees& trees,
-                   std::span<const TreeDraw> draws, const TreeRanges& ranges,
-                   const HabitatFrame& view) const;
+                   const GpuLandscape& landscape, const HabitatFrame& view) const;
 
-    /// Draws the trees' depth into a shadow map; `light` holds the light's view-projection.
+    /// Draws trees' depth into a shadow map; `light` holds the light's view-projection.
     void drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, const GpuTrees& trees,
-                    std::span<const TreeDraw> draws, const gpu::FrameUniforms& light) const;
+                    const TreeCasters& casters, const gpu::FrameUniforms& light) const;
 
 private:
-    GpuGraphicsPipeline pipeline_;
-    GpuGraphicsPipeline shadow_;
+    int                 samples_ = 1;
+    GpuGraphicsPipeline bark_;
+    GpuGraphicsPipeline leaves_;
+    GpuGraphicsPipeline canopy_;
+    GpuGraphicsPipeline shadowBark_;
+    GpuGraphicsPipeline shadowLeaves_;
+    GpuGraphicsPipeline shadowCanopy_;
 };
 
 /// Flocks of birds over the valleys (shaders/bird.vert).

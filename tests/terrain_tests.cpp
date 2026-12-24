@@ -17,6 +17,7 @@
 #include "StarshipSimulator/core/procgen/TerrainLod.h"
 #include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
+#include "StarshipSimulator/core/procgen/tree_models.h"
 #include "StarshipSimulator/core/procgen/trees.h"
 
 namespace
@@ -297,46 +298,46 @@ TEST(TerrainLod, MorphBandsGrowWithDistance)
 // ---- Trees
 // ----------------------------------------------------------------------------------------
 
-TEST(Trees, MeshesFaceOutwardAndStandOneUnitTall)
+TEST(Trees, ModelsStandOneUnitTallAndThinOutWithDistance)
 {
-    for (const TreeSpecies species :
-         {TreeSpecies::BROADLEAF, TreeSpecies::CONIFER, TreeSpecies::POPLAR})
+    for (std::size_t s = 0; s < kTreeSpeciesCount; ++s)
     {
-        std::size_t triangles = 0;
-        for (const bool detailed : {false, true})
+        for (std::size_t variant = 0; variant < kTreeVariants; ++variant)
         {
-            const CpuMesh mesh = makeTreeMesh(species, detailed);
-            ASSERT_FALSE(mesh.indices.empty());
+            const TreeModel model = growTree(static_cast<TreeSpecies>(s), variant);
+            ASSERT_FALSE(model.wood.empty());
+            ASSERT_GT(model.cardCount(), 20U);
+            EXPECT_EQ(model.wood.size() % 3, 0U);
+            EXPECT_EQ(model.leaves.size() % 6, 0U);
+            EXPECT_LE(model.stem, model.wood.size());
             float top = 0.0F;
-            for (const Vertex& v : mesh.vertices)
+            for (const TreeVertex& v : model.vertices)
             {
+                ASSERT_TRUE(std::isfinite(v.position.x + v.position.y + v.position.z));
+                // A zero normal would light up as NaN.
+                EXPECT_GT(std::abs(v.normal[0]) + std::abs(v.normal[1]) + std::abs(v.normal[2]),
+                          60);
                 top = std::max(top, v.position.y);
-                EXPECT_GE(v.position.y, 0.0F);
             }
             EXPECT_GT(top, 0.8F);
-            EXPECT_LE(top, 1.1F);
-            for (std::size_t i = 0; i < mesh.indices.size(); i += 3)
+            EXPECT_LT(top, 1.25F);
+            for (const std::uint32_t index : model.wood)
             {
-                const Vertex& a = mesh.vertices[mesh.indices[i]];
-                const Vertex& b = mesh.vertices[mesh.indices[i + 1]];
-                const Vertex& c = mesh.vertices[mesh.indices[i + 2]];
-                const Vec3f   n = glm::cross(b.position - a.position, c.position - a.position);
-                if (glm::length(n) > 1e-9F)
-                {
-                    EXPECT_GT(glm::dot(n, a.normal + b.normal + c.normal), 0.0F);
-                }
+                ASSERT_LT(index, model.vertices.size());
+                EXPECT_EQ(model.vertices[index].normal[3], 0);
             }
-            // The distant version is much cheaper.
-            if (!detailed)
+            for (const std::uint32_t index : model.leaves)
             {
-                triangles = mesh.indices.size() / 3;
-                EXPECT_LT(triangles, 40U);
-            }
-            else
-            {
-                EXPECT_GT(mesh.indices.size() / 3, triangles);
+                ASSERT_LT(index, model.vertices.size());
+                EXPECT_NE(model.vertices[index].normal[3], 0);
             }
         }
+    }
+    EXPECT_NEAR(treeCardShare(0.0), 1.0, 1e-9);
+    for (double distance = 0.0; distance < 2000.0; distance += 10.0)
+    {
+        EXPECT_GE(treeCardShare(distance), treeCardShare(distance + 10.0));
+        EXPECT_GE(treeWoodShare(distance), treeWoodShare(distance + 10.0));
     }
 }
 

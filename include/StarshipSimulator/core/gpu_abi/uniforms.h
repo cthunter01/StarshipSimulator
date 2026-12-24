@@ -150,14 +150,21 @@ struct alignas(16) ShadowUniforms
 };
 static_assert(sizeof(ShadowUniforms) == 80);
 
-/// Per-draw data for instanced trees (shaders/tree.vert, block "TreeDraw").
-struct alignas(16) TreeDrawUniforms
+/// How the trees are drawn (shaders/include/tree.glsl, block "Trees").
+struct alignas(16) TreeUniforms
 {
-    Vec4f origin{0.0F};  // xyz: the tile's origin relative to the camera
-    Vec4f lod{0.0F};     // x: 1 = detailed mesh, y: detail end (m), z: blend (m), w: far end (m)
-    Vec4f fade{0.0F};    // x: fade-out length (m)
+    static constexpr std::size_t kSpecies = 8;
+
+    // x: metres away -> metres as seen through a 50 degree lens on 1080 lines, y: samples to a
+    // pixel, z: how hard the wind blows, w: 1 = drawing the shadow map
+    Vec4f view{1.0F, 4.0F, 1.0F, 0.0F};
+    // x: where the distant trees have taken over from the near ones (seen metres), y: over how far
+    Vec4f canopy{0.0F};
+    // The crown as a solid: its middle's height, half height and radius (shares of the tree's
+    // height), and whether it is a cone.
+    std::array<Vec4f, kSpecies> crowns{};
 };
-static_assert(sizeof(TreeDrawUniforms) == 48);
+static_assert(sizeof(TreeUniforms) == 16 * (2 + TreeUniforms::kSpecies));
 
 /// Per-draw data for meshes (shaders/mesh.vert, block "Draw").
 struct alignas(16) DrawUniforms

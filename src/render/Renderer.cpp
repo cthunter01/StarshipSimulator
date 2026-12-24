@@ -375,7 +375,7 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
         .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
         .cycle            = true,
     };
-    uploadPerFrameData(commands, view, frustum);
+    uploadPerFrameData(commands, view, frustum, height);
     passes_->clouds.prepare(commands, frame, view.habitat, view.clouds);
     if (view.landscape != nullptr && view.cover != nullptr)
     {
@@ -514,12 +514,9 @@ DrawStats Renderer::drawLand(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
                                       habitatFrame));
         }
     }
-    if (view.trees != nullptr)
+    if (view.trees != nullptr && view.landscape != nullptr)
     {
-        const TreeRanges            ranges;
-        const std::vector<TreeDraw> draws =
-            view.trees->select(view.camera.position, *habitatFrame.frustum, ranges);
-        add(passes_->trees.draw(commands, pass, *view.trees, draws, ranges, habitatFrame));
+        add(passes_->trees.draw(commands, pass, *view.trees, *view.landscape, habitatFrame));
     }
     passes_->lampLight.draw(commands, pass, settlements, habitatFrame);
     return stats;
@@ -528,10 +525,10 @@ DrawStats Renderer::drawLand(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
 /// Everything that changes every frame: which terrain patches are in view, and where the props,
 /// the birds, the people and the trams are now. All of it in one copy pass before the drawing.
 void Renderer::uploadPerFrameData(SDL_GPUCommandBuffer* commands, const SceneView& view,
-                                  const Frustum& frustum)
+                                  const Frustum& frustum, std::uint32_t height)
 {
     if (view.landscape == nullptr && view.props == nullptr && view.birds == nullptr &&
-        view.people == nullptr && view.transit == nullptr)
+        view.people == nullptr && view.transit == nullptr && view.trees == nullptr)
     {
         return;
     }
@@ -543,6 +540,11 @@ void Renderer::uploadPerFrameData(SDL_GPUCommandBuffer* commands, const SceneVie
         {
             view.cover->prepare(copy, view.camera.position, frustum, view.coverTuning);
         }
+    }
+    if (view.trees != nullptr)
+    {
+        view.trees->prepare(copy, view.camera.position, frustum,
+                            0.5 * height / std::tan(0.5 * view.camera.verticalFovRadians));
     }
     if (view.props != nullptr)
     {
@@ -634,8 +636,12 @@ void Renderer::drawShadows(SDL_GPUCommandBuffer* commands, const SceneView& view
         const double reach = static_cast<double>(view.shadow.params.z) * kShadowMapResolution;
         if (view.trees != nullptr)
         {
-            passes_->trees.drawShadow(commands, pass, *view.trees,
-                                      view.trees->selectNear(view.camera.position, reach), light);
+            passes_->trees.drawShadow(
+                commands, pass, *view.trees,
+                view.trees->selectCasters(view.camera.position,
+                                          Frustum(Mat4d(view.shadow.lightFromCameraRelative)),
+                                          GpuTrees::kModelShadowsM),
+                light);
         }
         if (view.settlements != nullptr)
         {

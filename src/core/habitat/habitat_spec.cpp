@@ -140,6 +140,12 @@ void validateDrawnLand(const HabitatSpec& spec, std::vector<std::string>& proble
                 "high");
         }
     }
+    if (!std::ranges::all_of(terrain.trees, [](const TreeSite& tree) {
+            return tree.heightM >= 1.0 && tree.heightM <= 40.0;
+        }))
+    {
+        problems.emplace_back("a tree planted by hand is 1..40 m tall");
+    }
     for (const TownSite& town : spec.settlements.towns)
     {
         if (town.halfLengthM < 40.0 || town.halfLengthM > 800.0 || town.halfWidthM < 40.0 ||

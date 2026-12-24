@@ -186,6 +186,29 @@ public:
              lineOf(*node));
     }
 
+    void read(std::string_view key, TreeSpecies& value)
+    {
+        const toml::node* node = table_->get(key);
+        if (node == nullptr)
+        {
+            return;
+        }
+        std::string text;
+        read(key, text);
+        for (std::size_t i = 0; i < kTreeSpeciesCount; ++i)
+        {
+            if (text == kTreeSpeciesKeys.at(i))
+            {
+                value = static_cast<TreeSpecies>(i);
+                return;
+            }
+        }
+        fail(std::format("'{}' in [{}] must be oak, spruce, poplar, birch, willow, alder, pine or "
+                         "bush",
+                         key, name_),
+             lineOf(*node));
+    }
+
     void read(std::string_view key, HabitatKind& value)
     {
         const toml::node* node = table_->get(key);
@@ -409,7 +432,7 @@ std::vector<PlanStroke> strokesFrom(const std::vector<std::vector<double>>& rows
     return strokes;
 }
 
-/// The lakes and hills a file draws by hand.
+/// The lakes, hills and trees a file puts in by hand.
 void readDrawnLand(TableReader& terrain, TerrainSpec& spec, std::optional<ScenarioError>& error)
 {
     for (const toml::table* table : terrain.tables("lakes"))
@@ -432,6 +455,26 @@ void readDrawnLand(TableReader& terrain, TerrainSpec& spec, std::optional<Scenar
         reader.read("half_along_m", hill.halfAlongM);
         reader.read("half_across_m", hill.halfAcrossM);
         reader.read("height_m", hill.heightM);
+    }
+    for (const toml::table* table : terrain.tables("trees"))
+    {
+        TableReader reader(*table, "habitat.terrain.trees", error);
+        reader.allowOnly({"along_m", "across_m", "species", "height_m", "turn_deg"});
+        TreeSite& tree = spec.trees.emplace_back();
+        reader.read("along_m", tree.alongM);
+        reader.read("across_m", tree.acrossM);
+        reader.read("species", tree.species);
+        reader.read("height_m", tree.heightM);
+        reader.read("turn_deg", tree.turnDeg);
+    }
+    for (const toml::table* table : terrain.tables("glades"))
+    {
+        TableReader reader(*table, "habitat.terrain.glades", error);
+        reader.allowOnly({"along_m", "across_m", "radius_m"});
+        GladeSpec& glade = spec.glades.emplace_back();
+        reader.read("along_m", glade.alongM);
+        reader.read("across_m", glade.acrossM);
+        reader.read("radius_m", glade.radiusM);
     }
 }
 
@@ -530,7 +573,7 @@ void readHabitat(const toml::table& table, HabitatSpec& spec, std::optional<Scen
         reader.allowOnly({"seed", "hill_height_m", "mountain_height_m", "feature_size_m",
                           "river_width_m", "lakes_per_valley", "lake_radius_m", "forest_cover",
                           "lake_depth_m", "floodplain_m", "rim_height_m", "rim_width_m", "lakes",
-                          "hills"});
+                          "trees", "glades", "hills"});
         reader.read("seed", spec.terrain.seed);
         reader.read("hill_height_m", spec.terrain.hillHeightM);
         reader.read("mountain_height_m", spec.terrain.mountainHeightM);
@@ -983,6 +1026,21 @@ void writeDrawnTerrain(std::string& out, const TerrainSpec& terrain)
             "half_across_m = {}\nheight_m = {}\n",
             number(hill.alongM), number(hill.acrossM), number(hill.halfAlongM),
             number(hill.halfAcrossM), number(hill.heightM));
+    }
+    for (const TreeSite& tree : terrain.trees)
+    {
+        out += std::format(
+            "\n[[habitat.terrain.trees]]\nalong_m = {}\nacross_m = {}\nspecies = \"{}\"\n"
+            "height_m = {}\nturn_deg = {}\n",
+            number(tree.alongM), number(tree.acrossM),
+            kTreeSpeciesKeys.at(static_cast<std::size_t>(tree.species)), number(tree.heightM),
+            number(tree.turnDeg));
+    }
+    for (const GladeSpec& glade : terrain.glades)
+    {
+        out += std::format(
+            "\n[[habitat.terrain.glades]]\nalong_m = {}\nacross_m = {}\nradius_m = {}\n",
+            number(glade.alongM), number(glade.acrossM), number(glade.radiusM));
     }
 }
 
