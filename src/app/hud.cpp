@@ -61,10 +61,12 @@ bool sliderDouble(const char* label, double& value, double min, double max, cons
     return ImGui::SliderScalar(label, ImGuiDataType_Double, &value, &min, &max, format);
 }
 
-/// What the light is doing at this mirror angle. windowLatitudeDeg: a sphere's polar windows.
-std::string describeSun(double openingAngleDeg, HabitatKind kind, double windowLatitudeDeg)
+/// What the light is doing in a habitat at this mirror angle.
+std::string describeSun(double openingAngleDeg, const HabitatSpec& spec)
 {
-    const double alpha = degreesToRadians(openingAngleDeg);
+    const HabitatKind kind              = spec.kind;
+    const double      windowLatitudeDeg = spec.sphere.windowLatitudeDeg;
+    const double      alpha             = degreesToRadians(openingAngleDeg);
     if (daylightKindFor(kind) == DaylightKind::OVERHEAD_MIRROR)
     {
         // The ring of mirrors round a torus's hub, and the louvres over its windows.
@@ -101,7 +103,7 @@ std::string describeSun(double openingAngleDeg, HabitatKind kind, double windowL
             return "Night: the shutters are closed over the ends";
         }
         return std::format("The light comes in {:.0f} degrees up, from both ends",
-                           radiansToDegrees(endCapElevation(alpha)));
+                           radiansToDegrees(endCapElevation(alpha, spec.mirrors.highestSunDeg)));
     }
     if (daylightFactor(alpha) <= 0.0)
     {
@@ -384,8 +386,8 @@ void drawTimeAndLook(const HudModel& model, HudSettings& settings, HudActions& a
         settings.followSchedule = false;  // the user took over
     }
     ImGui::Checkbox("Mirrors follow the day schedule", &settings.followSchedule);
-    ui::textMuted(describeSun(static_cast<double>(settings.mirrorAngleDeg), model.geometry->kind(),
-                              model.geometry->spec().sphere.windowLatitudeDeg));
+    ui::textMuted(
+        describeSun(static_cast<double>(settings.mirrorAngleDeg), model.geometry->spec()));
     if (model.sky.sky != nullptr)
     {
         drawSkyObjects(model.sky, actions);
@@ -699,8 +701,7 @@ void drawEditorShape(HabitatSpec& spec)
 void drawEditorDay(HabitatSpec& spec, DayScheduleSpec& day)
 {
     sliderDouble("Mirror angle (deg)", spec.mirrors.openingAngleDeg, 20.0, 150.0, "%.0f");
-    ui::textMuted(
-        describeSun(spec.mirrors.openingAngleDeg, spec.kind, spec.sphere.windowLatitudeDeg));
+    ui::textMuted(describeSun(spec.mirrors.openingAngleDeg, spec));
     sliderDouble("Reflectivity", spec.mirrors.reflectivity, 0.3, 1.0, "%.2f");
     ImGui::Separator();
     ImGui::Checkbox("The mirrors keep a daily schedule", &day.enabled);
@@ -1243,6 +1244,36 @@ std::string timeScaleName(double scale)
         return std::format("{:g} min/s", scale / 60.0);
     }
     return std::format("{:g}x", scale);
+}
+
+void drawCaption(std::string_view caption, std::string_view keys, double fade)
+{
+    if (fade <= 0.01)
+    {
+        return;
+    }
+    // Straight onto the picture, with a soft shadow: no window, no box.
+    ImDrawList*  draw   = ImGui::GetForegroundDrawList();
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const auto   line   = [&](std::string_view text, float size, float below, float strength) {
+        ImFont*      font  = ImGui::GetFont();
+        const char*  begin = text.data();
+        const char*  end   = begin + text.size();
+        const ImVec2 area  = font->CalcTextSizeA(size, screen.x, 0.0F, begin, end);
+        const ImVec2 at(std::round(0.5F * (screen.x - area.x)), std::round(screen.y - below));
+        const float  alpha = strength * static_cast<float>(fade);
+        for (const auto& [dx, dy] :
+             {std::pair{1.0F, 1.0F}, std::pair{0.0F, 2.0F}, std::pair{-1.0F, 1.0F}})
+        {
+            draw->AddText(font, size, ImVec2(at.x + dx, at.y + dy),
+                          ImGui::GetColorU32(ImVec4(0.0F, 0.0F, 0.0F, 0.55F * alpha)), begin, end);
+        }
+        draw->AddText(font, size, at, ImGui::GetColorU32(ImVec4(1.0F, 0.99F, 0.96F, alpha)), begin,
+                      end);
+    };
+    const float size = ImGui::GetFontSize();
+    line(caption, 1.35F * size, 5.6F * size, 1.0F);
+    line(keys, size, 3.2F * size, 0.8F);
 }
 
 HudActions drawHud(const HudModel& model, HudSettings& settings, EditorState& editor,

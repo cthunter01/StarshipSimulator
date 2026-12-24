@@ -142,6 +142,7 @@ private:
     void applyView(std::string_view name);
     /// Goes to one of the scenario's bookmarks: its place, lens, hour and weather.
     void applyBookmark(const Bookmark& mark);
+    void say(std::string_view caption);  // at the foot of the view
     void holdWeather(std::string_view name);
     void applyWaterView(std::string_view name);
     void applyTownView(std::string_view name);
@@ -288,8 +289,10 @@ private:
 
     HudSettings   hudSettings_;
     EditorState   editor_;
-    bool          showHud_      = true;
-    float         normalFovDeg_ = 70.0F;  // what the binoculars go back to
+    bool          showHud_ = true;
+    std::string   caption_;                 // at the foot of the view while the HUD is hidden
+    double        captionSeconds_ = 0.0;    // how much longer it stays
+    float         normalFovDeg_   = 70.0F;  // what the binoculars go back to
     std::string   status_;
     double        fps_            = 0.0;
     double        frameMs_        = 0.0;

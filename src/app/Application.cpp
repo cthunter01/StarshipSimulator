@@ -135,6 +135,7 @@ double rollBack(double roll)
     return std::clamp(1.1 * std::abs(roll), 0.02, 0.7);
 }
 
+constexpr double kCaptionSeconds     = 11.0;  // how long a view's caption stays
 constexpr double kDayExposure        = 0.84;  // full sunlight on grass lands at middle grey
 constexpr double kLabelSeconds       = 8.0;   // how long an identified name stays up
 constexpr double kLabelFadeSeconds   = 2.0;
@@ -562,6 +563,8 @@ Application::Application(AppOptions options)
             log::warn("No tour is called '{}'", *options_.tour);
         }
     }
+    // A place with views worth composing opens on one of them, not on the instruments.
+    showHud_ = scenario_.bookmarks.empty() || !options_.panels.empty();
     if (options_.journeyAtS)
     {
         startJourney(*options_.journeyAtS);
@@ -946,6 +949,12 @@ void Application::applyTransitView(std::string_view name)
     walkTo(nearest->position.z, line.theta + (4.4 / geometry.radius()), 0.0, 0.0);
 }
 
+void Application::say(std::string_view caption)
+{
+    caption_        = caption;
+    captionSeconds_ = kCaptionSeconds;
+}
+
 void Application::holdWeather(std::string_view name)
 {
     const Weather held        = weatherNamed(name).value_or(Weather{});
@@ -985,6 +994,7 @@ void Application::applyBookmark(const Bookmark& mark)
         holdWeather(mark.weather);
     }
     status_ = mark.caption;
+    say(mark.caption);
 }
 
 void Application::applyView(std::string_view name)
@@ -1919,6 +1929,7 @@ void Application::stepJourney(double realSeconds)
         const auto to =
             std::ranges::find(scenario_.bookmarks, scenario_.journey->to, &Bookmark::name);
         status_ = to->caption;
+        say(to->caption);
     }
 }
 
@@ -1927,6 +1938,7 @@ void Application::stopJourney()
     faceExactly(journeyPose_.orientation);
     journey_.reset();
     status_ = "You have the controls: W flies where you look, F lands";
+    say(status_);
 }
 
 void Application::startTour(std::size_t which)
@@ -2113,8 +2125,15 @@ void Application::updateStats(double realSeconds)
 
 HudActions Application::drawUi()
 {
-    if (!showHud_ || journey_)
+    if (journey_)
     {
+        return {};
+    }
+    if (!showHud_)
+    {
+        constexpr std::string_view KEYS =
+            "J  cross to the other shore      1-5  views      F  fly      F1  instruments";
+        drawCaption(caption_, KEYS, std::min(1.0, captionSeconds_ / 1.5));
         return {};
     }
     const HudModel model{
@@ -2490,7 +2509,7 @@ std::vector<Marker> Application::markers() const
 std::optional<int> Application::render(int frame, bool screenshotRequested, ImDrawData* ui)
 {
     FrameOptions frameOptions;
-    frameOptions.ui       = showHud_ && !journey_ ? ui : nullptr;
+    frameOptions.ui       = journey_ ? nullptr : ui;
     const int  sinceFirst = frame + 1 - options_.captureFrames;
     const bool captureNow =
         options_.capturePath && sinceFirst >= 0 && sinceFirst % options_.captureEvery == 0;
@@ -2694,7 +2713,8 @@ int Application::run()
             options_.capturePath ? kCaptureStepSeconds : static_cast<double>(now - previous) * 1e-9;
         previous = now;
         updateStats(realSeconds);
-        viewRoll_ = std::copysign(
+        captionSeconds_ = std::max(captionSeconds_ - realSeconds, 0.0);
+        viewRoll_       = std::copysign(
             std::max(std::abs(viewRoll_) - (rollBack(viewRoll_) * realSeconds), 0.0), viewRoll_);
         pollGeneration();
         pollSky();
