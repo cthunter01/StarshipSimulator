@@ -39,8 +39,10 @@ public:
     [[nodiscard]] const CoverSettings&        settings() const { return settings_; }
     [[nodiscard]] std::span<const CoverBatch> batches() const { return selection_.batches; }
     [[nodiscard]] SDL_GPUBuffer*              tiles() const { return tiles_.get(); }
-    /// Meshes of everything but grass, whose blades have no vertex buffer: only triangles.
-    [[nodiscard]] SDL_GPUBuffer*   vertices() const { return vertices_.get(); }
+    /// Meshes of the plants (PlantVertex) and of the stones (Vertex). Blades of grass have no
+    /// vertices of their own, only triangles.
+    [[nodiscard]] SDL_GPUBuffer*   plantVertices() const { return plantVertices_.get(); }
+    [[nodiscard]] SDL_GPUBuffer*   stoneVertices() const { return stoneVertices_.get(); }
     [[nodiscard]] SDL_GPUBuffer*   indices() const { return indices_.get(); }
     [[nodiscard]] const MeshRange& mesh(CoverKind kind, std::uint32_t variant,
                                         std::uint32_t detail) const;
@@ -53,7 +55,8 @@ private:
     CoverSettings                                                                settings_;
     CoverSelection                                                               selection_;
     std::array<std::array<MeshRange, kMostVariants * kDetails>, kCoverKindCount> meshes_{};
-    GpuBuffer                                                                    vertices_;
+    GpuBuffer                                                                    plantVertices_;
+    GpuBuffer                                                                    stoneVertices_;
     GpuBuffer                                                                    indices_;
     DynamicBuffer                                                                tiles_;
 };

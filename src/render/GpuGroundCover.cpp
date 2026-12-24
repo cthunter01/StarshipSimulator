@@ -25,22 +25,9 @@ namespace
 
 constexpr std::uint32_t kMostTiles = 32768;
 
-CpuMesh coverMesh(CoverKind kind, std::uint32_t variant, std::uint32_t detail)
+bool isStone(CoverKind kind)
 {
-    switch (kind)
-    {
-        case CoverKind::GRASS:
-            return {.vertices = {},
-                    .indices  = makeTuftIndices(kBladesPerTuft, bladeSegments(detail))};
-        case CoverKind::GRAVEL:
-        case CoverKind::COBBLES:
-        case CoverKind::BOULDERS:
-            return makeStoneMesh(kind, variant, detail);
-        case CoverKind::DRIFTWOOD:
-            return makeDriftwoodMesh(variant, detail);
-        default:
-            return makePlantMesh(kind, variant, detail);
-    }
+    return kind == CoverKind::GRAVEL || kind == CoverKind::COBBLES || kind == CoverKind::BOULDERS;
 }
 
 }  // namespace
@@ -50,8 +37,15 @@ GpuGroundCover::GpuGroundCover(SDL_GPUDevice* device, GroundCover cover)
     tiles_(device, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ,
            static_cast<std::uint32_t>(kMostTiles * sizeof(Vec4f)))
 {
-    std::vector<Vertex>        vertices;
+    std::vector<PlantVertex>   plants;
+    std::vector<Vertex>        stones;
     std::vector<std::uint32_t> indices;
+    const auto                 append = [&](auto& all, const auto& mesh) {
+        const auto base = static_cast<std::int32_t>(all.size());
+        all.insert(all.end(), mesh.vertices.begin(), mesh.vertices.end());
+        indices.insert(indices.end(), mesh.indices.begin(), mesh.indices.end());
+        return base;
+    };
     for (std::size_t k = 0; k < kCoverKindCount; ++k)
     {
         const auto kind = static_cast<CoverKind>(k);
@@ -59,19 +53,31 @@ GpuGroundCover::GpuGroundCover(SDL_GPUDevice* device, GroundCover cover)
         {
             for (std::uint32_t detail = 0; detail < kDetails; ++detail)
             {
-                const CpuMesh mesh                              = coverMesh(kind, variant, detail);
-                meshes_.at(k).at((variant * kDetails) + detail) = {
-                    .firstIndex = static_cast<std::uint32_t>(indices.size()),
-                    .indexCount = static_cast<std::uint32_t>(mesh.indices.size()),
-                    .vertexOffset =
-                        kind == CoverKind::GRASS ? 0 : static_cast<std::int32_t>(vertices.size())};
-                vertices.insert(vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
-                indices.insert(indices.end(), mesh.indices.begin(), mesh.indices.end());
+                MeshRange& range = meshes_.at(k).at((variant * kDetails) + detail);
+                range.firstIndex = static_cast<std::uint32_t>(indices.size());
+                if (kind == CoverKind::GRASS)
+                {
+                    const auto tuft = makeTuftIndices(kBladesPerTuft, bladeSegments(detail));
+                    indices.insert(indices.end(), tuft.begin(), tuft.end());
+                }
+                else if (isStone(kind) || kind == CoverKind::DRIFTWOOD)
+                {
+                    range.vertexOffset =
+                        append(stones, isStone(kind) ? makeStoneMesh(kind, variant, detail)
+                                                     : makeDriftwoodMesh(variant, detail));
+                }
+                else
+                {
+                    range.vertexOffset = append(plants, makePlantMesh(kind, variant, detail));
+                }
+                range.indexCount = static_cast<std::uint32_t>(indices.size()) - range.firstIndex;
             }
         }
     }
-    vertices_ = createBufferWithData(device, SDL_GPU_BUFFERUSAGE_VERTEX,
-                                     std::as_bytes(std::span(vertices)));
+    plantVertices_ =
+        createBufferWithData(device, SDL_GPU_BUFFERUSAGE_VERTEX, std::as_bytes(std::span(plants)));
+    stoneVertices_ =
+        createBufferWithData(device, SDL_GPU_BUFFERUSAGE_VERTEX, std::as_bytes(std::span(stones)));
     indices_ =
         createBufferWithData(device, SDL_GPU_BUFFERUSAGE_INDEX, std::as_bytes(std::span(indices)));
 }

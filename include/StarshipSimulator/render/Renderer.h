@@ -63,8 +63,7 @@ struct SceneView
     const GpuWorld*                world     = nullptr;  // the habitat; nothing but the sky if null
     GpuLandscape*                  landscape = nullptr;  // its terrain (patches picked per frame)
     GpuGroundCover*                cover     = nullptr;  // grass, reeds and stones near by
-    CoverSettings                  coverSettings;        // how much of it, and the wind in it
-    const GpuTrees*                trees       = nullptr;  // its trees
+    const GpuTrees*                trees     = nullptr;  // its trees
     const GpuSettlements*          settlements = nullptr;  // its towns and farms
     GpuProps*                      props = nullptr;  // loose props (instances picked per frame)
     std::span<const PropPlacement> propPoses;        // where each prop is now
@@ -74,7 +73,8 @@ struct SceneView
     std::span<const Person>        peoplePoses;
     GpuTransit*                    transit = nullptr;  // the tramway
     std::span<const Tram>          trams;
-    gpu::ShadowUniforms            shadow;  // the trees' shadow map (params.x = 0: none)
+    CoverSettings                  coverTuning;  // how much grass and such, and the wind in it
+    gpu::ShadowUniforms            shadow;       // the trees' shadow map (params.x = 0: none)
     gpu::HabitatUniforms           habitat;
     gpu::SkyUniforms               sky;
     gpu::PlanetUniforms            planets;

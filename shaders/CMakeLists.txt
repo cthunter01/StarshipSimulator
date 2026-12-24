@@ -12,6 +12,8 @@ StarshipSimulator_add_shaders(StarshipSimulator_shaders
         bird.vert
         cloud_shell.vert
         clouds.frag
+        contact.frag
+        contact.vert
         rain.frag
         fullscreen.vert
         glass.frag

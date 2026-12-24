@@ -13,11 +13,12 @@
 #include "cover.glsl"
 #include "cover_ground.glsl"
 
-// Must match StarshipSimulator::Vertex.
-layout(location = 0) in vec3 inPosition;
-layout(location = 1) in vec3 inNormal;
-layout(location = 2) in vec2 inUv;  // x: how far out from the stem, y: how far up
-layout(location = 3) in uint inMaterial;
+// Must match StarshipSimulator::PlantVertex.
+layout(location = 0) in vec3 inCentre;  // on the middle line of a stem or leaf
+layout(location = 1) in vec3 inOffset;  // out from there to its edge
+layout(location = 2) in vec3 inNormal;
+layout(location = 3) in vec2 inUv;  // x: how far out from the stem, y: how far up
+layout(location = 4) in uint inMaterial;
 
 layout(location = 0) out vec3 outNormal;
 layout(location = 1) out vec3 outCameraRelative;
@@ -42,7 +43,7 @@ const uint FROND     = 7u;
 const uint BROAD     = 8u;
 const uint DEAD_LEAF = 9u;
 
-const vec3 STRAW = vec3(0.255, 0.205, 0.110);
+const vec3 STRAW = vec3(0.245, 0.205, 0.130);
 
 // What a kind of plant asks of its place.
 struct Growth
@@ -74,9 +75,10 @@ Growth growthAt(int kind, int variant, CoverSpot spot, vec3 pick, float rank)
         bool  rushes = valueNoise(spot.uv / 9.5 + 47.0) > 0.60;  // bulrushes keep to themselves
         g.chance     = reedBed(spot.uv) * wading * ((variant == 3) == rushes ? 1.0 : 0.0);
         g.chance *= 0.45 + 0.55 * valueNoise(spot.uv / 1.3 + 5.0);
+        g.chance *= variant == 2 ? 0.75 : 1.0;
         float stature = 0.72 + 0.5 * valueNoise(spot.uv / 7.0 + 61.0);
         g.height = (variant == 3 ? 1.75 : 2.15) * stature * mix(0.72, 1.12, pick.y) + max(spot.depth, 0.0) * 0.6;
-        g.dead   = variant == 2 ? 1.0 : (variant == 1 ? step(0.55, pick.z) : 0.12);
+        g.dead   = variant == 2 ? 1.0 : (variant == 1 ? 0.75 * step(0.8, pick.z) : 0.08);
         g.height *= variant == 2 ? 0.92 : 1.0;
         g.supple = 0.34;
     }
@@ -125,7 +127,7 @@ vec3 petalColor(int variant)
            : variant == 1 ? vec3(0.560, 0.400, 0.016)   // buttercup
            : variant == 2 ? vec3(0.170, 0.130, 0.360)   // scabious
            : variant == 3 ? vec3(0.300, 0.085, 0.165)   // clover
-                          : vec3(0.500, 0.500, 0.430);  // cow parsley
+                          : vec3(0.400, 0.410, 0.330);  // cow parsley
 }
 
 void main()
@@ -163,7 +165,12 @@ void main()
     vec3  north = cross(east, spot.up);
     float tall  = growth.height * mix(0.5, 1.0, presence);
     vec3  up    = kind == KIND_LITTER ? normalize(spot.normal + 0.25 * (more - 0.5)) : spot.up;
-    vec3  local = inPosition * tall;
+    float wide  = length(inOffset) * tall;
+    float drawn = notTooThin(wide, spot.distance);
+    vec3  local = inCentre * tall + inOffset * (tall * drawn / max(wide, 1e-6));
+    // What is thinner than a pixel has no lit side and dark side to tell apart: told apart anyway,
+    // a slanting stem turns into a string of beads.
+    float merged = drawn > 0.0 ? 1.0 - wide / drawn : 0.0;
     float over  = gust(spot.uv, pick.x + pick.y) * growth.supple;
     float t     = max(inUv.y, 0.0);
     vec3  lean  = windDirection(spot) * (over * t * t * tall) + east * (0.10 * (more.y - 0.5) * t * local.y);
@@ -189,7 +196,7 @@ void main()
         green  = mix(vec3(0.052, 0.082, 0.026), vec3(0.082, 0.108, 0.036), more.y);
         albedo = mix(green, STRAW * damp * mix(0.75, 1.15, more.z), growth.dead);
         albedo = inMaterial == STEM ? mix(albedo, STRAW * 0.62, 0.55) : albedo;
-        albedo = inMaterial == PLUME ? mix(vec3(0.115, 0.070, 0.058), vec3(0.230, 0.180, 0.125), growth.dead) * damp : albedo;
+        albedo = inMaterial == PLUME ? mix(vec3(0.105, 0.074, 0.060), vec3(0.215, 0.178, 0.132), growth.dead) * damp : albedo;
         albedo = inMaterial == COB ? vec3(0.062, 0.034, 0.020) : albedo;
         albedo *= mix(0.62, 1.12, smoothstep(0.0, 0.8, t));
         shut   = mix(0.30, 1.0, smoothstep(0.05, 0.75, t));
@@ -230,7 +237,7 @@ void main()
     outCameraRelative = relative;
     outAlbedo         = albedo;
     outLeaf           = vec4(mix(shut, 0.9, 0.6 * far), thin, habitat.weather.z * (1.0 - far),
-                             kind == KIND_LITTER ? 0.8 : 0.22);
+                             kind == KIND_LITTER ? 0.8 : mix(0.22, 0.85, merged));
     outSun            = light.sun;
     outTowardSun      = light.towardSun;
     outFill           = light.fill;

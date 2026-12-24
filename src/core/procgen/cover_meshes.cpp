@@ -91,7 +91,7 @@ public:
                 const Vec3d facing = folded ? glm::normalize((normal * std::cos(fold)) -
                                                              (across * (s * std::sin(fold))))
                                             : glm::normalize(normal + (across * (s * 0.45)));
-                add(centre + (outward * width), facing, {flutter, centre.y}, material);
+                add(centre, outward * width, facing, {flutter, centre.y}, material);
             }
         }
         for (int i = 0; i < segments; ++i)
@@ -126,7 +126,7 @@ public:
             {
                 const double turn    = 2.0 * kPi * k / 3.0;
                 const Vec3d  outward = (side * std::cos(turn)) + (front * std::sin(turn));
-                add(centre + (outward * radius), outward, {0.0, centre.y}, material);
+                add(centre, outward * radius, outward, {0.0, centre.y}, material);
             }
         }
         for (int i = 0; i < segments; ++i)
@@ -155,7 +155,7 @@ public:
                 const double turn    = 2.0 * kPi * k / sides;
                 const Vec3d  outward = (side * std::cos(turn)) + (front * std::sin(turn));
                 const Vec3d  centre  = foot + (axis * (length * t));
-                add(centre + (outward * (radius * shape(t))),
+                add(centre, outward * (radius * shape(t)),
                     glm::normalize(outward + (axis * (1.4 * (t - 0.5)))),
                     {glm::length(Vec2d(centre.x, centre.z)), centre.y}, material);
             }
@@ -187,11 +187,12 @@ public:
             const Vec3d  out    = (radial * std::sin(open)) + (axis * std::cos(open));
             const Vec3d  normal = glm::normalize(glm::cross(across, out));
             const Vec3d  facing = glm::dot(normal, axis) < 0.0 ? -normal : normal;
-            const auto   first  = static_cast<std::uint32_t>(mesh_.vertices.size());
-            add(centre, facing, uv, material);
-            add(centre + (out * (0.68 * length)) - (across * halfWidth), facing, uv, material);
-            add(centre + (out * length), facing, uv, material);
-            add(centre + (out * (0.68 * length)) + (across * halfWidth), facing, uv, material);
+            const Vec3d  none(0.0);
+            const auto   first = static_cast<std::uint32_t>(mesh_.vertices.size());
+            add(centre, none, facing, uv, material);
+            add(centre + (out * (0.68 * length)), across * -halfWidth, facing, uv, material);
+            add(centre + (out * length), none, facing, uv, material);
+            add(centre + (out * (0.68 * length)), across * halfWidth, facing, uv, material);
             quad(first, first + 1, first + 2, first + 3);
         }
     }
@@ -216,16 +217,17 @@ public:
                                      (along * (0.32 * spread)) - (normal * (0.16 * spread));
                 const Vec3d facing = glm::normalize(normal + (across * (s * 0.25)));
                 const Vec2d uv(arc.length * t, a.y);
+                const Vec3d none(0.0);
                 const auto  first = static_cast<std::uint32_t>(mesh_.vertices.size());
-                add(a, facing, uv, material);
-                add(b, facing, uv, material);
-                add(tip, facing, uv, material);
+                add(a, none, facing, uv, material);
+                add(b, none, facing, uv, material);
+                add(tip, none, facing, uv, material);
                 mesh_.indices.insert(mesh_.indices.end(), {first, first + 1, first + 2});
             }
         }
     }
 
-    [[nodiscard]] CpuMesh take() { return std::move(mesh_); }
+    [[nodiscard]] PlantMesh take() { return std::move(mesh_); }
 
 private:
     void strip(const Arc& arc, double footRadius, double tipRadius, int segments,
@@ -242,9 +244,9 @@ private:
                 const Vec3d  centre = arc.at(t);
                 const double radius = std::lerp(footRadius, tipRadius, t);
                 const Vec3d  normal = glm::normalize(glm::cross(across, kUp));
-                add(centre - (across * radius), glm::normalize(normal - (across * 0.5)),
+                add(centre, across * -radius, glm::normalize(normal - (across * 0.5)),
                     {0.0, centre.y}, material);
-                add(centre + (across * radius), glm::normalize(normal + (across * 0.5)),
+                add(centre, across * radius, glm::normalize(normal + (across * 0.5)),
                     {0.0, centre.y}, material);
             }
             for (int i = 0; i < segments; ++i)
@@ -255,9 +257,11 @@ private:
         }
     }
 
-    void add(const Vec3d& position, const Vec3d& normal, const Vec2d& uv, std::uint32_t material)
+    void add(const Vec3d& centre, const Vec3d& offset, const Vec3d& normal, const Vec2d& uv,
+             std::uint32_t material)
     {
-        mesh_.vertices.push_back({.position = Vec3f(position),
+        mesh_.vertices.push_back({.centre   = Vec3f(centre),
+                                  .offset   = Vec3f(offset),
                                   .normal   = Vec3f(normal),
                                   .uv       = Vec2f(uv),
                                   .material = material});
@@ -267,12 +271,12 @@ private:
         mesh_.indices.insert(mesh_.indices.end(), {a, b, c, a, c, d});
     }
 
-    CpuMesh mesh_;
+    PlantMesh mesh_;
 };
 
 /// How much wider thin parts are drawn at each detail level: there are fewer of them, and they are
 /// seen from farther away.
-constexpr std::array<double, 3> kFatness{1.0, 1.9, 4.2};
+constexpr std::array<double, 3> kFatness{1.0, 1.4, 2.4};
 
 /// Common reed: a cane with leaves to either side, arching over, and on some a plume.
 void addReed(PlantBuilder& plant, SplitMix64& random, bool plume, std::uint32_t detail)
@@ -282,20 +286,20 @@ void addReed(PlantBuilder& plant, SplitMix64& random, bool plume, std::uint32_t 
     const double lean  = random.uniform(0.0, 0.05);
     const double droop = random.uniform(0.03, 0.12);
     const Arc    cane{.angle = sway, .lean = lean, .droop = droop, .length = 0.94};
-    const int    leaves = detail == 0 ? 8 : (detail == 1 ? 5 : 3);
+    const int    leaves = detail == 0 ? 12 : (detail == 1 ? 8 : 5);
     plant.stem(cane, 0.0028 * fat, 0.0011 * fat, detail == 0 ? 5 : (detail == 1 ? 3 : 1),
                detail == 0, cover_material::kStem);
     const double side = random.uniform(0.0, 2.0 * kPi);
     for (int i = 0; i < leaves; ++i)
     {
-        const double t      = 0.30 + (0.66 * (i + random.uniform(0.0, 0.6)) / leaves);
+        const double t      = 0.10 + (0.86 * (i + random.uniform(0.0, 0.7)) / leaves);
         const double turn   = side + (i % 2 == 0 ? 0.0 : kPi) + random.uniform(-0.45, 0.45);
         const double raised = random.uniform(0.35, 0.65);
         const double bend   = random.uniform(0.7, 1.7);
-        const double length = random.uniform(0.20, 0.31) * (1.15 - (0.35 * t));
+        const double length = random.uniform(0.20, 0.34) * (1.15 - (0.35 * t));
         plant.leaf(
             {.foot = cane.at(t), .angle = turn, .lean = raised, .droop = bend, .length = length},
-            0.0052 * fat, detail == 0 ? 4 : 2, cover_material::kLeaf);
+            0.0060 * fat, detail == 0 ? 4 : 2, cover_material::kLeaf);
     }
     if (!plume)
     {
@@ -460,19 +464,26 @@ void addFlowers(PlantBuilder& plant, SplitMix64& random, std::uint32_t variant,
                                0.0065 * fat, fine ? 2 : 1, cover_material::kSeed, ovalWidth);
                 }
                 break;
-            default:  // cow parsley: an umbel of umbels
-                for (int i = 0; i < (fine ? 11 : 6); ++i)
+            default:  // cow parsley: an umbel of umbels, each a pinch of tiny flowers
+                for (int i = 0; i < (fine ? 13 : 9); ++i)
                 {
-                    const double around = (2.399963 * i) + random.uniform(-0.2, 0.2);
-                    const double wide   = std::sqrt((i + 0.5) / 11.0);
-                    const Arc    ray{.foot   = top,
+                    const double around = (2.399963 * i) + random.uniform(-0.25, 0.25);
+                    const double wide   = std::sqrt((i + 0.4) / 13.0);
+                    const Arc    ray{.foot   = arc.at(1.0),
                                      .angle  = around,
-                                     .lean   = 0.15 + (0.75 * wide),
-                                     .droop  = 0.25,
-                                     .length = 0.115};
-                    plant.stem(ray, 0.0018 * fat, 0.0012 * fat, 1, false, cover_material::kStem);
-                    plant.petals(ray.at(1.0), kUp, fine ? 6 : 4, 0.026, 0.010, 1.35, around,
-                                 cover_material::kPetal);
+                                     .lean   = 0.10 + (0.85 * wide),
+                                     .droop  = -0.35,
+                                     .length = random.uniform(0.070, 0.088)};
+                    plant.stem(ray, 0.0014 * fat, 0.0009 * fat, 1, false, cover_material::kStem);
+                    for (int k = 0; k < (fine ? 7 : 3); ++k)
+                    {
+                        const double at     = (2.399963 * k) + around;
+                        const double spread = 0.0135 * std::sqrt(k / 7.0);
+                        plant.petals(ray.at(1.0) + (heading(at) * spread) +
+                                         (kUp * (0.006 - (22.0 * spread * spread))),
+                                     kUp, fine ? 4 : 3, fine ? 0.0058 : 0.0115,
+                                     fine ? 0.0040 : 0.0075, 1.4, at, cover_material::kPetal);
+                    }
                 }
                 break;
         }
@@ -589,7 +600,7 @@ CpuMesh meshOf(const std::vector<Vec3d>& points, const std::vector<std::uint32_t
 
 }  // namespace
 
-CpuMesh makePlantMesh(CoverKind kind, std::uint32_t variant, std::uint32_t detail)
+PlantMesh makePlantMesh(CoverKind kind, std::uint32_t variant, std::uint32_t detail)
 {
     // The same seed at every detail level, so the levels share their first few leaves' look.
     SplitMix64   random(hashSeed(0xC0FE + static_cast<std::uint64_t>(kind), variant));

@@ -205,6 +205,12 @@ float pixelSize(float distance)
     return 2.0 * tangent * distance * frame.viewport.w;
 }
 
+// A half-width (m) kept from getting so thin on screen that it would crawl and break into dashes.
+float notTooThin(float halfWidth, float distance)
+{
+    return halfWidth > 1e-6 ? max(halfWidth, 0.5 * pixelSize(distance)) : 0.0;
+}
+
 // ---- What the ground is like --------------------------------------------------------------------
 
 // Lakes drawn in the habitat's file have a gravel path round them (coverDraw.extra.y) and a stony

@@ -89,9 +89,9 @@ void main()
     {
         return;
     }
-    float dryness  = 0.05 + 0.16 * smoothstep(0.55, 0.9, valueNoise(spot.uv / 7.3 + 19.0));
-    bool  stalk    = pick.y < dryness && mown < 0.5;
-    bool  wide     = !stalk && pick.z < mix(0.22, 0.6, lush);
+    float dryness  = 0.10 + 0.55 * smoothstep(0.50, 0.9, valueNoise(spot.uv / 7.3 + 19.0));
+    bool  stalk    = blade == 0 && pick.y < dryness && mown < 0.5 && height > 0.12;
+    bool  wide     = !stalk && fract(pick.z * 7.0 + float(blade) * 0.13) < mix(0.30, 0.65, lush);
     vec3  tuftTint = wide ? vec3(0.84, 1.0, 0.82) * 0.94 : vec3(1.06, 1.02, 0.86);
     tuftTint *= mix(vec3(0.88, 0.94, 1.04), vec3(1.14, 1.05, 0.84), middle);
 
@@ -102,7 +102,7 @@ void main()
     float angle = a.x * 2.0 * PI;
     float reach = sqrt(a.y) * mix(0.075, 0.11, pick.z);
     vec2  foot  = vec2(cos(angle), sin(angle)) * reach;
-    float tall  = height * mix(0.5, 1.1, b.x) * (stalk ? 1.55 : 1.0) * (wide ? 0.95 : 1.0);
+    float tall  = height * mix(0.5, 1.1, b.x) * (stalk ? mix(1.35, 1.9, b.z) : 1.0) * (wide ? 0.95 : 1.0);
     tall *= mix(0.45, 1.0, presence);
 
     // Its own lean (outward from the tuft's middle), and the wind's.
@@ -127,8 +127,9 @@ void main()
     across        = normalize(across * cos(twist) + wayward * sin(twist));
 
     // Never thinner than a good part of a pixel, or it would crawl; there are fewer of them there.
-    float width = (stalk ? 0.0011 : (wide ? 0.0031 : 0.0019)) * mix(0.75, 1.3, a.y);
-    width       = max(width, 0.40 * pixelSize(spot.distance)) * presence;
+    // A stalk ends in its seeds.
+    float width = (stalk ? (t > 0.7 ? 0.0026 : 0.0009) : (wide ? 0.0040 : 0.0023)) * mix(0.75, 1.3, a.y);
+    width       = notTooThin(width, spot.distance) * presence;
     width *= stalk ? 1.0 : (1.0 - pow(t, 2.4)) * (0.72 + 0.28 * smoothstep(0.0, 0.25, t));
 
     vec3 onSlope = spot.round * foot.x + spot.along * foot.y;
@@ -139,7 +140,7 @@ void main()
     // is painted with, and it goes over into that before it goes.
     float far    = smoothstep(14.0, 0.74 * coverDraw.thin.w, spot.distance);
     vec3  albedo = ground * tuftTint * mix(0.78, 1.26, b.y);
-    float dry    = stalk ? 0.85 : 0.75 * step(0.86, b.x) * smoothstep(0.35, 0.9, t);
+    float dry    = stalk ? 0.70 : 0.70 * step(0.86, b.x) * smoothstep(0.35, 0.9, t);
     albedo       = mix(albedo, STRAW * (1.0 - 0.3 * habitat.weather.z) * mix(0.8, 1.15, a.z), dry);
     if (stalk)
     {

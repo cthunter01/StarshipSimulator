@@ -71,8 +71,8 @@ constexpr std::array<CoverRecipe, kCoverKindCount> kRecipes{{
      .detailEndM = {5.0, 18.0},
      .variants   = 3},
     // Stones up to the size of a loaf.
-    {.perM2      = 9.0,
-     .fullOutToM = 14.0,
+    {.perM2      = 34.0,
+     .fullOutToM = 12.0,
      .thinPower  = 1.4,
      .reachM     = 80.0,
      .detailEndM = {9.0, 26.0},
@@ -240,8 +240,7 @@ GroundCover::Facts GroundCover::survey(const CoverTiling& tiling, std::uint32_t 
             {
                 if (keepOff_(zOf((j + 0.5) / 4.0), thetaOf((i + 0.5) / 4.0), 0.0))
                 {
-                    facts.barred =
-                        static_cast<std::uint16_t>(facts.barred | (1U << ((j * 4) + i)));
+                    facts.barred = static_cast<std::uint16_t>(facts.barred | (1U << ((j * 4) + i)));
                 }
             }
         }

@@ -24,10 +24,16 @@ public:
                    const GpuGroundCover& cover, const GpuLandscape& landscape,
                    const GpuSettlements& settlements, const HabitatFrame& view) const;
 
+    /// The shade of the stones on the ground beside them: after the landscape, which it darkens.
+    void drawContacts(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                      const GpuGroundCover& cover, const GpuLandscape& landscape,
+                      const GpuSettlements& settlements, const HabitatFrame& view) const;
+
 private:
     GpuGraphicsPipeline grass_;
     GpuGraphicsPipeline plants_;
     GpuGraphicsPipeline stones_;
+    GpuGraphicsPipeline contacts_;
 };
 
 }  // namespace StarshipSimulator

@@ -507,6 +507,11 @@ DrawStats Renderer::drawLand(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
                                     habitatFrame));
         }
         add(passes_->landscape.draw(commands, pass, *view.landscape, settlements, habitatFrame));
+        if (view.cover != nullptr)
+        {
+            passes_->cover.drawContacts(commands, pass, *view.cover, *view.landscape, settlements,
+                                        habitatFrame);
+        }
         add(passes_->buildings.draw(commands, pass, settlements, *view.landscape, habitatFrame));
         if (view.props != nullptr)
         {
@@ -548,7 +553,7 @@ void Renderer::uploadPerFrameData(SDL_GPUCommandBuffer* commands, const SceneVie
         view.landscape->prepare(copy, view.camera.position, frustum);
         if (view.cover != nullptr)
         {
-            view.cover->prepare(copy, view.camera.position, frustum, view.coverSettings);
+            view.cover->prepare(copy, view.camera.position, frustum, view.coverTuning);
         }
     }
     if (view.props != nullptr)
