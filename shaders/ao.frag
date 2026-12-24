@@ -116,6 +116,9 @@ void main()
         visible += nLength * arc * 0.25;
     }
     visible = clamp(visible / float(SLICES), 0.0, 1.0);
+    // What closes a corner in also reflects some light into it (the same paper's fit, for surfaces
+    // that return 0.3), so no corner goes quite black.
+    visible = max(visible, ((visible * 0.280 - 0.797) * visible + 1.517) * visible);
 
     // How much of the light here comes from all round.
     vec3  place   = p + frame.cameraPosition.xyz;

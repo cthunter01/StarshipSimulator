@@ -119,17 +119,15 @@ vec2 lightStopped(int cascade, Shaded s, float split, float footprintM)
     return mix(sums.xz / total.x, sums.yw / total.y, widen);
 }
 
-// How much of beam `beam` gets past the trees, the buildings and the rest to a point (relative to
-// the camera, with its normal): 1 = fully lit. Beyond the maps, and for other beams, nothing is in
-// the way.
-float treeShadow(vec3 cameraRelative, vec3 normal, int beam)
+// treeShadow, looking no finer than cascade `finest`.
+float shadowFrom(int finest, vec3 cameraRelative, vec3 normal, int beam)
 {
     if (shadow.params.x < 0.5 || beam != int(shadow.params.y + 0.5))
     {
         return 1.0;
     }
     Shaded s       = shadedPoint(cameraRelative, normal);
-    int    cascade = 0;
+    int    cascade = finest;
     float  edge    = 1.0;
     for (; cascade < SHADOW_CASCADES; ++cascade)
     {
@@ -176,16 +174,25 @@ float treeShadow(vec3 cameraRelative, vec3 normal, int beam)
     return clamp(1.0 - stopped, 0.0, 1.0);
 }
 
+// How much of beam `beam` gets past the trees, the buildings and the rest to a point (relative to
+// the camera, with its normal): 1 = fully lit. Beyond the maps, and for other beams, nothing is in
+// the way.
+float treeShadow(vec3 cameraRelative, vec3 normal, int beam)
+{
+    return shadowFrom(0, cameraRelative, normal, beam);
+}
+
 // treeShadow for the crowns of trees, and other things drawn more simply far away than near: there
 // the shadow maps hold a rougher shape than the one in view, which would throw blotches on itself.
-// So the point is taken from a little nearer the sun, by more the farther away it is.
+// So the point is taken from a little nearer the sun, by more the farther away it is. Crowns cover
+// each other many times over and nothing on them is finer than the second map: the first is left.
 float crownShadow(vec3 cameraRelative, vec3 normal, int beam)
 {
     vec4  c     = shadow.lightFromCameraRelative * vec4(cameraRelative, 1.0);
     vec2  ray   = shadow.forward.w * (c.xy / c.w + vec2(shadow.right.w, shadow.up.w));
     vec3  away  = normalize(ray.x * shadow.right.xyz + ray.y * shadow.up.xyz + shadow.forward.xyz);
     float reach = mix(0.1, 1.6, smoothstep(60.0, 260.0, length(cameraRelative)));
-    return treeShadow(cameraRelative - reach * away, normal, beam);
+    return shadowFrom(1, cameraRelative - reach * away, normal, beam);
 }
 
 // How much of beam `beam` gets over the hills to a point: the map holds, for every place on the
