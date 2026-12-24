@@ -332,7 +332,7 @@ public:
 
     [[nodiscard]] int line() const { return lineOf(*table_); }
 
-private:
+    /// Reports a problem (only the first one counts).
     void fail(std::string message, int line)
     {
         if (!*error_)
@@ -341,6 +341,7 @@ private:
         }
     }
 
+private:
     const toml::table*            table_;
     std::string                   name_;
     std::optional<ScenarioError>* error_;
@@ -580,6 +581,41 @@ std::string tomlString(std::string_view text)
     return out + "\"";
 }
 
+void readBookmarks(TableReader& top, Scenario& scenario, std::optional<ScenarioError>& error)
+{
+    for (const toml::table* table : top.tables("bookmarks"))
+    {
+        TableReader reader(*table, "bookmarks", error);
+        reader.allowOnly({"name", "caption", "along_m", "across_m", "above_m", "heading_deg",
+                          "pitch_deg", "fov_deg", "local_hour", "weather"});
+        Bookmark& mark = scenario.bookmarks.emplace_back();
+        reader.read("name", mark.name);
+        reader.read("caption", mark.caption);
+        reader.read("along_m", mark.alongM);
+        reader.read("across_m", mark.acrossM);
+        reader.read("above_m", mark.aboveM);
+        reader.read("heading_deg", mark.headingDeg);
+        reader.read("pitch_deg", mark.pitchDeg);
+        reader.read("fov_deg", mark.fovDeg);
+        double hour = -1.0;
+        reader.read("local_hour", hour);
+        if (table->contains("local_hour"))
+        {
+            mark.localHour = hour;
+        }
+        reader.read("weather", mark.weather);
+        if (mark.name.empty() || mark.aboveM < 0.0 || std::abs(mark.pitchDeg) > 90.0 ||
+            mark.fovDeg < 10.0 || mark.fovDeg > 120.0 ||
+            (mark.localHour && (hour < 0.0 || hour >= 24.0)))
+        {
+            reader.fail(
+                "a bookmark needs a name, a height of 0 or more, a pitch within 90 degrees, "
+                "a field of view of 10..120 and an hour of 0..24",
+                reader.line());
+        }
+    }
+}
+
 void readSkyAndDay(TableReader& top, Scenario& scenario, std::optional<ScenarioError>& error)
 {
     if (const toml::table* sky = top.table("sky"))
@@ -790,7 +826,7 @@ std::expected<Scenario, ScenarioError> parseScenario(std::string_view toml)
     std::optional<ScenarioError> error;
     TableReader                  top(root, "top level", error);
     top.allowOnly({"format_version", "generator_version", "title", "description", "habitat",
-                   "start", "sky", "day", "climate"});
+                   "start", "sky", "day", "climate", "bookmarks"});
     top.read("format_version", scenario.formatVersion);
     top.read("generator_version", scenario.generatorVersion);
     top.read("title", scenario.title);
@@ -818,6 +854,7 @@ std::expected<Scenario, ScenarioError> parseScenario(std::string_view toml)
         reader.read("heading_deg", scenario.start.headingDeg);
     }
     readSkyAndDay(top, scenario, error);
+    readBookmarks(top, scenario, error);
     if (error)
     {
         return std::unexpected(*error);
@@ -984,6 +1021,23 @@ std::string serializeScenario(const Scenario& scenario)
         number(climate.cloudBaseM), number(climate.cloudTopM), number(climate.cloudiness),
         number(climate.raininess), number(climate.windSpeedMS), number(climate.mistiness),
         number(climate.yearDays), number(climate.seasonSwingHours), number(climate.seasonAtEpoch));
+    for (const Bookmark& mark : scenario.bookmarks)
+    {
+        out += std::format(
+            "\n[[bookmarks]]\nname = {}\ncaption = {}\nalong_m = {}\nacross_m = {}\nabove_m = {}\n"
+            "heading_deg = {}\npitch_deg = {}\nfov_deg = {}\n",
+            tomlString(mark.name), tomlString(mark.caption), number(mark.alongM),
+            number(mark.acrossM), number(mark.aboveM), number(mark.headingDeg),
+            number(mark.pitchDeg), number(mark.fovDeg));
+        if (mark.localHour)
+        {
+            out += std::format("local_hour = {}\n", number(*mark.localHour));
+        }
+        if (!mark.weather.empty())
+        {
+            out += std::format("weather = {}\n", tomlString(mark.weather));
+        }
+    }
     return out;
 }
 

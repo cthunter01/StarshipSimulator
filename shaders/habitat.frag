@@ -32,7 +32,7 @@ void main()
         vec3 albedo = REGOLITH * (0.8 + 0.4 * valueNoise(inUv / 23.0));
         vec3 color  = albedo * (habitat.sunColor.rgb * max(dot(n, habitat.sun.xyz), 0.0) + vec3(0.003));
         Haze haze   = aerialPerspective(frame.cameraPosition.xyz, p);
-        outColor    = vec4(color * haze.transmittance + haze.inscatter, 1.0);
+        outColor    = vec4(color * haze.transmittance + haze.inscatter, length(inCameraRelative));
         return;
     }
 
@@ -73,5 +73,5 @@ void main()
 
     vec3 color = albedo * (sunlight(p, n) + ambientLight(p, n) * outside + lamps) + glow;
     Haze haze  = aerialPerspective(frame.cameraPosition.xyz, p);
-    outColor   = vec4(color * haze.transmittance + haze.inscatter, 1.0);
+    outColor   = vec4(color * haze.transmittance + haze.inscatter, length(inCameraRelative));
 }

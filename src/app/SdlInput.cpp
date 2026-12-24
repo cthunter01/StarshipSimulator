@@ -84,6 +84,17 @@ void SdlInput::handleKey(SDL_Keycode key, InputFrame& frame, ImGuiLayer& imgui)
         case SDLK_P:
             frame.togglePause = true;
             break;
+        case SDLK_1:
+        case SDLK_2:
+        case SDLK_3:
+        case SDLK_4:
+        case SDLK_5:
+        case SDLK_6:
+        case SDLK_7:
+        case SDLK_8:
+        case SDLK_9:
+            frame.bookmark = static_cast<int>(key - SDLK_1);
+            break;
         case SDLK_COMMA:
             frame.timeSteps -= 1;
             break;

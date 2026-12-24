@@ -152,6 +152,8 @@ private:
     struct Passes;
 
     [[nodiscard]] std::unique_ptr<Passes> createPasses() const;
+    [[nodiscard]] SDL_GPURenderPass*      beginSeeThrough(SDL_GPUCommandBuffer* commands,
+                                                          SDL_GPURenderPass*    solidPass);
     void drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, std::uint32_t width,
                    std::uint32_t height, FrameResult& result);
     /// The inside of the habitat: terrain, buildings, props and trees.

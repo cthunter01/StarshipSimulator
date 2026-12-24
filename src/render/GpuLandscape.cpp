@@ -51,7 +51,8 @@ GpuSampler createSampler(SDL_GPUDevice* device, SDL_GPUSamplerAddressMode around
 /// About how much GPU memory the terrain takes (mipmaps add a third to their base level).
 std::size_t memoryFor(const TerrainGrid& grid)
 {
-    const std::size_t mipmapped = (grid.heights.size() * sizeof(std::uint16_t)) + grid.cover.size();
+    const std::size_t mipmapped = (grid.heights.size() * sizeof(std::uint16_t)) +
+                                  grid.cover.size() + (grid.shore.size() * sizeof(std::int16_t));
     return (mipmapped * 4 / 3) + (grid.profile.size() * sizeof(Vec4f)) +
            (grid.arcByZ.size() * sizeof(float)) + (std::size_t{2} * kMaxPatches * sizeof(Vec4f));
 }
@@ -73,6 +74,11 @@ GpuLandscape::GpuLandscape(SDL_GPUDevice* device, const TerrainGrid& grid, Terra
                                       .height  = grid.coverRows,
                                       .format  = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
                                       .pixels  = std::as_bytes(std::span(grid.cover)),
+                                      .mipmaps = true});
+    shore_   = createTexture(device, {.width   = grid.coverColumns,
+                                      .height  = grid.coverRows,
+                                      .format  = SDL_GPU_TEXTUREFORMAT_R16_SNORM,
+                                      .pixels  = std::as_bytes(std::span(grid.shore)),
                                       .mipmaps = true});
     profile_ = createTexture(device, {.width   = layout.rows(),
                                       .height  = 1,

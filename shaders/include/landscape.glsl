@@ -22,6 +22,9 @@ float waterLevel(vec4 profile)
     return landscape.heights.z + landscape.extent.z * (profile.y - landscape.extent.w);
 }
 
+// The farthest distance the shore map holds (m): StarshipSimulator::kShoreMapReachM.
+const float SHORE_REACH = 200.0;
+
 float decodeHeight(float unorm) { return mix(landscape.heights.x, landscape.heights.y, unorm); }
 vec2  heightUv(vec2 cell) { return (cell + 0.5) / landscape.grid.xy; }
 vec2  profileUv(float row) { return vec2((row + 0.5) / landscape.grid.y, 0.5); }

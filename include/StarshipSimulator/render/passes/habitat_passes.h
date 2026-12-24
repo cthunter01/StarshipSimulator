@@ -37,6 +37,10 @@ struct HabitatFrame
     // The cloud map: the deck's shadows fall on everything below it.
     SDL_GPUTexture* cloudMap     = nullptr;
     SDL_GPUSampler* cloudSampler = nullptr;
+    // Everything solid in view: colour, and distance in alpha (RenderTargets::solid). Only for the
+    // see-through passes, which are drawn after it.
+    SDL_GPUTexture* solid        = nullptr;
+    SDL_GPUSampler* solidSampler = nullptr;
 };
 
 struct DrawStats

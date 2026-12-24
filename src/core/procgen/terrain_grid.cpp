@@ -255,11 +255,14 @@ TerrainGrid sampleTerrain(const HabitatGeometry& geometry, double targetCellM, u
     grid.coverColumns = layout.columns / 2;
     grid.coverRows    = (layout.cells / 2) + 1;
     grid.cover.resize(static_cast<std::size_t>(grid.coverRows) * grid.coverColumns * 4);
+    grid.shore.resize(static_cast<std::size_t>(grid.coverRows) * grid.coverColumns);
     parallelFor(grid.coverRows, threads, [&](std::uint32_t row) {
         const double                  z = profile.pointAt(layout.arc(2.0 * row)).x;
         const std::span<std::uint8_t> out(
             &grid.cover[static_cast<std::size_t>(row) * grid.coverColumns * 4],
             static_cast<std::size_t>(grid.coverColumns) * 4);
+        const std::span<std::int16_t> shores(
+            &grid.shore[static_cast<std::size_t>(row) * grid.coverColumns], grid.coverColumns);
         for (std::uint32_t column = 0; column < grid.coverColumns; ++column)
         {
             const double theta    = layout.theta(2.0 * column);
@@ -268,6 +271,8 @@ TerrainGrid sampleTerrain(const HabitatGeometry& geometry, double targetCellM, u
             out[(column * 4) + 1] = toByte(1.0 - glm::smoothstep(0.0, kWetlandM, shore));
             out[(column * 4) + 2] = 0;
             out[(column * 4) + 3] = 255;
+            shores[column]        = static_cast<std::int16_t>(
+                std::lround(std::clamp(shore / kShoreMapReachM, -1.0, 1.0) * 32767.0));
         }
     });
 

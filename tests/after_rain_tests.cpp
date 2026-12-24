@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include "StarshipSimulator/core/app_options.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
@@ -140,6 +141,29 @@ TEST(AfterRain, ItsLandmarksSurviveSavingAndLoading)
     EXPECT_EQ(copy->habitat.settlements.towns.size(), 1U);
     EXPECT_EQ(copy->habitat.railway.route.size(), original.habitat.railway.route.size());
     EXPECT_EQ(copy->habitat.railway.carsPerTrain, original.habitat.railway.carsPerTrain);
+}
+
+TEST(AfterRain, ItsBookmarksStandOnDryLandInsideTheHabitat)
+{
+    const Scenario scenario = afterRain();
+    ASSERT_GE(scenario.bookmarks.size(), 5U);
+    for (const Bookmark& mark : scenario.bookmarks)
+    {
+        const SurfaceSpot spot = geometry().band(0).toSurface(Vec2d(mark.acrossM, mark.alongM));
+        EXPECT_GT(spot.z, geometry().floorZMin()) << mark.name;
+        EXPECT_LT(spot.z, geometry().floorZMax()) << mark.name;
+        EXPECT_FALSE(mark.caption.empty()) << mark.name;
+        EXPECT_TRUE(mark.weather.empty() || weatherNamed(mark.weather).has_value()) << mark.name;
+        if (mark.aboveM == 0.0)
+        {
+            EXPECT_GT(geometry().landscape().shoreDistance(spot.z, spot.theta), 0.5) << mark.name;
+        }
+    }
+    const auto copy = parseScenario(serializeScenario(scenario));
+    ASSERT_TRUE(copy.has_value()) << copy.error().describe();
+    ASSERT_EQ(copy->bookmarks.size(), scenario.bookmarks.size());
+    EXPECT_EQ(copy->bookmarks.back().localHour, scenario.bookmarks.back().localHour);
+    EXPECT_FALSE(parseScenario("[[bookmarks]]\nname = \"up\"\npitch_deg = 120\n").has_value());
 }
 
 TEST(AfterRain, MistakesInADrawnLakeAreReportedWithTheirLine)

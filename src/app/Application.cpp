@@ -183,7 +183,7 @@ std::filesystem::path nextScreenshotPath()
 Scenario loadInitialScenario(const AppOptions& options)
 {
     const std::filesystem::path path =
-        options.scenarioPath.value_or(dataDirectory() / "presets" / "island_three.toml");
+        options.scenarioPath.value_or(dataDirectory() / "presets" / "after_rain.toml");
     auto scenario = loadScenario(path);
     if (scenario)
     {
@@ -212,7 +212,8 @@ double planYawDeg(const FloorPlane& plane, const Vec2d& direction)
 constexpr double kRiverViewAheadM = 120.0;
 
 /// Places kept free of trees: where the visit starts and the viewpoints near it.
-std::vector<Clearing> startClearings(const HabitatGeometry& geometry, const StartSpec& start)
+std::vector<Clearing> startClearings(const HabitatGeometry& geometry, const StartSpec& start,
+                                     const std::vector<Bookmark>& bookmarks)
 {
     const int       bands = geometry.bandCount();
     const LandBand& band  = geometry.band(((start.band % bands) + bands) % bands);
@@ -221,6 +222,17 @@ std::vector<Clearing> startClearings(const HabitatGeometry& geometry, const Star
         const SurfaceSpot     here = band.toSurface(Vec2d(start.acrossM, start.alongM));
         std::vector<Clearing> clearings{
             {.centre = geometry.surfacePoint(here.z, here.theta), .radiusM = 25.0}};
+        if (!bookmarks.empty())
+        {
+            clearings.clear();  // the views are composed: only a tree on top of you is in the way
+            for (const Bookmark& mark : bookmarks)
+            {
+                const SurfaceSpot there = band.toSurface(Vec2d(mark.acrossM, mark.alongM));
+                clearings.push_back(
+                    {.centre = geometry.surfacePoint(there.z, there.theta), .radiusM = 7.0});
+            }
+            return clearings;
+        }
         if (geometry.landscape().hasRivers())
         {
             const double      along = start.alongM + kRiverViewAheadM;
@@ -249,7 +261,8 @@ std::vector<Clearing> startClearings(const HabitatGeometry& geometry, const Star
 }
 
 /// Builds geometry and meshes; safe to run on a worker thread.
-GeneratedWorld generateWorld(const HabitatSpec& spec, const StartSpec& visitStart)
+GeneratedWorld generateWorld(const HabitatSpec& spec, const StartSpec& visitStart,
+                             const std::vector<Bookmark>& bookmarks)
 {
     const auto     start = std::chrono::steady_clock::now();
     GeneratedWorld world;
@@ -277,12 +290,12 @@ GeneratedWorld generateWorld(const HabitatSpec& spec, const StartSpec& visitStar
         world.settlements = planSettlements(*world.geometry, *world.terrain);
         stampSettlements(*world.terrain, world.settlements);
         addTramStops(world.tramLines, world.settlements);
-        const TreeSettings trees{.clearings = startClearings(*world.geometry, visitStart),
-                                 .keepOff   = [&settlements = world.settlements,
-                                               &lines = world.tramLines](double z, double theta) {
-                                     return settlements.keepsTreesOff(z, theta) ||
-                                            nearTrack(lines, z, theta, 6.5);
-                                 }};
+        const TreeSettings trees{
+            .clearings = startClearings(*world.geometry, visitStart, bookmarks),
+            .keepOff = [&settlements = world.settlements, &lines = world.tramLines](double z,
+                                                                                    double theta) {
+                return settlements.keepsTreesOff(z, theta) || nearTrack(lines, z, theta, 6.5);
+            }};
         world.trees =
             std::make_shared<TreeLayer>(plantTrees(*world.geometry, *world.terrain, trees));
         addStandingTrees(*world.trees, world.settlements);
@@ -472,13 +485,7 @@ Application::Application(AppOptions options)
     }
     if (options_.weather)
     {
-        const Weather held        = weatherNamed(*options_.weather).value_or(Weather{});
-        hudSettings_.forceWeather = true;
-        hudSettings_.cloudCover   = static_cast<float>(held.cloudCover);
-        hudSettings_.rain         = static_cast<float>(held.rain);
-        hudSettings_.wetness      = static_cast<float>(held.wetness);
-        hudSettings_.mist         = static_cast<float>(held.mist);
-        hudSettings_.windSpeedMS  = static_cast<float>(held.windAlongMS);
+        holdWeather(*options_.weather);
     }
     if (options_.timeScale)
     {
@@ -497,7 +504,7 @@ Application::Application(AppOptions options)
         hudSettings_.showAlmanac = hudSettings_.showAlmanac || panel == "almanac";
     }
 
-    GeneratedWorld world = generateWorld(scenario_.habitat, scenario_.start);
+    GeneratedWorld world = generateWorld(scenario_.habitat, scenario_.start, scenario_.bookmarks);
     if (!world.geometry)
     {
         throw std::runtime_error(std::format("Cannot build the habitat: {}", world.error));
@@ -515,7 +522,15 @@ Application::Application(AppOptions options)
     if (options_.benchmark)
     {
         benchmark_.emplace();
-        applyView(kBenchmarkViews.front());
+        for (const Bookmark& mark : scenario_.bookmarks)
+        {
+            benchmark_->views.push_back(mark.name);
+        }
+        if (benchmark_->views.empty())
+        {
+            benchmark_->views.assign(kBenchmarkViews.begin(), kBenchmarkViews.end());
+        }
+        applyView(benchmark_->views.front());
     }
     startSkyLoad();
     updateSky();
@@ -597,6 +612,10 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     if (placeAtStartPoint || !hadWorld)
     {
         placeAtStart();
+        if (!scenario_.bookmarks.empty())
+        {
+            applyBookmark(scenario_.bookmarks.front());
+        }
     }
     else if (player_.locomotion() == Locomotion::WALK)
     {
@@ -617,8 +636,9 @@ void Application::startGeneration(const HabitatSpec& spec, bool placeAtStartPoin
         return;  // one at a time
     }
     placeWhenReady_ = placeAtStartPoint;
-    pending_        = std::async(std::launch::async, generateWorld, spec, scenario_.start);
-    status_         = "Generating the habitat...";
+    pending_ =
+        std::async(std::launch::async, generateWorld, spec, scenario_.start, scenario_.bookmarks);
+    status_ = "Generating the habitat...";
 }
 
 void Application::pollGeneration()
@@ -658,6 +678,16 @@ void Application::loadScenarioFile(const std::filesystem::path& path)
     hudSettings_.mirrorAngleDeg = static_cast<float>(scenario_.habitat.mirrors.openingAngleDeg);
     hudSettings_.followSchedule = scenario_.day.enabled;
     simTime_                    = scenario_.sky.start;
+    // The last habitat's bookmarks may have set a lens and held the weather.
+    if (!options_.fieldOfViewDeg)
+    {
+        normalFovDeg_               = kNormalFovDeg;
+        hudSettings_.fieldOfViewDeg = normalFovDeg_;
+    }
+    if (!options_.weather)
+    {
+        hudSettings_.forceWeather = false;
+    }
     startGeneration(scenario_.habitat, true);
 }
 
@@ -888,8 +918,55 @@ void Application::applyTransitView(std::string_view name)
     walkTo(nearest->position.z, line.theta + (4.4 / geometry.radius()), 0.0, 0.0);
 }
 
+void Application::holdWeather(std::string_view name)
+{
+    const Weather held        = weatherNamed(name).value_or(Weather{});
+    hudSettings_.forceWeather = true;
+    hudSettings_.cloudCover   = static_cast<float>(held.cloudCover);
+    hudSettings_.rain         = static_cast<float>(held.rain);
+    hudSettings_.wetness      = static_cast<float>(held.wetness);
+    hudSettings_.mist         = static_cast<float>(held.mist);
+    hudSettings_.windSpeedMS  = static_cast<float>(held.windAlongMS);
+}
+
+void Application::applyBookmark(const Bookmark& mark)
+{
+    const LandBand&   band = geometry_->band(startValley());
+    const SurfaceSpot spot = band.toSurface(Vec2d(mark.acrossM, mark.alongM));
+    walkTo(spot.z, spot.theta, bandYaw(mark.headingDeg), mark.pitchDeg);
+    if (mark.aboveM > 0.0)
+    {
+        const Vec3d stand = player_.eyePosition();
+        flyTo(
+            stand + (HabitatGeometry::localUp(stand) * (mark.aboveM - player_.settings.eyeHeight)),
+            bandYaw(mark.headingDeg), mark.pitchDeg);
+    }
+    // What the command line asked for stands.
+    if (!options_.fieldOfViewDeg)
+    {
+        normalFovDeg_               = static_cast<float>(mark.fovDeg);
+        hudSettings_.fieldOfViewDeg = normalFovDeg_;
+    }
+    if (mark.localHour && !options_.startTime && !options_.mirrorAngleDeg)
+    {
+        const double now = astro::hourOfDay(scenario_.sky.start, scenario_.sky.utcOffsetHours);
+        simTime_         = scenario_.sky.start.plusSeconds((*mark.localHour - now) * 3600.0);
+    }
+    if (!mark.weather.empty() && !options_.weather)
+    {
+        holdWeather(mark.weather);
+    }
+    status_ = mark.caption;
+}
+
 void Application::applyView(std::string_view name)
 {
+    const auto marked = std::ranges::find(scenario_.bookmarks, name, &Bookmark::name);
+    if (marked != scenario_.bookmarks.end())
+    {
+        applyBookmark(*marked);
+        return;
+    }
     const HabitatGeometry& geometry = *geometry_;
     if (geometry.band(startValley()).axis == BandAxis::AROUND && applyRoundView(name))
     {
@@ -2034,6 +2111,10 @@ void Application::applyInput(const InputFrame& input, const HudActions& actions)
     {
         showHud_ = !showHud_;
     }
+    if (input.bookmark && static_cast<std::size_t>(*input.bookmark) < scenario_.bookmarks.size())
+    {
+        applyBookmark(scenario_.bookmarks[static_cast<std::size_t>(*input.bookmark)]);
+    }
     if (input.reloadShaders)
     {
         const auto reloaded = renderer_.reloadShaders();
@@ -2080,7 +2161,7 @@ void Application::applySkyInput(const InputFrame& input, const HudActions& actio
     if (input.toggleZoom)
     {
         const bool zoomed           = hudSettings_.fieldOfViewDeg <= kBinocularsFovDeg + 0.5F;
-        hudSettings_.fieldOfViewDeg = zoomed ? kNormalFovDeg : kBinocularsFovDeg;
+        hudSettings_.fieldOfViewDeg = zoomed ? normalFovDeg_ : kBinocularsFovDeg;
     }
     if (input.togglePause)
     {
@@ -2444,17 +2525,17 @@ std::optional<int> Application::stepBenchmark(double realSeconds)
                 sum += ms;
             }
             std::println("  {:10} average {:5.2f} ms, p99 {:5.2f} ms",
-                         kBenchmarkViews.at(benchmark.view),
+                         benchmark.views.at(benchmark.view),
                          sum / static_cast<double>(benchmark.viewMs.size()),
                          benchmark.viewMs.at((benchmark.viewMs.size() - 1) * 99 / 100));
             benchmark.viewMs.clear();
         }
-        if (++benchmark.view >= kBenchmarkViews.size())
+        if (++benchmark.view >= benchmark.views.size())
         {
             printBenchmark(benchmark.frameMs, device_.info());
             return EXIT_SUCCESS;
         }
-        applyView(kBenchmarkViews.at(benchmark.view));
+        applyView(benchmark.views.at(benchmark.view));
     }
     return std::nullopt;
 }

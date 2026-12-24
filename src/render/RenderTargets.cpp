@@ -84,6 +84,7 @@ void RenderTargets::resize(std::uint32_t width, std::uint32_t height)
     // Release first so peak memory stays at one set of targets.
     color_.reset();
     resolve_.reset();
+    solid_.reset();
     depth_.reset();
 
     if (multisampled())
@@ -100,6 +101,9 @@ void RenderTargets::resize(std::uint32_t width, std::uint32_t height)
                               SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
                               SDL_GPU_SAMPLECOUNT_1, width, height);
     }
+    solid_  = createTarget(device_, formats_.color,
+                           SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
+                           SDL_GPU_SAMPLECOUNT_1, width, height);
     depth_  = createTarget(device_, formats_.depth, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,
                            formats_.samples, width, height);
     width_  = width;

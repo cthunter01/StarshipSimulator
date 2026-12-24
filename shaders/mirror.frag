@@ -47,5 +47,5 @@ void main()
         // The back faces away from the Sun: dark truss work, faintly lit by the habitat's glow.
         color = vec3(0.012) * (0.7 + 0.6 * valueNoise(inUv * vec2(40.0, 400.0))) + vec3(0.02) * seams;
     }
-    outColor = vec4(min(color, vec3(200.0)), 1.0);  // keep fp16 and MSAA resolve well-behaved
+    outColor = vec4(min(color, vec3(200.0)), 1.0 / gl_FragCoord.w);  // keep fp16 and MSAA resolve well-behaved
 }

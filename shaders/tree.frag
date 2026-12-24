@@ -80,5 +80,5 @@ void main()
         color = BARK * (light + ambientLight(p, n)) * 0.7;
     }
     Haze haze = aerialPerspective(frame.cameraPosition.xyz, p);
-    outColor  = vec4(color * haze.transmittance + haze.inscatter, 1.0);
+    outColor  = vec4(color * haze.transmittance + haze.inscatter, length(inCameraRelative));
 }

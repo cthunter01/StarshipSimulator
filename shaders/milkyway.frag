@@ -32,5 +32,5 @@ void main()
     float texelAngle = PI / float(textureSize(milkyWay, 0).y);
     float lod        = max(log2(pixelAngle / texelAngle), 0.0);
 
-    outColor = vec4(textureLod(milkyWay, uv, lod).rgb * sky.params.y, 1.0);
+    outColor = vec4(textureLod(milkyWay, uv, lod).rgb * sky.params.y, 60000.0);
 }

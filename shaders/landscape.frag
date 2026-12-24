@@ -15,7 +15,7 @@
 #include "clouds.glsl"
 #include "lit.glsl"
 #define TOWN_ATLAS_BINDING 5
-#define TOWN_RECORDS_BINDING 7
+#define TOWN_RECORDS_BINDING 8
 #include "town_ground.glsl"
 
 layout(location = 0) in vec2 inCell;
@@ -26,6 +26,7 @@ layout(set = 2, binding = 1) uniform sampler2D profileMap;  // z, radius, inward
 layout(set = 2, binding = 2) uniform sampler2D coverMap;    // woods, wetness, near a town
 layout(set = 2, binding = 3) uniform sampler2D arcMap;      // profile arc length u by z
 layout(set = 2, binding = 6) uniform sampler2D cloudMap;   // the cloud deck's cover
+layout(set = 2, binding = 7) uniform sampler2D shoreMap;   // distance to the nearest shore
 
 layout(location = 0) out vec4 outColor;
 
@@ -74,6 +75,7 @@ void main()
         town   = townGround(profile.x, theta, uv.y, planDx, planDy);
         albedo = townAlbedo(albedo, uv, town, metres);
     }
+    float shore = texture(shoreMap, heightUv(inCell)).r * SHORE_REACH;  // metres, < 0 in the water
     albedo = shoreAlbedo(albedo, uv, waterLevel(profile) - h);
 
     // Sunlight, shadowed by hills and mountains. The march starts from the height field's own
@@ -95,5 +97,5 @@ void main()
     vec3 lamps = LAMPLIGHT * 0.015 * town.w * lightsOn();  // pools of light under street lamps
     vec3 color = albedo * (direct + ambientLight(p, n) + lamps);
     Haze haze  = aerialPerspective(frame.cameraPosition.xyz, p);
-    outColor   = vec4(color * haze.transmittance + haze.inscatter, 1.0);
+    outColor   = vec4(color * haze.transmittance + haze.inscatter, length(inCameraRelative));
 }

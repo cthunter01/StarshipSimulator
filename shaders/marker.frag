@@ -26,5 +26,5 @@ void main()
     float outline = 1.0 - smoothstep(0.0, 0.05, min(edge.x, edge.y));
 
     vec3 lit = material.color.rgb * (2.0 * diffuse + ambient) * (1.0 - 0.6 * outline);
-    outColor = vec4(lit + material.emission.rgb, 1.0);
+    outColor = vec4(lit + material.emission.rgb, 1.0 / gl_FragCoord.w);
 }

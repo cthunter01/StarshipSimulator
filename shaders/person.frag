@@ -74,5 +74,5 @@ void main()
     vec3 n     = normalize(inNormal);
     vec3 light = surfaceLight(heightMap, profileMap, arcMap, cloudMap, p, n, inCameraRelative);
     Haze haze  = aerialPerspective(frame.cameraPosition.xyz, p);
-    outColor   = vec4(albedo() * light * haze.transmittance + haze.inscatter, 1.0);
+    outColor   = vec4(albedo() * light * haze.transmittance + haze.inscatter, length(inCameraRelative));
 }

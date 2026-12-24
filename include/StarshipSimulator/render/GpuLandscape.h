@@ -40,6 +40,8 @@ public:
     [[nodiscard]] std::uint32_t   gridIndexCount() const { return gridIndexCount_; }
     [[nodiscard]] SDL_GPUTexture* heights() const { return heights_.get(); }
     [[nodiscard]] SDL_GPUTexture* cover() const { return cover_.get(); }
+    /// Signed distance to the nearest shore (TerrainGrid::shore), laid out like the cover.
+    [[nodiscard]] SDL_GPUTexture* shore() const { return shore_.get(); }
     [[nodiscard]] SDL_GPUTexture* profile() const { return profile_.get(); }
     [[nodiscard]] SDL_GPUTexture* arcByZ() const { return arcByZ_.get(); }
     [[nodiscard]] SDL_GPUSampler* surfaceSampler() const { return surfaceSampler_.get(); }
@@ -52,6 +54,7 @@ private:
     gpu::LandscapeUniforms uniforms_;
     GpuTexture             heights_;
     GpuTexture             cover_;
+    GpuTexture             shore_;
     GpuTexture             profile_;
     GpuTexture             arcByZ_;
     GpuSampler             surfaceSampler_;  // wraps around the axis, clamps along it

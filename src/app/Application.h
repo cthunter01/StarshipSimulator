@@ -106,10 +106,11 @@ struct ThrownBall
 /// Frame times collected while flying the benchmark tour.
 struct Benchmark
 {
-    std::size_t         view        = 0;
-    double              viewSeconds = 0.0;
-    std::vector<double> frameMs;
-    std::vector<double> viewMs;  // this view's frames
+    std::vector<std::string> views;  // the views to measure, by name
+    std::size_t              view        = 0;
+    double                   viewSeconds = 0.0;
+    std::vector<double>      frameMs;
+    std::vector<double>      viewMs;  // this view's frames
 };
 
 /// The StarshipSimulator application: window, GPU, habitat, player, HUD.
@@ -128,16 +129,19 @@ private:
     };
 
     // Habitats
-    void                 adoptWorld(GeneratedWorld world, bool placeAtStart);
-    void                 startGeneration(const HabitatSpec& spec, bool placeAtStart);
-    void                 pollGeneration();
-    void                 loadScenarioFile(const std::filesystem::path& path);
-    void                 editScenarioFile(const std::filesystem::path& path);
-    void                 buildDraft();
-    void                 saveDraft();
-    void                 refreshScenarioList();
-    void                 placeAtStart();
-    void                 applyView(std::string_view name);
+    void adoptWorld(GeneratedWorld world, bool placeAtStart);
+    void startGeneration(const HabitatSpec& spec, bool placeAtStart);
+    void pollGeneration();
+    void loadScenarioFile(const std::filesystem::path& path);
+    void editScenarioFile(const std::filesystem::path& path);
+    void buildDraft();
+    void saveDraft();
+    void refreshScenarioList();
+    void placeAtStart();
+    void applyView(std::string_view name);
+    /// Goes to one of the scenario's bookmarks: its place, lens, hour and weather.
+    void                 applyBookmark(const Bookmark& mark);
+    void                 holdWeather(std::string_view name);
     void                 applyWaterView(std::string_view name);
     void                 applyTownView(std::string_view name);
     void                 applyTransitView(std::string_view name);
@@ -269,7 +273,8 @@ private:
 
     HudSettings   hudSettings_;
     EditorState   editor_;
-    bool          showHud_ = true;
+    bool          showHud_      = true;
+    float         normalFovDeg_ = 70.0F;  // what the binoculars go back to
     std::string   status_;
     double        fps_            = 0.0;
     double        frameMs_        = 0.0;

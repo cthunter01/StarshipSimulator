@@ -146,7 +146,7 @@ DrawStats LandscapePass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass*
     {
         return {};
     }
-    const std::array<SDL_GPUTextureSamplerBinding, 7> samplers{{
+    const std::array<SDL_GPUTextureSamplerBinding, 8> samplers{{
         {.texture = landscape.heights(), .sampler = landscape.surfaceSampler()},
         {.texture = landscape.profile(), .sampler = landscape.profileSampler()},
         {.texture = landscape.cover(), .sampler = landscape.surfaceSampler()},
@@ -154,6 +154,7 @@ DrawStats LandscapePass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass*
         {.texture = view.shadowMap, .sampler = view.shadowSampler},
         {.texture = settlements.groundAtlas(), .sampler = settlements.groundSampler()},
         {.texture = view.cloudMap, .sampler = view.cloudSampler},
+        {.texture = landscape.shore(), .sampler = landscape.surfaceSampler()},
     }};
     // SDL takes SDL_GPUBuffer* const*, so the pointee cannot be const.
     SDL_GPUBuffer* const townMaps = settlements.groundMaps();  // NOLINT(misc-const-correctness)
@@ -464,9 +465,16 @@ DrawStats WaterPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
     {
         return {};
     }
-    const std::array<SDL_GPUTextureSamplerBinding, 2> samplers{{
+    // The vertex shader uses the first two. The rest: what the surface shows and reflects.
+    const std::array<SDL_GPUTextureSamplerBinding, 8> samplers{{
         {.texture = landscape.heights(), .sampler = landscape.surfaceSampler()},
         {.texture = landscape.profile(), .sampler = landscape.profileSampler()},
+        {.texture = landscape.cover(), .sampler = landscape.surfaceSampler()},
+        {.texture = landscape.arcByZ(), .sampler = landscape.profileSampler()},
+        {.texture = view.shadowMap, .sampler = view.shadowSampler},
+        {.texture = view.cloudMap, .sampler = view.cloudSampler},
+        {.texture = landscape.shore(), .sampler = landscape.surfaceSampler()},
+        {.texture = view.solid, .sampler = view.solidSampler},
     }};
     // SDL takes SDL_GPUBuffer* const*, so the pointee cannot be const.
     SDL_GPUBuffer* const patchBuffer = landscape.waterPatches();  // NOLINT(misc-const-correctness)
@@ -479,7 +487,7 @@ DrawStats WaterPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
         SDL_BindGPUGraphicsPipeline(pass, emission ? emit_.get() : transmit_.get());
         SDL_BindGPUVertexBuffers(pass, 0, &vertices, 1);
         SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        SDL_BindGPUVertexSamplers(pass, 0, samplers.data(), static_cast<Uint32>(samplers.size()));
+        SDL_BindGPUVertexSamplers(pass, 0, samplers.data(), 2);
         SDL_BindGPUVertexStorageBuffers(pass, 0, &patchBuffer, 1);
         SDL_BindGPUFragmentSamplers(pass, 0, samplers.data(), static_cast<Uint32>(samplers.size()));
         SDL_PushGPUVertexUniformData(commands, 0, view.frame, sizeof(gpu::FrameUniforms));

@@ -2,6 +2,7 @@
 
 #include <expected>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,6 +27,22 @@ struct StartSpec
     double headingDeg = 0.0;
 };
 
+/// A view worth coming back to: a place, a direction, a lens, and optionally the hour and the
+/// weather it is at its best in. The first one is where the visit starts.
+struct Bookmark
+{
+    std::string           name;     // for --view, e.g. "shore"
+    std::string           caption;  // shown on arriving
+    double                alongM     = 0.0;
+    double                acrossM    = 0.0;
+    double                aboveM     = 0.0;  // eye height over the ground; 0 stands there on foot
+    double                headingDeg = 0.0;  // on the band's plan, like StartSpec's
+    double                pitchDeg   = 0.0;
+    double                fovDeg     = 50.0;  // vertical
+    std::optional<double> localHour;          // the habitat's clock; unset leaves the time alone
+    std::string           weather;            // see weatherNamed(); empty leaves the weather alone
+};
+
 /// Where in the solar system the habitat is, and when the visit starts.
 struct SkySpec
 {
@@ -45,8 +62,8 @@ struct Scenario
     // earthworks, and fixing draws that came out in a different order under another compiler;
     // 5 Kalpana One, whose land runs round the axis; 6 Island One, a sphere; 7 the Stanford torus.
     // (M8's habitat kinds leave the O'Neill cylinder's world exactly as version 4 made it, Kalpana
-    // One's as 5 and Island One's as 6.) 8 lakes, hills, towns and a railway drawn in the file, which
-    // leave every world without them as it was.
+    // One's as 5 and Island One's as 6.) 8 lakes, hills, towns and a railway drawn in the file,
+    // which leave every world without them as it was.
     static constexpr int kGeneratorVersion = 8;
 
     int             formatVersion    = kFormatVersion;
@@ -58,6 +75,8 @@ struct Scenario
     SkySpec         sky;
     DayScheduleSpec day;
     ClimateSpec     climate;
+
+    std::vector<Bookmark> bookmarks;
 };
 
 struct ScenarioError

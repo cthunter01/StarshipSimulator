@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_video.h>
@@ -15,25 +17,26 @@ class ImGuiLayer;
 /// Everything the input devices asked for since the last frame.
 struct InputFrame
 {
-    MoveIntent move;
-    Vec2d      lookDelta{0.0};          // mouse motion in pixels while the mouse is captured
-    double     wheel            = 0.0;  // scroll steps, positive = up/away
-    bool       quit             = false;
-    bool       toggleLocomotion = false;
-    bool       toggleHud        = false;
-    bool       reloadShaders    = false;
-    bool       screenshot       = false;
-    bool       toggleComfort    = false;
-    bool       toggleWings      = false;  // strap the wings on, or take them off
-    bool       toggleAlmanac    = false;  // the almanac: what this place is, in numbers
-    bool       togglePhoto      = false;  // photo mode: the HUD out of the way, a long exposure
-    bool       throwBall        = false;
-    bool       kick             = false;  // push whatever is in front of you
-    bool       toggleEditor     = false;
-    bool       identify         = false;  // name what is under the crosshair
-    bool       toggleZoom       = false;  // binoculars
-    bool       togglePause      = false;  // stop or restart the clock
-    int        timeSteps        = 0;      // time scale steps: positive faster, negative slower
+    MoveIntent         move;
+    Vec2d              lookDelta{0.0};  // mouse motion in pixels while the mouse is captured
+    double             wheel            = 0.0;  // scroll steps, positive = up/away
+    bool               quit             = false;
+    bool               toggleLocomotion = false;
+    bool               toggleHud        = false;
+    bool               reloadShaders    = false;
+    bool               screenshot       = false;
+    bool               toggleComfort    = false;
+    bool               toggleWings      = false;  // strap the wings on, or take them off
+    bool               toggleAlmanac    = false;  // the almanac: what this place is, in numbers
+    bool               togglePhoto  = false;  // photo mode: the HUD out of the way, a long exposure
+    bool               throwBall    = false;
+    bool               kick         = false;  // push whatever is in front of you
+    bool               toggleEditor = false;
+    bool               identify     = false;  // name what is under the crosshair
+    bool               toggleZoom   = false;  // binoculars
+    bool               togglePause  = false;  // stop or restart the clock
+    std::optional<int> bookmark;              // go to a bookmarked view: 0 is the first (the 1 key)
+    int                timeSteps = 0;         // time scale steps: positive faster, negative slower
 };
 
 /// Turns SDL events and keyboard state into an InputFrame, and manages mouse capture: click the

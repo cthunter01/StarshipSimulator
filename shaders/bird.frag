@@ -22,5 +22,5 @@ void main()
     }
     vec3 color = FEATHER * (sunlight(p, n) + ambientLight(p, n));
     Haze haze  = aerialPerspective(frame.cameraPosition.xyz, p);
-    outColor   = vec4(color * haze.transmittance + haze.inscatter, 1.0);
+    outColor   = vec4(color * haze.transmittance + haze.inscatter, length(inCameraRelative));
 }

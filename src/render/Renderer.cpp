@@ -77,6 +77,7 @@ struct Renderer::Passes
     TonemapPass         tonemap;
     GpuGraphicsPipeline exposure;  // copies the scene into the long exposure, keeping the brightest
     GpuSampler          exposureSampler;
+    GpuSampler          solidSampler;
 };
 
 namespace
@@ -229,6 +230,7 @@ std::unique_ptr<Renderer::Passes> Renderer::createPasses() const
                 return createPipeline(device, description, "long exposure");
             }(),
         .exposureSampler = createClampSampler(device),
+        .solidSampler    = createClampSampler(device),
     });
 }
 
@@ -375,15 +377,17 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
                                     .shadowMap      = shadowMap_.texture(),
                                     .shadowSampler  = shadowMap_.sampler(),
                                     .cloudMap       = cloudMap_.get(),
-                                    .cloudSampler   = cloudSampler_.get()};
+                                    .cloudSampler   = cloudSampler_.get(),
+                                    .solid          = targets_.solid(),
+                                    .solidSampler   = passes_->solidSampler.get()};
 
     const bool                   msaa = targets_.multisampled();
     const SDL_GPUColorTargetInfo color{
         .texture               = targets_.color(),
-        .clear_color           = {.r = 0.0F, .g = 0.0F, .b = 0.0F, .a = 1.0F},
+        .clear_color           = {.r = 0.0F, .g = 0.0F, .b = 0.0F, .a = kSkyDistanceM},
         .load_op               = SDL_GPU_LOADOP_CLEAR,
-        .store_op              = msaa ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_STORE,
-        .resolve_texture       = msaa ? targets_.resolved() : nullptr,
+        .store_op              = msaa ? SDL_GPU_STOREOP_RESOLVE_AND_STORE : SDL_GPU_STOREOP_STORE,
+        .resolve_texture       = msaa ? targets_.solid() : nullptr,
         .cycle                 = true,
         .cycle_resolve_texture = msaa,
     };
@@ -391,7 +395,7 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
         .texture          = targets_.depth(),
         .clear_depth      = 0.0F,  // reverse-Z: 0 is infinitely far
         .load_op          = SDL_GPU_LOADOP_CLEAR,
-        .store_op         = SDL_GPU_STOREOP_DONT_CARE,
+        .store_op         = SDL_GPU_STOREOP_STORE,
         .stencil_load_op  = SDL_GPU_LOADOP_DONT_CARE,
         .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
         .cycle            = true,
@@ -430,6 +434,7 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
             passes_->birds.draw(commands, pass, *view.birds, habitatFrame);
         }
         passes_->markers.draw(commands, pass, viewProjection, view.camera.position, view.markers);
+        pass = beginSeeThrough(commands, pass);
         if (view.landscape != nullptr)
         {
             passes_->water.draw(commands, pass, *view.landscape, habitatFrame);
@@ -444,8 +449,41 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
     else
     {
         passes_->markers.draw(commands, pass, viewProjection, view.camera.position, view.markers);
+        pass = beginSeeThrough(commands, pass);
     }
     SDL_EndGPURenderPass(pass);
+}
+
+/// Ends the pass that drew everything solid and starts the one for what can be seen through, on the
+/// same targets, with the solid picture now readable (RenderTargets::solid).
+SDL_GPURenderPass* Renderer::beginSeeThrough(SDL_GPUCommandBuffer* commands,
+                                             SDL_GPURenderPass*    solidPass)
+{
+    SDL_EndGPURenderPass(solidPass);
+    const bool msaa = targets_.multisampled();
+    if (!msaa)
+    {
+        SDL_GPUCopyPass*             copy = SDL_BeginGPUCopyPass(commands);
+        const SDL_GPUTextureLocation from{.texture = targets_.color()};
+        const SDL_GPUTextureLocation to{.texture = targets_.solid()};
+        SDL_CopyGPUTextureToTexture(copy, &from, &to, targets_.width(), targets_.height(), 1, true);
+        SDL_EndGPUCopyPass(copy);
+    }
+    const SDL_GPUColorTargetInfo color{
+        .texture               = targets_.color(),
+        .load_op               = SDL_GPU_LOADOP_LOAD,
+        .store_op              = msaa ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_STORE,
+        .resolve_texture       = msaa ? targets_.resolved() : nullptr,
+        .cycle_resolve_texture = msaa,
+    };
+    const SDL_GPUDepthStencilTargetInfo depth{
+        .texture          = targets_.depth(),
+        .load_op          = SDL_GPU_LOADOP_LOAD,
+        .store_op         = SDL_GPU_STOREOP_DONT_CARE,
+        .stencil_load_op  = SDL_GPU_LOADOP_DONT_CARE,
+        .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
+    };
+    return SDL_BeginGPURenderPass(commands, &color, 1, &depth);
 }
 
 DrawStats Renderer::drawLand(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,

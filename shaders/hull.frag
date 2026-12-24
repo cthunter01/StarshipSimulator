@@ -51,5 +51,5 @@ void main()
         vec3  albedo = vec3(0.32, 0.31, 0.30) * (0.85 + 0.3 * valueNoise(inUv / 400.0)) * (1.0 - 0.4 * plates);
         color        = albedo * (sun * facing + vec3(0.003));
     }
-    outColor = vec4(color, 1.0);
+    outColor = vec4(color, 1.0 / gl_FragCoord.w);
 }

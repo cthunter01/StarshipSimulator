@@ -222,9 +222,10 @@ std::expected<void, std::string> applyValueOption(AppOptions& options, std::stri
     {
         if (!weatherNamed(value))
         {
-            return std::unexpected(std::format(
-                "--weather expects clear, fair, cloudy, overcast, mist, rain or storm, got '{}'",
-                value));
+            return std::unexpected(
+                std::format("--weather expects clear, fair, cloudy, overcast, mist, rain, "
+                            "after_rain or storm, got '{}'",
+                            value));
         }
         options.weather = std::string(value);
     }
@@ -314,6 +315,14 @@ std::optional<Weather> weatherNamed(std::string_view name)
         weather.rain       = 0.5;
         weather.wetness    = 0.8;
         weather.mist       = 0.25;
+    }
+    else if (name == "after_rain")
+    {
+        // The shower has just gone over: broken cloud, everything still wet, mist in the hollows.
+        weather.cloudCover  = 0.42;
+        weather.wetness     = 0.85;
+        weather.mist        = 0.22;
+        weather.windAlongMS = 3.0;
     }
     else if (name == "storm")
     {

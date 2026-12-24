@@ -17,7 +17,7 @@ population_density_per_km2 = 900.0
 opening_angle_deg = 50.0
 reflectivity = 0.9
 far_end_share = 0.0
-highest_sun_deg = 60.0
+highest_sun_deg = 70.0
 
 [habitat.partner]
 enabled = false
@@ -39,34 +39,34 @@ forest_cover = 0.42
 lake_depth_m = 7.0
 floodplain_m = 45.0
 rim_height_m = 300.0
-rim_width_m = 850.0
+rim_width_m = 700.0
 
 # Shapes are strokes [x0, y0, r0, x1, y1, r1]: capsules, x across the land and y along it.
 # The Hourglass: two basins and the narrows between them, where the viaduct crosses.
 [[habitat.terrain.lakes]]
 along_m = 1800.0
-across_m = 500.0
+across_m = 700.0
 water = [[-60, -190, 150, 90, -150, 130], [0, -60, 50, 0, 80, 45], [-70, 170, 105, 0, 300, 85]]
 islands = []
 
 # The Fork, exactly half way round: the island's three arms can be told apart from the other side.
 [[habitat.terrain.lakes]]
 along_m = -4483.2
-across_m = -900.0
+across_m = -1250.0
 water = [[-120, -260, 300, 100, 240, 330]]
 islands = [[0, -230, 38, 0, -10, 30], [0, -10, 30, -130, 170, 34], [0, -10, 30, 140, 150, 30]]
 
 # The hillside the town climbs, and the one that closes the view behind the lake.
 [[habitat.terrain.hills]]
 along_m = 1980.0
-across_m = 1010.0
+across_m = 1210.0
 half_along_m = 460.0
 half_across_m = 430.0
-height_m = 72.0
+height_m = 105.0
 
 [[habitat.terrain.hills]]
 along_m = 2640.0
-across_m = 380.0
+across_m = 580.0
 half_along_m = 400.0
 half_across_m = 620.0
 height_m = 60.0
@@ -79,14 +79,14 @@ farms_per_valley = 26
 # The town above the narrows.
 [[habitat.settlements.towns]]
 along_m = 1975.0
-across_m = 790.0
+across_m = 990.0
 heading_deg = 0.0
 half_length_m = 170.0
 half_width_m = 110.0
 
 # Out of the woods, over the narrows in front of the town, and on round the world.
 [habitat.railway]
-route = [[-380, -5600], [-360, -4480], [-300, -3300], [0, -2000], [-100, -600], [-250, 600], [-200, 1350], [-40, 1690], [200, 1795], [430, 1812], [590, 1845], [640, 1960], [620, 2180], [480, 2500], [200, 3200], [-100, 4300], [-300, 5500]]
+route = [[-700, -5600], [-760, -4480], [-600, -3300], [-150, -2000], [-50, -600], [-150, 600], [0, 1350], [160, 1690], [400, 1795], [630, 1812], [790, 1845], [840, 1960], [820, 2180], [680, 2500], [300, 3200], [-100, 4300], [-500, 5500]]
 train_passes_at_s = 9.0
 show_along_m = 1800.0
 cars_per_train = 4
@@ -95,12 +95,12 @@ cars_per_train = 4
 [start]
 band = 0
 along_m = 1446.0
-across_m = 460.0
-heading_deg = 12.0
+across_m = 660.0
+heading_deg = 10.0
 
 [sky]
 location = "earth_moon_l5"
-start = "2045-06-15T16:10:00Z"
+start = "2045-06-15T15:30:00Z"
 utc_offset_hours = 0.0
 
 [day]
@@ -120,3 +120,60 @@ mistiness = 0.5
 year_days = 120.0
 season_swing_hours = 2.0
 season_at_epoch = 0.851
+
+# The views worth coming back to: the number keys, or --view NAME.
+[[bookmarks]]
+name = "shore"
+caption = "The Hourglass, a few minutes after the rain. Now look up."
+along_m = 1446.0
+across_m = 660.0
+heading_deg = 21.0
+pitch_deg = 2.0
+fov_deg = 50.0
+local_hour = 15.5
+weather = "after_rain"
+
+[[bookmarks]]
+name = "reveal"
+caption = "The same place, looking up: the Fork, four kilometres overhead. You can go there."
+along_m = 1446.0
+across_m = 660.0
+heading_deg = -62.0
+pitch_deg = 66.0
+fov_deg = 58.0
+local_hour = 15.5
+weather = "after_rain"
+
+[[bookmarks]]
+name = "other_shore"
+caption = "The far shore of the Fork, looking back at where you started."
+along_m = -3895.0
+across_m = -1200.0
+heading_deg = 150.0
+pitch_deg = 60.0
+fov_deg = 58.0
+local_hour = 15.5
+weather = "after_rain"
+
+[[bookmarks]]
+name = "crossing"
+caption = "Between the two: both lakes at once, one below and one above."
+along_m = 900.0
+across_m = 1500.0
+above_m = 1250.0
+heading_deg = -35.0
+pitch_deg = 12.0
+fov_deg = 75.0
+local_hour = 15.5
+weather = "after_rain"
+
+[[bookmarks]]
+name = "blue_hour"
+caption = "The same shore as the light goes, and the lamps come on up the walls and overhead."
+along_m = 1446.0
+across_m = 660.0
+heading_deg = 21.0
+pitch_deg = 9.0
+fov_deg = 58.0
+local_hour = 20.05
+weather = "after_rain"

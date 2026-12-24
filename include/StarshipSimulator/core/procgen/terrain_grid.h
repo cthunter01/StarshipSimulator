@@ -34,6 +34,9 @@ struct TerrainGridLayout
 [[nodiscard]] TerrainGridLayout makeTerrainLayout(const HabitatGeometry& geometry,
                                                   double                 targetCellM);
 
+/// The farthest shore distance the shore map holds (m); shaders: SHORE_REACH.
+inline constexpr double kShoreMapReachM = 200.0;
+
 /// The terrain sampled on the grid, ready for textures.
 struct TerrainGrid
 {
@@ -47,6 +50,10 @@ struct TerrainGrid
     std::uint32_t             coverColumns = 0;
     std::uint32_t             coverRows    = 0;
     std::vector<std::uint8_t> cover;
+
+    // At the same half resolution: the signed distance along the ground to the nearest shore, in
+    // 1/32767 of kShoreMapReachM (negative in the water).
+    std::vector<std::int16_t> shore;
 
     std::vector<Vec4f> profile;  // per row: z, radius, inward normal (z, radius components)
     // The water's surface as a radius from the axis where the floor is not level (a sphere); 0
