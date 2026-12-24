@@ -147,8 +147,8 @@ weather = "after_rain"
 [[bookmarks]]
 name = "other_shore"
 caption = "The far shore of the Fork, looking back at where you started."
-along_m = -3895.0
-across_m = -1200.0
+along_m = -3897.0
+across_m = -1120.0
 heading_deg = 150.0
 pitch_deg = 60.0
 fov_deg = 58.0
