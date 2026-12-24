@@ -7,6 +7,7 @@
 #include "StarshipSimulator/core/app_options.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
+#include "StarshipSimulator/core/habitat/day_schedule.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/habitat/mirror_optics.h"
@@ -178,6 +179,37 @@ TEST(AfterRain, MistakesInADrawnLakeAreReportedWithTheirLine)
     broken.terrain.lakes[0].water.clear();
     broken.railway.carsPerTrain = 40;
     EXPECT_GE(validate(broken).size(), 2U);
+}
+
+TEST(AfterRain, TheGlassGlowsOnAfterSunsetAndThenGoesDark)
+{
+    EXPECT_DOUBLE_EQ(afterglow(degreesToRadians(45.0)), 0.0);  // by day the sun does the work
+    EXPECT_NEAR(afterglow(degreesToRadians(90.0)), 1.0, 1e-6);
+    EXPECT_DOUBLE_EQ(afterglow(degreesToRadians(105.0)), 0.0);
+
+    // The blue hour's bookmark falls inside it, with the sun already gone.
+    const Scenario scenario = afterRain();
+    const auto     blue     = std::ranges::find(scenario.bookmarks, "blue_hour", &Bookmark::name);
+    ASSERT_NE(blue, scenario.bookmarks.end());
+    ASSERT_TRUE(blue->localHour.has_value());
+    const double angle = degreesToRadians(scheduledMirrorAngleDeg(scenario.day, *blue->localHour));
+    EXPECT_DOUBLE_EQ(daylightFactor(angle), 0.0);
+    EXPECT_GT(afterglow(angle), 0.5);
+}
+
+TEST(AfterRain, ItsJourneyAndGlassSurviveBeingWrittenOutAndReadBack)
+{
+    const Scenario scenario = afterRain();
+    ASSERT_TRUE(scenario.journey.has_value());
+    const auto again = parseScenario(serializeScenario(scenario));
+    ASSERT_TRUE(again.has_value()) << again.error().describe();
+    ASSERT_TRUE(again->journey.has_value());
+    EXPECT_EQ(again->journey->from, scenario.journey->from);
+    EXPECT_EQ(again->journey->to, scenario.journey->to);
+    EXPECT_EQ(again->journey->toLandmark, scenario.journey->toLandmark);
+    EXPECT_DOUBLE_EQ(again->habitat.mirrors.skyGlass, scenario.habitat.mirrors.skyGlass);
+    EXPECT_DOUBLE_EQ(again->habitat.atmosphere.aerosolPerKm,
+                     scenario.habitat.atmosphere.aerosolPerKm);
 }
 
 }  // namespace

@@ -17,6 +17,9 @@
 #define TOWN_ATLAS_BINDING 5
 #define TOWN_RECORDS_BINDING 8
 #include "town_ground.glsl"
+#include "land.glsl"
+#include "sky_glass.glsl"
+#include "surroundings.glsl"
 
 layout(location = 0) in vec2 inCell;
 layout(location = 1) in vec3 inCameraRelative;
@@ -62,8 +65,21 @@ void main()
 
     vec4  cover = texture(coverMap, heightUv(inCell));
     vec2  uv    = vec2(theta * landscape.heights.w, inCell.y * cellU);  // metres: around, along
-    vec3  albedo = onFloor ? valleyAlbedo(uv, p, cover.r, cover.g)
-                           : (torusTube() ? tubeWallAlbedo(p, n, cover.r) : endcapAlbedo(p, n, cover.r));
+    float shore = texture(shoreMap, heightUv(inCell)).r * SHORE_REACH;  // metres, < 0 in the water
+    float depth = waterLevel(profile) - h;                               // below the water, < 0 above
+    Ground ground;
+    if (onFloor)
+    {
+        ground = landGround(uv, p, n, h, cover.r, cover.g, shore, depth);
+        shoreGround(uv, p, shore, depth, habitat.air.z, ground);
+        wetGround(smoothstep(0.3, 0.7, cover.r), ground);
+    }
+    else
+    {
+        ground = Ground(torusTube() ? tubeWallAlbedo(p, n, cover.r) : endcapAlbedo(p, n, cover.r),
+                        vec2(0.0), 0.0, 0.0, 1.0);
+        ground.albedo = shoreAlbedo(ground.albedo, uv, depth);
+    }
     // Towns: streets, squares and gardens (only looked up where the cover map marks a town).
     vec3 plan      = vec3(theta * landscape.heights.w, profile.x, uv.y);  // around, z, arc
     vec3 planDx    = dFdx(plan);
@@ -73,29 +89,79 @@ void main()
     if (onFloor && cover.b > 0.0)
     {
         town   = townGround(profile.x, theta, uv.y, planDx, planDy);
-        albedo = townAlbedo(albedo, uv, town, metres);
+        if (shore > 0.5)
+        {
+            ground.albedo = townAlbedo(ground.albedo, uv, town, metres);
+            float paved   = 1.0 - smoothstep(-0.05, 0.05, town.x);
+            ground.slope *= 1.0 - paved;
+            ground.shade  = mix(ground.shade, 1.0, paved);
+            ground.puddle *= 1.0 - paved;
+            ground.gloss  = mix(ground.gloss, 0.75 * habitat.weather.z, paved);
+        }
     }
-    float shore = texture(shoreMap, heightUv(inCell)).r * SHORE_REACH;  // metres, < 0 in the water
-    albedo = shoreAlbedo(albedo, uv, waterLevel(profile) - h);
+    // The small-scale relief leans the normal. Along the profile: the way uv.y grows.
+    vec3 alongUp = radial * tangent.y + vec3(0.0, 0.0, tangent.x);
+    vec3 fine    = normalize(n - ground.slope.x * around - ground.slope.y * alongUp);
 
     // Sunlight, shadowed by hills and mountains. The march starts from the height field's own
     // surface (the patch mesh can differ from it by metres far away).
-    vec3 ground = vec3(radial.xy * (profile.y - h), profile.x);
+    vec3 at     = vec3(radial.xy * (profile.y - h), profile.x);
+    vec3 view   = normalize(inCameraRelative);
+    vec3 shine  = vec3(0.0);
     vec3 direct = vec3(0.0);
     for (int i = 0; i < beamCount(); ++i)
     {
-        vec3 beam = beamLight(p, n, i);
+        vec3 beam = beamLight(p, fine, i);
         if (max(beam.r, max(beam.g, beam.b)) > 0.0)
         {
-            beam *= terrainShadow(heightMap, profileMap, arcMap, ground, beamDirection(ground, i),
+            vec3 towardSun = beamDirection(at, i);
+            beam *= terrainShadow(heightMap, profileMap, arcMap, at, towardSun,
                                   0.5 + 0.004 * length(inCameraRelative)) *
                     treeShadow(inCameraRelative, n, i) *
-                    cloudShade(cloudMap, ground, beamDirection(ground, i));
+                    cloudShade(cloudMap, at, towardSun);
+            if (ground.gloss > 0.0)
+            {
+                // The sun in the film of water on the ground (GGX, Schlick, Smith-ish).
+                float rough = mix(0.62, 0.05, max(ground.puddle, 0.55 * ground.gloss * ground.gloss));
+                float a2    = rough * rough * rough * rough;
+                vec3  h2    = normalize(towardSun - view);
+                float nh    = max(dot(fine, h2), 0.0);
+                float vh    = max(dot(-view, h2), 0.0);
+                float d     = nh * nh * (a2 - 1.0) + 1.0;
+                float f     = 0.025 + 0.975 * pow(1.0 - vh, 5.0);
+                shine += beam * ground.gloss * f * min(a2 / (d * d) / (4.0 * max(vh, 0.15)), 60.0);
+            }
         }
         direct += beam;
     }
+    if (depth > 0.02)
+    {
+        // Sunlight focused by the ripples plays over the bed in the shallows.
+        float focus = detail(metres, 0.5) * exp(-0.55 * depth) * smoothstep(0.02, 0.35, depth);
+        vec2  net   = uv * 1.5;
+        float t     = frame.time.x;
+        float l1    = abs(valueNoise(net + vec2(0.31, 0.17) * t) - valueNoise(net * 1.13 - vec2(0.23, 0.29) * t + 7.0));
+        float line  = pow(1.0 - clamp(l1 * 1.7, 0.0, 1.0), 9.0);
+        direct *= 1.0 + focus * (3.2 * line - 0.55);
+    }
+    if (ground.gloss > 0.0)
+    {
+        // And everything else in it: the far land and the bright ends in a puddle, a soft sheen
+        // elsewhere.
+        float facing  = clamp(dot(-view, fine), 0.0, 1.0);
+        float fresnel = 0.022 + 0.978 * pow(1.0 - facing, 5.0) * mix(0.30, 1.0, ground.puddle);
+        vec3  sheen   = habitat.ambientUp.rgb * 0.75;
+        if (ground.puddle > 0.01)
+        {
+            vec3 mirrored = reflect(view, normalize(mix(fine, n, 0.9)));
+            sheen = mix(sheen, surroundings(coverMap, shoreMap, arcMap, cloudMap, p, mirrored, 0.02),
+                        ground.puddle);
+        }
+        shine += sheen * fresnel * ground.gloss;
+    }
     vec3 lamps = LAMPLIGHT * 0.015 * town.w * lightsOn();  // pools of light under street lamps
-    vec3 color = albedo * (direct + ambientLight(p, n) + lamps);
+    vec3 color = ground.albedo * (direct * mix(1.0, ground.shade, 0.6) +
+                                  ambientLight(p, fine) * ground.shade + lamps) + shine;
     Haze haze  = aerialPerspective(frame.cameraPosition.xyz, p);
     outColor   = vec4(color * haze.transmittance + haze.inscatter, length(inCameraRelative));
 }

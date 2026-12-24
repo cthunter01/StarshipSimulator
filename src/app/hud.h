@@ -200,6 +200,10 @@ inline constexpr std::array<double, 7> kTimeScales{1.0,    10.0,    60.0,   600.
 [[nodiscard]] std::string timeScaleName(double scale);
 
 /// Draws the HUD and the editor. Call between ImGuiLayer::beginFrame and endFrame.
+/// A quiet line at the foot of the view while the HUD is hidden: where this is, and which keys do
+/// what. `fade` 0..1.
+void drawCaption(std::string_view caption, std::string_view keys, double fade);
+
 [[nodiscard]] HudActions drawHud(const HudModel& model, HudSettings& settings, EditorState& editor,
                                  PlayerSettings& player);
 

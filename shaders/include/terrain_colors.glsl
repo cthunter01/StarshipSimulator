@@ -29,15 +29,15 @@ vec3 cropColor(float pick)
 
 // The turn of the year and the weather on a piece of ground: what is green goes gold in autumn,
 // growth is lushest in early summer, and everything is darker while it is wet.
-vec3 weathered(vec3 albedo)
+vec3 seasoned(vec3 albedo)
 {
     const vec3 AUTUMN = vec3(0.62, 0.42, 0.10);
     float      leafy  = clamp((albedo.g - albedo.b) * 5.0, 0.0, 1.0);
     vec3       gold   = AUTUMN * (albedo.r + albedo.g + albedo.b);
     vec3       color  = mix(albedo, gold, leafy * habitat.season.y * 0.8);
-    color *= mix(0.88, 1.1, leafy * habitat.season.x);
-    return color * (1.0 - (0.4 * habitat.weather.z));
+    return color * mix(0.88, 1.1, leafy * habitat.season.x);
 }
+vec3 weathered(vec3 albedo) { return seasoned(albedo) * (1.0 - (0.4 * habitat.weather.z)); }
 
 // Fades out detail of the given size (m) once a pixel covers more than about half of it.
 float detail(float footprint, float size) { return 1.0 - smoothstep(0.25 * size, 0.6 * size, footprint); }

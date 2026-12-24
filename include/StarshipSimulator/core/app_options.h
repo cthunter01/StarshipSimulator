@@ -56,8 +56,9 @@ struct AppOptions
     int                      captureCount = 1;  // pictures to save: over 1, a numbered sequence
     int                      captureEvery = 6;  // frames from one picture of a sequence to the next
     bool                     captureUi    = false;
-    std::vector<std::string> panels;  // opened at startup: editor, gallery, almanac
-    std::optional<std::string> tour;  // a guided tour to set off on: a number or name
+    std::vector<std::string> panels;      // opened at startup: editor, gallery, almanac
+    std::optional<double>    journeyAtS;  // set off on the scenario's journey, this far into it
+    std::optional<std::string> tour;      // a guided tour to set off on: a number or name
 };
 
 /// The weather a `--weather` name asks for ("clear", "fair", "cloudy", "overcast", "rain",

@@ -4,7 +4,15 @@
 # -fpreserve-bindings: the optimizer must not drop unused uniform blocks, because SDL_GPU needs each
 # stage's bindings to be contiguous (a missing block 0 would shift the others).
 
-find_program(STARSHIPSIMULATOR_GLSLC glslc HINTS "$ENV{VULKAN_SDK}/bin" "$ENV{VULKAN_SDK}/Bin" REQUIRED)
+# A copy unpacked into build/_tools/bin works too, for a machine it cannot be installed on.
+find_program(STARSHIPSIMULATOR_GLSLC glslc
+    HINTS "$ENV{VULKAN_SDK}/bin" "$ENV{VULKAN_SDK}/Bin" "${CMAKE_SOURCE_DIR}/build/_tools/bin")
+if(NOT STARSHIPSIMULATOR_GLSLC)
+    message(FATAL_ERROR
+        "glslc, the shader compiler, was not found. Install it (Fedora: sudo dnf install glslc; "
+        "Arch: pacman -S shaderc; Debian/Ubuntu: apt install glslc; macOS: brew install shaderc) "
+        "and configure again.")
+endif()
 
 # StarshipSimulator_add_shaders(<target> OUTPUT_DIR <dir> [INCLUDE_DIRS <dirs...>] SOURCES <files...>)
 # Adds a custom target <target> (part of 'all') that compiles each source (stage from its extension:

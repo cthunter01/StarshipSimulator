@@ -138,8 +138,7 @@ public:
                    const GpuLandscape& landscape, const HabitatFrame& view) const;
 
 private:
-    GpuGraphicsPipeline transmit_;
-    GpuGraphicsPipeline emit_;
+    GpuGraphicsPipeline pipeline_;
 };
 
 /// Meshes inside the habitat that are not terrain: flat end walls and the hub caps.

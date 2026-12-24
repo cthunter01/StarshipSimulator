@@ -124,8 +124,20 @@ constexpr std::array<std::string_view, 9> kBenchmarkViews{
 constexpr Vec3d  kNorth(0.0, 0.0, 1.0);       // the "north" of the look rig: toward the sunward end
 constexpr double kStarMagnitudeLimit = 7.5;   // a little fainter than the naked eye in a dark sky
 constexpr double kMilkyWayScale      = 0.02;  // NASA's map (0..1) to scene radiance
+constexpr double kAfterglowLevel     = 0.07;  // the blue hour's light, against full day
 constexpr double kNightExposure      = 60.0;  // how far the view brightens in darkness
-constexpr double kDayExposure        = 0.52;  // full sunlight on grass lands at middle grey
+// Flying nearer the axis than this share of the radius, the view holds still while "up" swings
+// round.
+constexpr double kFreeViewShare = 0.5;
+
+/// How fast a leftover roll of the view is eased away (radians a second).
+double rollBack(double roll)
+{
+    return std::clamp(1.1 * std::abs(roll), 0.02, 0.7);
+}
+
+constexpr double kCaptionSeconds     = 11.0;  // how long a view's caption stays
+constexpr double kDayExposure        = 0.84;  // full sunlight on grass lands at middle grey
 constexpr double kLabelSeconds       = 8.0;   // how long an identified name stays up
 constexpr double kLabelFadeSeconds   = 2.0;
 constexpr float  kBinocularsFovDeg   = 8.0F;
@@ -230,8 +242,9 @@ std::vector<Clearing> startClearings(const HabitatGeometry& geometry, const Star
             for (const Bookmark& mark : bookmarks)
             {
                 const SurfaceSpot there = band.toSurface(Vec2d(mark.acrossM, mark.alongM));
-                clearings.push_back(
-                    {.centre = geometry.surfacePoint(there.z, there.theta), .radiusM = 7.0});
+                // Looking up, a tree well off still stands across the view.
+                clearings.push_back({.centre  = geometry.surfacePoint(there.z, there.theta),
+                                     .radiusM = mark.pitchDeg > 40.0 ? 27.0 : 9.0});
             }
             return clearings;
         }
@@ -545,6 +558,12 @@ Application::Application(AppOptions options)
             log::warn("No tour is called '{}'", *options_.tour);
         }
     }
+    // A place with views worth composing opens on one of them, not on the instruments.
+    showHud_ = scenario_.bookmarks.empty() || !options_.panels.empty();
+    if (options_.journeyAtS)
+    {
+        startJourney(*options_.journeyAtS);
+    }
 }
 
 // ---- Habitats ----------------------------------------------------------------------------------
@@ -587,6 +606,8 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     metrics_ = computeMetrics(geometry_->spec());
     tours_   = habitatTours(*geometry_, scenario_.title);
     touring_.reset();
+    journey_.reset();
+    viewRoll_ = 0.0;
     ball_.reset();
     thrown_.clear();
     const auto counted = [](std::size_t n, std::string_view one, std::string_view many) {
@@ -783,19 +804,27 @@ void Application::placeAtStart()
     look_.setAngles(degreesToRadians(scenario_.start.headingDeg), 0.0);
 }
 
+Vec3d Application::standingEye(const SurfaceSpot& spot) const
+{
+    // Stand on the ground as it is drawn and collided with, which is not the bare analytic terrain
+    // wherever the tramway has cut or filled it.
+    const double base   = geometry_->profile().radiusAt(spot.z).value_or(geometry_->radius());
+    const double height = terrain_ ? terrain_->groundHeight(spot.z, spot.theta)
+                                   : geometry_->terrainHeight(spot.z, spot.theta);
+    const Vec3d  ground((base - height) * std::cos(spot.theta),
+                        (base - height) * std::sin(spot.theta), spot.z);
+    return ground + (HabitatGeometry::localUp(ground) * player_.settings.eyeHeight);
+}
+
 void Application::walkTo(double z, double theta, double yawDeg, double pitchDeg)
 {
     player_.setLocomotion(Locomotion::WALK);
     player_.placeOnGround(*geometry_, z, theta);
     if (terrain_)
     {
-        // Stand on the ground as it is drawn and collided with, which is not the bare analytic
-        // terrain wherever the tramway has cut or filled it.
-        const double base   = geometry_->profile().radiusAt(z).value_or(geometry_->radius());
-        const double radius = base - terrain_->groundHeight(z, theta);
-        const Vec3d  ground(radius * std::cos(theta), radius * std::sin(theta), z);
-        player_.teleport(ground + (HabitatGeometry::localUp(ground) * player_.settings.eyeHeight));
+        player_.teleport(standingEye({.z = z, .theta = theta}));
     }
+    viewRoll_ = 0.0;
     look_.setFrame(player_.viewUp(), kNorth);
     look_.setAngles(degreesToRadians(yawDeg), degreesToRadians(pitchDeg));
 }
@@ -804,6 +833,7 @@ void Application::flyTo(const Vec3d& eye, double yawDeg, double pitchDeg)
 {
     player_.setLocomotion(Locomotion::FLY);
     player_.teleport(eye);
+    viewRoll_ = 0.0;
     look_.setFrame(player_.viewUp(), kNorth);
     look_.setAngles(degreesToRadians(yawDeg), degreesToRadians(pitchDeg));
 }
@@ -915,6 +945,12 @@ void Application::applyTransitView(std::string_view name)
     walkTo(nearest->position.z, line.theta + (4.4 / geometry.radius()), 0.0, 0.0);
 }
 
+void Application::say(std::string_view caption)
+{
+    caption_        = caption;
+    captionSeconds_ = kCaptionSeconds;
+}
+
 void Application::holdWeather(std::string_view name)
 {
     const Weather held        = weatherNamed(name).value_or(Weather{});
@@ -954,6 +990,7 @@ void Application::applyBookmark(const Bookmark& mark)
         holdWeather(mark.weather);
     }
     status_ = mark.caption;
+    say(mark.caption);
 }
 
 void Application::applyView(std::string_view name)
@@ -1759,8 +1796,10 @@ double Application::autoExposure() const
     // dimmer than a clear one, but it does not look it, so the eye opens for that too.
     const double daylight =
         daylightFactor(mirrorAngle()) * std::lerp(1.0, gpu::cloudShade(weather_.cloudCover), 0.45);
+    const double dusk =
+        kAfterglowLevel * afterglow(mirrorAngle()) * geometry_->spec().mirrors.skyGlass;
     // By day a meadow in the sun belongs a little above middle grey, not near white.
-    return std::pow(1.0 / (daylight + (1.0 / kNightExposure)), 0.8) *
+    return std::pow(1.0 / (daylight + dusk + (1.0 / kNightExposure)), 0.8) *
            std::lerp(1.0, kDayExposure, std::min(daylight, 1.0));
 }
 
@@ -1797,6 +1836,97 @@ std::vector<TourName> Application::tourNames() const
         names.push_back({.name = tour.name, .blurb = tour.blurb, .lengthS = tour.lengthS()});
     }
     return names;
+}
+
+void Application::followUp()
+{
+    const Vec3d eye  = player_.eyePosition();
+    const bool  high = !player_.grounded() && player_.locomotion() != Locomotion::WALK &&
+                       std::hypot(eye.x, eye.y) < kFreeViewShare * geometry_->radius();
+    if (!high)
+    {
+        look_.setFrame(player_.viewUp(), kNorth);
+        return;
+    }
+    // Up near the axis "up" turns over in a moment. The view stays where it was pointing, and the
+    // roll that leaves is eased away rather than snapped.
+    const Quatd roll  = look_.setFrameKeepingView(player_.viewUp(), kNorth);
+    const Quatd local = glm::conjugate(look_.orientation()) * roll * look_.orientation();
+    viewRoll_         = std::remainder(viewRoll_ + (2.0 * std::atan2(local.z, local.w)), 2.0 * kPi);
+}
+
+void Application::faceExactly(const Quatd& orientation)
+{
+    look_.setFrame(player_.viewUp(), kNorth);
+    look_.face(orientation);
+    const Quatd local = glm::conjugate(look_.orientation()) * orientation;
+    viewRoll_         = std::remainder(2.0 * std::atan2(local.z, local.w), 2.0 * kPi);
+}
+
+void Application::startJourney(double seconds)
+{
+    if (!scenario_.journey)
+    {
+        status_ = "This habitat has no guided crossing (Island Three's tours are in the panel)";
+        return;
+    }
+    const auto marked = [&](const std::string& name) -> const Bookmark& {
+        return *std::ranges::find(scenario_.bookmarks, name, &Bookmark::name);
+    };
+    const Bookmark& from = marked(scenario_.journey->from);
+    const Bookmark& to   = marked(scenario_.journey->to);
+    const LandBand& band = geometry_->band(startValley());
+    const auto      end  = [&](const Bookmark& mark, const Vec2d& landmark) {
+        const SurfaceSpot spot  = band.toSurface(Vec2d(mark.acrossM, mark.alongM));
+        const SurfaceSpot there = band.toSurface(landmark);
+        const Vec3d       eye   = standingEye(spot);
+        LookRig           rig(HabitatGeometry::localUp(eye), kNorth);
+        rig.setAngles(degreesToRadians(bandYaw(mark.headingDeg)), degreesToRadians(mark.pitchDeg));
+        return JourneyEnd{.eye      = eye,
+                          .forward  = rig.forward(),
+                          .landmark = geometry_->surfacePoint(there.z, there.theta)};
+    };
+    touring_.reset();
+    applyBookmark(from);  // its hour, its weather
+    journey_.emplace(end(from, scenario_.journey->fromLandmark),
+                     end(to, scenario_.journey->toLandmark));
+    journeySeconds_   = seconds;
+    animationSeconds_ = seconds;  // the train is on its way as the journey begins
+    stepJourney(0.0);
+}
+
+void Application::stepJourney(double realSeconds)
+{
+    if (!journey_)
+    {
+        return;
+    }
+    journeySeconds_ += realSeconds;
+    journeyPose_ = journey_->at(journeySeconds_);
+    player_.setLocomotion(Locomotion::FLY);
+    player_.teleport(journeyPose_.eye);
+    if (!options_.fieldOfViewDeg)
+    {
+        normalFovDeg_               = static_cast<float>(journeyPose_.fovDeg);
+        hudSettings_.fieldOfViewDeg = normalFovDeg_;
+    }
+    if (journeySeconds_ >= journey_->lengthS())
+    {
+        stopJourney();
+        player_.setLocomotion(Locomotion::WALK);  // arrived: standing there, free to look about
+        const auto to =
+            std::ranges::find(scenario_.bookmarks, scenario_.journey->to, &Bookmark::name);
+        status_ = to->caption;
+        say(to->caption);
+    }
+}
+
+void Application::stopJourney()
+{
+    faceExactly(journeyPose_.orientation);
+    journey_.reset();
+    status_ = "You have the controls: W flies where you look, F lands";
+    say(status_);
 }
 
 void Application::startTour(std::size_t which)
@@ -1964,8 +2094,10 @@ std::vector<BodyDraw> Application::bodyDraws(const gpu::LightingSettings& lighti
 Camera Application::camera() const
 {
     Camera camera;
-    camera.position           = player_.eyePosition();
-    camera.orientation        = look_.orientation();
+    camera.position = player_.eyePosition();
+    camera.orientation =
+        journey_ ? journeyPose_.orientation
+                 : look_.orientation() * glm::angleAxis(viewRoll_, Vec3d(0.0, 0.0, 1.0));
     camera.verticalFovRadians = degreesToRadians(static_cast<double>(hudSettings_.fieldOfViewDeg));
     return camera;
 }
@@ -1981,8 +2113,15 @@ void Application::updateStats(double realSeconds)
 
 HudActions Application::drawUi()
 {
+    if (journey_)
+    {
+        return {};
+    }
     if (!showHud_)
     {
+        constexpr std::string_view KEYS =
+            "J  cross to the other shore      1-5  views      F  fly      F1  instruments";
+        drawCaption(caption_, KEYS, std::min(1.0, captionSeconds_ / 1.5));
         return {};
     }
     const HudModel model{
@@ -2063,7 +2202,21 @@ void Application::applyMoveInput(const InputFrame& input, const HudActions& acti
 
 void Application::applyInput(const InputFrame& input, const HudActions& actions)
 {
-    look_.setFrame(player_.viewUp(), kNorth);
+    const bool moving =
+        input.move.forward != 0.0 || input.move.right != 0.0 || input.move.up != 0.0;
+    if (journey_ && (moving || input.journey || input.bookmark || input.toggleLocomotion))
+    {
+        stopJourney();  // taking the controls ends it, right where it is
+    }
+    else if (input.journey)
+    {
+        startJourney(0.0);
+    }
+    if (journey_)
+    {
+        return;
+    }
+    followUp();
     look_.applyLook(-input.lookDelta.x * kLookSensitivity, -input.lookDelta.y * kLookSensitivity);
 
     applyMoveInput(input, actions);
@@ -2104,6 +2257,7 @@ void Application::applyInput(const InputFrame& input, const HudActions& actions)
     }
     if (input.bookmark && static_cast<std::size_t>(*input.bookmark) < scenario_.bookmarks.size())
     {
+        touring_.reset();
         applyBookmark(scenario_.bookmarks[static_cast<std::size_t>(*input.bookmark)]);
     }
     if (input.reloadShaders)
@@ -2186,7 +2340,7 @@ void Application::simulate(const MoveIntent& intent, double realSeconds)
     physics_->setTrams(trams_, player_.eyePosition());
     for (int step = 0; step < steps; ++step)
     {
-        look_.setFrame(player_.viewUp(), kNorth);
+        followUp();
         player_.step(intent, look_, *geometry_, dt);
         spinPhase_      = std::fmod(spinPhase_ + (geometry_->omega() * dt), 2.0 * kPi);
         const Vec3d eye = player_.eyePosition();
@@ -2343,7 +2497,7 @@ std::vector<Marker> Application::markers() const
 std::optional<int> Application::render(int frame, bool screenshotRequested, ImDrawData* ui)
 {
     FrameOptions frameOptions;
-    frameOptions.ui       = showHud_ ? ui : nullptr;
+    frameOptions.ui       = journey_ ? nullptr : ui;
     const int  sinceFirst = frame + 1 - options_.captureFrames;
     const bool captureNow =
         options_.capturePath && sinceFirst >= 0 && sinceFirst % options_.captureEvery == 0;
@@ -2550,6 +2704,9 @@ int Application::run()
             options_.capturePath ? kCaptureStepSeconds : static_cast<double>(now - previous) * 1e-9;
         previous = now;
         updateStats(realSeconds);
+        captionSeconds_ = std::max(captionSeconds_ - realSeconds, 0.0);
+        viewRoll_       = std::copysign(
+            std::max(std::abs(viewRoll_) - (rollBack(viewRoll_) * realSeconds), 0.0), viewRoll_);
         pollGeneration();
         pollSky();
         if (const auto exitCode = stepBenchmark(realSeconds))
@@ -2568,6 +2725,7 @@ int Application::run()
         updateSky();
         updateSound(realSeconds);
         stepTour(realSeconds);
+        stepJourney(realSeconds);
 
         if (const auto exitCode = render(frame, input.screenshot || actions.screenshot, ui))
         {

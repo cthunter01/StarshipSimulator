@@ -1,5 +1,16 @@
 include(FetchContent)
 
+# Sources already downloaded into build/_downloads/deps are used as they are, so another build
+# directory (or a machine without a network) needs no second download.
+foreach(name IN ITEMS SDL3 glm tomlplusplus SPIRV-Cross imgui JoltPhysics googletest)
+    string(TOLOWER "${name}" lower)
+    string(TOUPPER "${name}" upper)
+    set(source "${CMAKE_SOURCE_DIR}/build/_downloads/deps/${lower}-src")
+    if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_${upper} AND EXISTS "${source}")
+        set(FETCHCONTENT_SOURCE_DIR_${upper} "${source}" CACHE PATH "Downloaded ${name}")
+    endif()
+endforeach()
+
 # FIND_PACKAGE_ARGS: an installed package (find_package) wins; otherwise the source is downloaded.
 # SYSTEM: the dependency's headers are system headers, so our warnings and clang-tidy skip them.
 # EXCLUDE_FROM_ALL: only the parts of the dependency we link against get built.
@@ -7,6 +18,15 @@ include(FetchContent)
 
 # SDL3: window, input and the SDL_GPU rendering API (Arch: pacman -S sdl3).
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)   # only used when SDL is built from source
+# SDL stops the configure when an X11 extension's header is missing. This one only keeps the screen
+# saver away under X11, so do without it rather than ask for another package.
+if(UNIX AND NOT APPLE AND NOT DEFINED SDL_X11_XSCRNSAVER)
+    find_path(STARSHIPSIMULATOR_XSS_INCLUDE X11/extensions/scrnsaver.h)
+    mark_as_advanced(STARSHIPSIMULATOR_XSS_INCLUDE)
+    if(NOT STARSHIPSIMULATOR_XSS_INCLUDE)
+        set(SDL_X11_XSCRNSAVER OFF CACHE BOOL "" FORCE)
+    endif()
+endif()
 FetchContent_Declare(SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
     GIT_TAG        release-3.4.14

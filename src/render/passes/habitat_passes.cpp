@@ -411,10 +411,7 @@ WaterPass::WaterPass(SDL_GPUDevice* device, const ShaderLibrary& shaders,
     description.vertexAttributes    = std::span(&position, 1);
     description.cull                = SDL_GPU_CULLMODE_BACK;
     description.depth               = DepthMode::TEST_ONLY;
-    description.blend               = BlendMode::MULTIPLY;
-    transmit_                       = createPipeline(device, description, "water transmittance");
-    description.blend               = BlendMode::ADDITIVE;
-    emit_                           = createPipeline(device, description, "water surface");
+    pipeline_                       = createPipeline(device, description, "water surface");
 }
 
 DrawStats WaterPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
@@ -441,22 +438,20 @@ DrawStats WaterPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
     const SDL_GPUBufferBinding vertices{.buffer = landscape.gridVertices(), .offset = 0};
     const SDL_GPUBufferBinding indices{.buffer = landscape.gridIndices(), .offset = 0};
     gpu::LandscapeUniforms     uniforms = landscape.uniforms();
-    for (const bool emission : {false, true})
-    {
-        uniforms.mode = Vec4f(1.0F, emission ? 1.0F : 0.0F, 0.0F, 0.0F);
-        SDL_BindGPUGraphicsPipeline(pass, emission ? emit_.get() : transmit_.get());
-        SDL_BindGPUVertexBuffers(pass, 0, &vertices, 1);
-        SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-        SDL_BindGPUVertexSamplers(pass, 0, samplers.data(), 2);
-        SDL_BindGPUVertexStorageBuffers(pass, 0, &patchBuffer, 1);
-        SDL_BindGPUFragmentSamplers(pass, 0, samplers.data(), static_cast<Uint32>(samplers.size()));
-        SDL_PushGPUVertexUniformData(commands, 0, view.frame, sizeof(gpu::FrameUniforms));
-        SDL_PushGPUVertexUniformData(commands, 1, view.habitat, sizeof(gpu::HabitatUniforms));
-        SDL_PushGPUVertexUniformData(commands, 2, &uniforms, sizeof(uniforms));
-        pushHabitatFragmentUniforms(commands, view);
-        SDL_PushGPUFragmentUniformData(commands, 2, &uniforms, sizeof(uniforms));
-        SDL_DrawGPUIndexedPrimitives(pass, landscape.gridIndexCount(), patches, 0, 0, 0);
-    }
+    uniforms.mode                       = Vec4f(1.0F, 0.0F, 0.0F, 0.0F);
+    SDL_BindGPUGraphicsPipeline(pass, pipeline_.get());
+    SDL_BindGPUVertexBuffers(pass, 0, &vertices, 1);
+    SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+    SDL_BindGPUVertexSamplers(pass, 0, samplers.data(), 2);
+    SDL_BindGPUVertexStorageBuffers(pass, 0, &patchBuffer, 1);
+    SDL_BindGPUFragmentSamplers(pass, 0, samplers.data(), static_cast<Uint32>(samplers.size()));
+    SDL_PushGPUVertexUniformData(commands, 0, view.frame, sizeof(gpu::FrameUniforms));
+    SDL_PushGPUVertexUniformData(commands, 1, view.habitat, sizeof(gpu::HabitatUniforms));
+    SDL_PushGPUVertexUniformData(commands, 2, &uniforms, sizeof(uniforms));
+    pushHabitatFragmentUniforms(commands, view);
+    SDL_PushGPUFragmentUniformData(commands, 2, &uniforms, sizeof(uniforms));
+    SDL_PushGPUFragmentUniformData(commands, 3, view.shadow, sizeof(gpu::ShadowUniforms));
+    SDL_DrawGPUIndexedPrimitives(pass, landscape.gridIndexCount(), patches, 0, 0, 0);
     return {.chunks    = patches,
             .triangles = static_cast<std::uint64_t>(patches) * landscape.patchTriangles()};
 }

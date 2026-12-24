@@ -10,6 +10,7 @@ add_library(StarshipSimulator_core STATIC
     astro/sky_objects.cpp
     astro/star_catalog.cpp
     camera.cpp
+    journey.cpp
     Frustum.cpp
     parse_number.cpp
     SimClock.cpp

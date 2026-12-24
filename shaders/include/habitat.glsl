@@ -24,7 +24,9 @@ layout(std140, set = UNIFORM_SET, binding = 1) uniform Habitat
                    // w: the hull's radius if a sphere, else 0
     vec4 band;     // x: 1 when the land runs round the axis, y: the round's length (m), z: how far
                    // the cloud deck fades in from the ends of the land (m), w: a torus's tube radius
-    vec4 air;      // x: scattering by dust and damp (per m at the floor); y, z, w: spare
+    vec4 air;      // x: scattering by dust and damp (per m at the floor); y: how strongly the glass
+                   // ends glow (sky_glass.glsl); z: 1 where lakes are drawn by hand, with a path
+                   // round them; w: spare
     vec4 deck;     // the cloud deck's own settings (clouds.glsl); spare
 }
 habitat;
@@ -171,9 +173,19 @@ float mistPath(vec3 a, vec3 b, int pieces)
     return lengthAll * (habitat.weather.y * lying + 0.30 * habitat.weather.x * falling);
 }
 
+// How much the glass ends still glow after the sun has gone: 0 by day and by night, 1 at sunset.
+float afterglow() { return habitat.ambientUp.w; }
+
 // Radiance of the sunlit air itself (light scattered toward the viewer).
 // Radiance of the sunlit air itself (light scattered toward the viewer), averaged over directions.
-vec3 airLight() { return habitat.sunColor.rgb * habitat.atmosphere.w * 0.42 + vec3(0.0004, 0.0005, 0.0009); }
+vec3 airLight()
+{
+    // Lit by the sun and as much again by the glowing ends and the land: cooler than the sun's own
+    // light where the ends are a sky.
+    vec3 cool = mix(vec3(1.0), vec3(0.74, 0.93, 1.22), habitat.air.y * smoothstep(0.1, 0.9, habitat.atmosphere.w));
+    return habitat.sunColor.rgb * cool * habitat.atmosphere.w * 0.42 + vec3(0.0004, 0.0005, 0.0009) +
+           afterglow() * vec3(0.011, 0.020, 0.043);
+}
 
 // How the air's glow depends on the direction you look: Rayleigh scattering (blue, gentle) and a
 // forward Mie peak (white) around each sun image, relative to the average over all directions.
@@ -207,7 +219,12 @@ struct Haze
 };
 
 // The mist's own glow: the whole sky lights it, so it has no direction and no colour of its own.
-vec3 mistLight() { return habitat.sunColor.rgb * habitat.atmosphere.w * 0.30 + vec3(0.0006); }
+vec3 mistLight()
+{
+    vec3 cool = mix(vec3(1.0), vec3(0.86, 0.97, 1.13), habitat.air.y * smoothstep(0.1, 0.9, habitat.atmosphere.w));
+    return habitat.sunColor.rgb * cool * habitat.atmosphere.w * 0.34 + vec3(0.0006) +
+           afterglow() * vec3(0.012, 0.019, 0.036);
+}
 
 // Aerial perspective between the camera and a point inside the habitat.
 Haze aerialPerspective(vec3 camera, vec3 point)

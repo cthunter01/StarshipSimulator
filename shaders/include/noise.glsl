@@ -23,6 +23,30 @@ float valueNoise(vec2 p)
                mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
+// Gradient noise with its slope: x: about -0.7..0.7, yz: d/dp. Unlike value noise it has no flat
+// lines along its lattice, so it can be used for relief.
+vec3 gradientNoise(vec2 p)
+{
+    vec2 i  = floor(p);
+    vec2 f  = p - i;
+    vec2 u  = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+    vec2 g[4];
+    for (int k = 0; k < 4; ++k)
+    {
+        float turn = 6.2831853 * hash12(i + vec2(float(k & 1), float(k >> 1)) + 0.37);
+        g[k]       = vec2(cos(turn), sin(turn));
+    }
+    float a = dot(g[0], f);
+    float b = dot(g[1], f - vec2(1.0, 0.0));
+    float c = dot(g[2], f - vec2(0.0, 1.0));
+    float d = dot(g[3], f - vec2(1.0, 1.0));
+    float value = a + u.x * (b - a) + u.y * (c - a) + u.x * u.y * (a - b - c + d);
+    vec2  slope = g[0] + u.x * (g[1] - g[0]) + u.y * (g[2] - g[0]) + u.x * u.y * (g[0] - g[1] - g[2] + g[3]) +
+                 du * (u.yx * (a - b - c + d) + vec2(b, c) - a);
+    return vec3(value, slope);
+}
+
 float valueNoise3(vec3 p)
 {
     vec3 i = floor(p);

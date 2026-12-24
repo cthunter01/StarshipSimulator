@@ -36,6 +36,7 @@ struct InputFrame
     bool               toggleZoom   = false;  // binoculars
     bool               togglePause  = false;  // stop or restart the clock
     std::optional<int> bookmark;              // go to a bookmarked view: 0 is the first (the 1 key)
+    bool               journey   = false;     // set off on the guided crossing, or stop it
     int                timeSteps = 0;         // time scale steps: positive faster, negative slower
 };
 

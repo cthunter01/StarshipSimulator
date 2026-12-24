@@ -13,6 +13,7 @@ add_executable(StarshipSimulator_tests
     habitat_mesher_tests.cpp
     habitat_tests.cpp
     after_rain_tests.cpp
+    journey_tests.cpp
     kalpana_tests.cpp
     land_layout_tests.cpp
     mesh_tests.cpp

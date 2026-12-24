@@ -492,7 +492,9 @@ void readHabitat(const toml::table& table, HabitatSpec& spec, std::optional<Scen
     if (const toml::table* mirrors = habitat.table("mirrors"))
     {
         TableReader reader(*mirrors, "habitat.mirrors", error);
-        reader.allowOnly({"opening_angle_deg", "reflectivity", "far_end_share", "highest_sun_deg"});
+        reader.allowOnly(
+            {"opening_angle_deg", "reflectivity", "far_end_share", "highest_sun_deg", "sky_glass"});
+        reader.read("sky_glass", spec.mirrors.skyGlass);
         reader.read("far_end_share", spec.mirrors.farEndShare);
         reader.read("highest_sun_deg", spec.mirrors.highestSunDeg);
         reader.read("opening_angle_deg", spec.mirrors.openingAngleDeg);
@@ -639,6 +641,33 @@ void readDrawnSky(TableReader& climate, ClimateSpec& spec, std::optional<Scenari
         reader.read("along_m", shower.alongM);
         reader.read("across_m", shower.acrossM);
         reader.read("radius_m", shower.radiusM);
+    }
+}
+
+void readJourney(TableReader& top, Scenario& scenario, std::optional<ScenarioError>& error)
+{
+    const toml::table* table = top.table("journey");
+    if (table == nullptr)
+    {
+        return;
+    }
+    TableReader reader(*table, "journey", error);
+    reader.allowOnly({"from", "to", "from_landmark_along_m", "from_landmark_across_m",
+                      "to_landmark_along_m", "to_landmark_across_m"});
+    JourneySpec& journey = scenario.journey.emplace();
+    reader.read("from", journey.from);
+    reader.read("to", journey.to);
+    reader.read("from_landmark_along_m", journey.fromLandmark.y);
+    reader.read("from_landmark_across_m", journey.fromLandmark.x);
+    reader.read("to_landmark_along_m", journey.toLandmark.y);
+    reader.read("to_landmark_across_m", journey.toLandmark.x);
+    const auto marked = [&](const std::string& name) {
+        return std::ranges::find(scenario.bookmarks, name, &Bookmark::name) !=
+               scenario.bookmarks.end();
+    };
+    if (journey.from == journey.to || !marked(journey.from) || !marked(journey.to))
+    {
+        reader.fail("a journey goes from one bookmark to another", reader.line());
     }
 }
 
@@ -856,7 +885,7 @@ std::expected<Scenario, ScenarioError> parseScenario(std::string_view toml)
     std::optional<ScenarioError> error;
     TableReader                  top(root, "top level", error);
     top.allowOnly({"format_version", "generator_version", "title", "description", "habitat",
-                   "start", "sky", "day", "climate", "bookmarks"});
+                   "start", "sky", "day", "climate", "bookmarks", "journey"});
     top.read("format_version", scenario.formatVersion);
     top.read("generator_version", scenario.generatorVersion);
     top.read("title", scenario.title);
@@ -885,6 +914,7 @@ std::expected<Scenario, ScenarioError> parseScenario(std::string_view toml)
     }
     readSkyAndDay(top, scenario, error);
     readBookmarks(top, scenario, error);
+    readJourney(top, scenario, error);
     if (error)
     {
         return std::unexpected(*error);
@@ -1018,8 +1048,10 @@ std::string serializeScenario(const Scenario& scenario)
     out += "\n# 45 degrees puts the sun overhead; 90 is sunset.\n";
     out += std::format("[habitat.mirrors]\nopening_angle_deg = {}\nreflectivity = {}\n",
                        number(spec.mirrors.openingAngleDeg), number(spec.mirrors.reflectivity));
-    if (spec.mirrors.farEndShare != 1.0 || spec.mirrors.highestSunDeg != 40.0)
+    if (spec.mirrors.farEndShare != 1.0 || spec.mirrors.highestSunDeg != 40.0 ||
+        spec.mirrors.skyGlass != 0.0)
     {
+        out += std::format("sky_glass = {}\n", number(spec.mirrors.skyGlass));
         out += std::format("far_end_share = {}\nhighest_sun_deg = {}\n",
                            number(spec.mirrors.farEndShare), number(spec.mirrors.highestSunDeg));
     }
@@ -1095,6 +1127,16 @@ std::string serializeScenario(const Scenario& scenario)
         {
             out += std::format("weather = {}\n", tomlString(mark.weather));
         }
+    }
+    if (scenario.journey)
+    {
+        const JourneySpec& journey = *scenario.journey;
+        out += std::format(
+            "\n[journey]\nfrom = {}\nto = {}\nfrom_landmark_along_m = {}\n"
+            "from_landmark_across_m = {}\nto_landmark_along_m = {}\nto_landmark_across_m = {}\n",
+            tomlString(journey.from), tomlString(journey.to), number(journey.fromLandmark.y),
+            number(journey.fromLandmark.x), number(journey.toLandmark.y),
+            number(journey.toLandmark.x));
     }
     return out;
 }

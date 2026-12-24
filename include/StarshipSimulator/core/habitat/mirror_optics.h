@@ -63,6 +63,11 @@ namespace StarshipSimulator
 /// 1 in full daylight, fading to 0 as the mirrors open toward 90 degrees or close toward 0.
 [[nodiscard]] double daylightFactor(double openingAngle);
 
+/// How much the glass ends of a habitat with a scattering layer (MirrorSpec::skyGlass) still glow
+/// once the sun's image has gone: 0 by day, 1 at sunset, gone within an hour or so. The mirrors no
+/// longer send the beam in, but go on catching the panes edge-on until they have swung clear.
+[[nodiscard]] double afterglow(double openingAngle);
+
 struct SunBeam
 {
     int    window = 0;                // or the end it comes in at (0: +Z, 1: -Z)

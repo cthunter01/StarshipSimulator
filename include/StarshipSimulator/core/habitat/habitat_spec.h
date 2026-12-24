@@ -68,6 +68,9 @@ struct MirrorSpec
     double farEndShare = 1.0;
     // The highest such a sun image stands above the glass's rim, seen from the rim opposite.
     double highestSunDeg = 40.0;
+    // How strongly the glass of such an end scatters sunlight: 0 is plain glass onto the stars, 1
+    // glows like a sky by day, reddens as the light goes and clears at night.
+    double skyGlass = 0.0;
 };
 
 /// Island Three comes as a counter-rotating pair: their spins cancel, so the pair can be turned to
