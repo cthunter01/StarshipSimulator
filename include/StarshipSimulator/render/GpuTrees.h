@@ -50,9 +50,11 @@ public:
     [[nodiscard]] std::vector<TreeDraw> selectNear(const Vec3d& camera, double radius) const;
 
     /// Draws of every tree a light sees in one of its shadow maps: `light` is that map's
-    /// camera-relative frustum. The simple meshes will do for what is far away.
+    /// camera-relative frustum. Tiles nearer the camera than `detailEnd` cast with the detailed
+    /// meshes they are seen as (or they would shade themselves in blotches), the rest with the
+    /// simple ones.
     [[nodiscard]] std::vector<TreeDraw> selectCasters(const Vec3d& camera, const Frustum& light,
-                                                      bool detailed) const;
+                                                      double detailEnd) const;
 
     [[nodiscard]] SDL_GPUBuffer* vertices() const { return vertices_.get(); }
     [[nodiscard]] SDL_GPUBuffer* indices() const { return indices_.get(); }

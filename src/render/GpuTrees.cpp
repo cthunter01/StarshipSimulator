@@ -144,7 +144,7 @@ std::vector<TreeDraw> GpuTrees::selectNear(const Vec3d& camera, double radius) c
 }
 
 std::vector<TreeDraw> GpuTrees::selectCasters(const Vec3d& camera, const Frustum& light,
-                                              bool detailed) const
+                                              double detailEnd) const
 {
     std::vector<TreeDraw> draws;
     if (!instances_.valid())
@@ -159,7 +159,8 @@ std::vector<TreeDraw> GpuTrees::selectCasters(const Vec3d& camera, const Frustum
         {
             continue;
         }
-        std::uint32_t first = tile.first;
+        const bool    detailed = distanceToBox(camera, boxMin, boxMax) < detailEnd;
+        std::uint32_t first    = tile.first;
         for (std::size_t s = 0; s < kTreeSpeciesCount; ++s)
         {
             const std::uint32_t count = tile.counts.at(s);

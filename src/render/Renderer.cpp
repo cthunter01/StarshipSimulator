@@ -690,8 +690,10 @@ void Renderer::drawCasters(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pa
     const Vec3d& camera = view.camera.position;
     if (view.trees != nullptr)
     {
+        const double detailEnd = moving ? TreeRanges{}.detailEnd : 0.0;
         passes_->trees.drawShadow(commands, pass, *view.trees,
-                                  view.trees->selectCasters(camera, lightFrustum, close), light);
+                                  view.trees->selectCasters(camera, lightFrustum, detailEnd),
+                                  light);
     }
     if (view.settlements != nullptr)
     {
