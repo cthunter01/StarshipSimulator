@@ -2043,6 +2043,31 @@ private:
         }
     }
 
+    /// Whether one could work between rows of vines here: the row about level, the slope under it
+    /// steady, and no crag anywhere along it.
+    [[nodiscard]] bool evenSlope(const Vec2d& p, const Vec2d& q) const
+    {
+        const Vec2d along = glm::normalize(q - p);
+        const Vec2d up(-along.y, along.x);
+        double      least = 1e9;
+        double      most  = -1e9;
+        for (const double t : {0.0, 0.25, 0.5, 0.75, 1.0})
+        {
+            const Vec2d  at = glm::mix(p, q, t);
+            const double rise =
+                (check_.height(at + (up * 2.0)) - check_.height(at - (up * 2.0))) / 4.0;
+            const double lean =
+                (check_.height(at + (along * 1.2)) - check_.height(at - (along * 1.2))) / 2.4;
+            least = std::min(least, rise);
+            most  = std::max(most, rise);
+            if (std::abs(rise) > 0.62 || std::abs(lean) > 0.34)
+            {
+                return false;
+            }
+        }
+        return most - least < 0.40;
+    }
+
     /// Terraces of vines on the flank of the town that catches the sun.
     void plantVines()
     {
@@ -2067,7 +2092,7 @@ private:
                     const Vec2d  p  = beside(main, ua, off);
                     const Vec2d  q  = beside(main, ub, off);
                     if (std::abs(ub) > fieldU_ - 30.0 || !freeGround(p, 7.0, 4.0) ||
-                        !freeGround(q, 7.0, 4.0) || treesNear(p) < 3.0)
+                        !freeGround(q, 7.0, 4.0) || treesNear(p) < 3.0 || !evenSlope(p, q))
                     {
                         continue;
                     }
