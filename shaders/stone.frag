@@ -157,7 +157,13 @@ void main()
     vec3  sun    = inSun * treeShadow(inCameraRelative, n, int(inTowardSun.w + 0.5));
     sun *= inPlace.y < 0.0 ? rippleLight(p, -inPlace.y, footprint) : 1.0;
     float facing = max(dot(n, toward), 0.0);
-    vec3  color  = albedo * (sun * facing * mix(0.6, 1.0, tucked) + (ambientLight(p, n) + inFill) * open);
+    // Sunlit gravel all round throws light back at it, least where its own shadow lies.
+    const vec3 GRAVEL = vec3(0.190, 0.172, 0.140);
+    vec3  level  = toward - inUp * dot(toward, inUp);
+    float sunny  = 0.5 + 0.5 * dot(n, level) / max(length(level), 1e-3);
+    vec3  thrown = sun * max(dot(inUp, toward), 0.0) * GRAVEL * mix(1.0, 0.45, wet) * (1.0 - under) * mix(0.40, 1.0, sunny);
+    float dark   = mix(0.55, 1.0, tucked);
+    vec3  color  = albedo * (sun * facing * mix(0.6, 1.0, tucked) + (ambientLight(p, n) + inFill) * open + thrown * dark);
 
     // The film of water: the sun in it, broadened by the grain, and the land and light overhead.
     float gloss   = wet * (wood ? 0.35 : 1.0) * smoothstep(-0.04, 0.0, inPlace.y);

@@ -566,7 +566,7 @@ DrawStats Renderer::drawLand(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
         add(passes_->landscape.draw(commands, pass, *view.landscape, settlements, habitatFrame));
         if (view.cover != nullptr)
         {
-            passes_->cover.drawContacts(commands, pass, *view.cover, habitatFrame);
+            add(passes_->cover.drawStones(commands, pass, *view.cover, habitatFrame));
         }
     }
     passes_->lampLight.draw(commands, pass, settlements, habitatFrame);

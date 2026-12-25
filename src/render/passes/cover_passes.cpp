@@ -198,12 +198,20 @@ void CoverPass::place(SDL_GPUCommandBuffer* commands, const GpuGroundCover& cove
 DrawStats CoverPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
                           const GpuGroundCover& cover, const HabitatFrame& view) const
 {
+    return drawKinds(commands, pass, cover, view, false);
+}
+
+/// The kinds whose shade on the ground is drawn too (hasContact), or all the others.
+DrawStats CoverPass::drawKinds(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                               const GpuGroundCover& cover, const HabitatFrame& view,
+                               bool withShade) const
+{
     DrawStats                stats;  // how many triangles there are, only the GPU knows
     SDL_GPUGraphicsPipeline* bound = nullptr;
     for (std::size_t k = 0; k < kCoverKindCount; ++k)
     {
         const auto kind = static_cast<CoverKind>(k);
-        if (!cover.mayDraw(kind))
+        if (hasContact(kind) != withShade || !cover.mayDraw(kind))
         {
             continue;
         }
@@ -236,8 +244,8 @@ DrawStats CoverPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
     return stats;
 }
 
-void CoverPass::drawContacts(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
-                             const GpuGroundCover& cover, const HabitatFrame& view) const
+DrawStats CoverPass::drawStones(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                                const GpuGroundCover& cover, const HabitatFrame& view) const
 {
     bool bound = false;
     for (std::size_t k = 0; k < kCoverKindCount; ++k)
@@ -254,6 +262,7 @@ void CoverPass::drawContacts(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
         }
         drawSlot(commands, pass, cover, GpuGroundCover::contactSlot(kind), kind, 0, 0);
     }
+    return drawKinds(commands, pass, cover, view, true);
 }
 
 }  // namespace StarshipSimulator

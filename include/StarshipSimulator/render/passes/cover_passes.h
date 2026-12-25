@@ -26,14 +26,20 @@ public:
                const GpuLandscape& landscape, const GpuSettlements& settlements,
                const HabitatFrame& view) const;
 
+    /// All that grows, and the gravel: before the landscape, which it hides.
     DrawStats draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
                    const GpuGroundCover& cover, const HabitatFrame& view) const;
 
-    /// The shade of the stones on the ground beside them: after the landscape, which it darkens.
-    void drawContacts(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
-                      const GpuGroundCover& cover, const HabitatFrame& view) const;
+    /// The shade of the stones on the ground beside them, and then the stones themselves, or from
+    /// a few metres off the shade would lie on them too: after the landscape, which it darkens.
+    DrawStats drawStones(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                         const GpuGroundCover& cover, const HabitatFrame& view) const;
 
 private:
+    DrawStats drawKinds(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                        const GpuGroundCover& cover, const HabitatFrame& view,
+                        bool withShade) const;
+
     GpuComputePipeline  place_;
     GpuGraphicsPipeline grass_;
     GpuGraphicsPipeline plants_;
