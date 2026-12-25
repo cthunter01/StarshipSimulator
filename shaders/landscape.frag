@@ -111,9 +111,10 @@ void main()
         town.z *= gardenEnd(shore);
         if (shore > 0.5)
         {
-            ground.albedo = townAlbedo(ground.albedo, uv, town, metres);
+            vec2 lean;
+            ground.albedo = townAlbedo(ground.albedo, uv, town, metres, lean);
             float paved   = 1.0 - smoothstep(-0.05, 0.05, town.x);
-            ground.slope *= 1.0 - paved;
+            ground.slope  = mix(ground.slope, lean, paved);
             ground.shade  = mix(ground.shade, 1.0, paved);
             ground.puddle *= 1.0 - paved;
             ground.gloss  = mix(ground.gloss, 0.75 * habitat.weather.z, paved);
