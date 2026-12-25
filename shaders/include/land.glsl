@@ -633,8 +633,10 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
             ground.slope *= 1.0 - on;
             ground.shade  = mix(ground.shade, 1.0, on);
             stony(uv, p, footprint, vec4(0.0, mix(0.30, 0.10, hollow), mix(0.95, 0.60, hollow * worn), 0.95) * on, ground);
-            float spine   = smoothstep(0.62, 0.8, evenNoise(uv / 1.9)) * (1.0 - smoothstep(0.05, 0.22, abs(across)));
-            ground.albedo = mix(ground.albedo, vec3(0.084, 0.130, 0.042), 0.8 * spine * on);
+            // (Seedlings and crumbs of turf, thicker here and gone there, with no edge anywhere.)
+            float sprouts = smoothstep(0.30, 0.02, abs(across) + 0.30 * (evenNoise(uv / 0.19 + 2.0) - 0.5)) *
+                            smoothstep(0.46, 0.92, evenNoise(uv / 2.6) + 0.55 * (evenNoise(uv / 0.55 + 7.0) - 0.5));
+            ground.albedo = mix(ground.albedo, vec3(0.096, 0.118, 0.052), 0.62 * sprouts * on);
             float low     = 0.62 * evenNoise(uv / 1.35 + 3.7) + 0.26 * evenNoise(uv / 0.42) + 0.30 * hollow;
             float full    = 1.02 - 0.34 * habitat.weather.z;
             ground.puddle = smoothstep(full, full + 0.035, low) * on * detail(footprint, 0.6) *

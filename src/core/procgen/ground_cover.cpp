@@ -32,7 +32,7 @@ constexpr std::array<CoverRecipe, kCoverKindCount> kRecipes{{
     {.perM2      = 170.0,
      .fullOutToM = 6.0,
      .thinPower  = 1.5,
-     .reachM     = 75.0,
+     .reachM     = 130.0,
      .detailEndM = {7.0, 20.0}},
     // Flowers and grass in seed.
     {.perM2      = 9.0,

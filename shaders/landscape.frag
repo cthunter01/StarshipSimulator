@@ -34,8 +34,8 @@ layout(set = 2, binding = 3) uniform sampler2D arcMap;      // profile arc lengt
 layout(set = 2, binding = 6) uniform sampler2D cloudMap;   // the cloud deck's cover
 layout(set = 2, binding = 7) uniform sampler2D shoreMap;   // distance to the nearest shore
 
-// How far out blades of grass are drawn (m; kGrassM in GroundCover).
-const float COVER_GRASS_M = 75.0;
+// How far out blades of grass are drawn (m; coverRecipe in core/procgen/ground_cover.cpp).
+const float COVER_GRASS_M = 130.0;
 // Bare rock is drawn ledge by ledge until a pixel covers this much of it (m).
 const float ROCK_LOST_M = 0.75;
 

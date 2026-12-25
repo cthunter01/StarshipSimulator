@@ -50,13 +50,13 @@ float rockShadow(vec3 q, vec2 slope, vec3 light)
     float along   = dot(light.xy, side);
     float leaving = dot(light.xy, outward) + light.z * run;  // how fast it gets clear of the slope
     float lit     = 1.0;
-    float t       = 0.05;
-    for (int i = 0; i < 6 && lit > 0.0; ++i)
+    float t       = 0.06;
+    for (int i = 0; i < 4 && lit > 0.0; ++i)
     {
         vec3  at    = q + vec3(side * along * t - outward * run * light.z * t, light.z * t);
         float under = rockShape(at, slope).stands - (start + leaving * t);
         lit         = min(lit, 1.0 - smoothstep(-0.02, 0.05 + 0.22 * t, under));
-        t *= 1.75;
+        t *= 2.4;
     }
     return lit;
 }
@@ -115,10 +115,14 @@ vec3 rockGround(vec3 q, vec3 p, vec2 slope, float bare, float above, float footp
     vec3  stone   = mix(vec3(0.070, 0.070, 0.070), vec3(0.160, 0.150, 0.132), clamp(0.30 + 0.30 * (bed - 0.5) + 0.95 * (patches - 0.30), 0.0, 1.2));
     stone *= 1.0 + 0.16 * showBig * (big.pick - 0.5) + 0.16 * showSmall * (small.pick - 0.5) + 1.10 * (grain - 0.5) + 0.55 * (speckle - 0.5);
     stone *= 1.0 - 0.55 * hairline;
-    float rust    = pow(1.0 - big.crack, 3.0) * showBig * smoothstep(0.5, 0.8, valueNoise3(q / 1.9 + 5.0));
-    stone         = mix(stone, vec3(0.200, 0.135, 0.078), 0.55 * rust);
-    float seep    = smoothstep(0.58, 0.74, valueNoise3(vec3(q.xy / 0.8, q.z / 7.0))) *
-                 smoothstep(0.45, 0.65, valueNoise3(vec3(q.xy / 5.5 + 3.0, q.z / 30.0)));
+    // (Most of what follows is found only here and there: it is looked for only where it can be.)
+    float rust    = pow(1.0 - big.crack, 3.0) * showBig;
+    if (rust > 0.02)
+    {
+        stone = mix(stone, vec3(0.200, 0.135, 0.078), 0.55 * rust * smoothstep(0.5, 0.8, valueNoise3(q / 1.9 + 5.0)));
+    }
+    float seep    = smoothstep(0.45, 0.65, valueNoise3(vec3(q.xy / 5.5 + 3.0, q.z / 30.0)));
+    seep          = seep > 0.0 ? seep * smoothstep(0.58, 0.74, valueNoise3(vec3(q.xy / 0.8, q.z / 7.0))) : 0.0;
     // Lichen: pale grey-green crusts, some white, some black, here and there an orange one.
     float crusts  = detail(footprint, 0.05);
     float colony  = smoothstep(0.42, 0.72, valueNoise3(q / 1.5 + 9.0)) * (1.0 - seep);
@@ -146,23 +150,34 @@ vec3 rockGround(vec3 q, vec3 p, vec2 slope, float bare, float above, float footp
     // the slope is easier.
     float level  = clamp(normal.z, 0.0, 1.0);
     float damp   = 1.0 - smoothstep(0.6, 4.0, above);
-    float hold   = smoothstep(0.62, 0.90, 0.55 * level + 0.50 * mix(level, big.tread, showBig) + 0.55 * (valueNoise3(q / 0.45) - 0.5) + 0.35 * (valueNoise3(q / 1.7 + 8.0) - 0.62));
-    // Not on every ledge, nor all along one: rain sweeps some of them clean.
-    float settled = smoothstep(0.34, 0.56, valueNoise3(q * vec3(0.55, 0.55, 0.9) + 31.0) + 0.25 * (valueNoise3(q / 0.38 + 4.0) - 0.5));
-    hold *= mix(0.12, 1.0, settled);
+    float ledge  = 0.55 * level + 0.50 * mix(level, big.tread, showBig);
+    float hold   = 0.0;
+    if (ledge > 0.215)  // or no noise can bring it to where anything holds
+    {
+        hold = smoothstep(0.62, 0.90, ledge + 0.55 * (valueNoise3(q / 0.45) - 0.5) + 0.35 * (valueNoise3(q / 1.7 + 8.0) - 0.62));
+    }
+    if (hold > 0.0)
+    {
+        // Not on every ledge, nor all along one: rain sweeps some of them clean.
+        float settled = smoothstep(0.34, 0.56, valueNoise3(q * vec3(0.55, 0.55, 0.9) + 31.0) + 0.25 * (valueNoise3(q / 0.38 + 4.0) - 0.5));
+        hold *= mix(0.12, 1.0, settled);
+    }
     float far    = 1.0 - showBig;  // where the ledges are too small to see, their share of it
     float green  = 0.92 * mix(hold, 0.24, far) * smoothstep(0.10, 0.45, above + 0.3 * patches);
-    vec3  moss   = seasoned(mix(vec3(0.036, 0.046, 0.016), vec3(0.074, 0.094, 0.030), valueNoise3(q / 0.23)));
-    vec3  soil   = vec3(0.078, 0.062, 0.043);
-    float turfy  = valueNoise3(q / 0.31 + 2.0);
-    vec3  growth = mix(soil, mix(moss, seasoned(vec3(0.098, 0.102, 0.046)), 0.45 * turfy), smoothstep(0.30, 0.75, 0.6 * patches + 0.5 * turfy + 0.3 * damp));
-    growth *= 0.10 + 0.95 * grain + 0.45 * speckle;  // cushions and crumbs
     // Moss creeps down the damp faces near the water too.
-    float creep  = damp * smoothstep(0.55, 0.75, valueNoise3(q / 0.9 + 21.0)) * smoothstep(0.15, 0.6, above) * 0.40;
-    stone        = mix(stone, growth, max(green, creep));
+    float creep  = damp > 0.0 ? damp * smoothstep(0.55, 0.75, valueNoise3(q / 0.9 + 21.0)) * smoothstep(0.15, 0.6, above) * 0.40 : 0.0;
+    if (max(green, creep) > 0.0)
+    {
+        vec3  moss   = seasoned(mix(vec3(0.036, 0.046, 0.016), vec3(0.074, 0.094, 0.030), valueNoise3(q / 0.23)));
+        vec3  soil   = vec3(0.078, 0.062, 0.043);
+        float turfy  = valueNoise3(q / 0.31 + 2.0);
+        vec3  growth = mix(soil, mix(moss, seasoned(vec3(0.098, 0.102, 0.046)), 0.45 * turfy), smoothstep(0.30, 0.75, 0.6 * patches + 0.5 * turfy + 0.3 * damp));
+        growth *= 0.10 + 0.95 * grain + 0.45 * speckle;  // cushions and crumbs
+        stone = mix(stone, growth, max(green, creep));
+    }
 
     // The river's mark: dark and wet to just above the water, slimy below it.
-    float wet    = 1.0 - smoothstep(0.04, 0.34, above + 0.16 * (valueNoise3(q / vec3(0.7, 0.7, 3.0)) - 0.5));
+    float wet    = above < 0.42 ? 1.0 - smoothstep(0.04, 0.34, above + 0.16 * (valueNoise3(q / vec3(0.7, 0.7, 3.0)) - 0.5)) : 0.0;
     stone        = mix(stone, stone * vec3(0.46, 0.46, 0.42), wet);
     stone        = mix(stone, vec3(0.050, 0.058, 0.032), 0.55 * (1.0 - smoothstep(-0.5, 0.05, above)));
 
