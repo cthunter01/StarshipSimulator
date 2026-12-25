@@ -1,9 +1,11 @@
 #include "StarshipSimulator/render/passes/town_passes.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include <SDL3/SDL_gpu.h>
 #include <SDL3/SDL_stdinc.h>
@@ -446,12 +448,16 @@ void PeoplePass::drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* p
     SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
     SDL_PushGPUVertexUniformData(commands, 0, &light, sizeof(light));
     SDL_PushGPUVertexUniformData(commands, 1, &habitat, sizeof(habitat));
-    for (const GpuPeople::Draw& draw : people.draws())
+    // A shadow does not show the finest mesh: each has the next one's.
+    const std::span<const GpuPeople::Draw> draws = people.draws();
+    for (std::size_t i = 0; i < draws.size(); ++i)
     {
-        if (draw.instanceCount > 0)
+        const GpuPeople::Draw& who  = draws[i];
+        const GpuPeople::Draw& mesh = draws[std::min(i + 1, draws.size() - 1)];
+        if (who.instanceCount > 0)
         {
-            SDL_DrawGPUIndexedPrimitives(pass, draw.indexCount, draw.instanceCount, draw.firstIndex,
-                                         draw.vertexOffset, draw.firstInstance);
+            SDL_DrawGPUIndexedPrimitives(pass, mesh.indexCount, who.instanceCount, mesh.firstIndex,
+                                         mesh.vertexOffset, who.firstInstance);
         }
     }
 }

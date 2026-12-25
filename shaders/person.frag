@@ -106,12 +106,11 @@ vec3 patterned(vec3 colour, vec3 q, float footprint)
     if (pattern == PATTERN_CHECK)
     {
         float seen  = 1.0 - smoothstep(0.012, 0.035, footprint);
-        vec2  bars  = smoothstep(0.42, 0.50, abs(fract(vec2(round, q.y) / 0.062) - 0.5));
         vec2  thin  = smoothstep(0.44, 0.49, abs(fract(vec2(round, q.y) / 0.062 + 0.45) - 0.5));
         vec3  dark  = colour * vec3(0.35, 0.34, 0.40);
         vec3  pale  = mix(colour, vec3(0.45, 0.42, 0.36), 0.5);
         float broad = 0.5 * (smoothstep(0.18, 0.24, abs(fract(round / 0.062) - 0.5)) + smoothstep(0.18, 0.24, abs(fract(q.y / 0.062) - 0.5)));
-        vec3  check = mix(mix(colour, dark, 0.62 * broad), pale, 0.55 * max(thin.x, thin.y) + 0.0 * bars.x);
+        vec3  check = mix(mix(colour, dark, 0.62 * broad), pale, 0.55 * max(thin.x, thin.y));
         return mix(mix(colour, dark, 0.30), check, seen);
     }
     if (pattern == PATTERN_STRIPES)
@@ -209,7 +208,10 @@ Surface cloth(vec3 q, Surface s, float footprint)
     }
     else if (inPiece == PIECE_TROUSERS || inPiece == PIECE_SEAT)
     {
-        vec3  about = vec3(x - PERSON_HIP_ACROSS, q.y, q.z);
+        // The seat is one piece of cloth, not two halves that meet in the middle.
+        bool  seat  = inPiece == PIECE_SEAT;
+        vec3  about = vec3((seat ? aside : x) - PERSON_HIP_ACROSS, q.y, q.z);
+        side        = seat ? 0.0 : side;
         float along = grain(vec3(about.x * 20.0, q.y * 3.6, q.z * 20.0 + side * 7.0) + own) - 0.5;
         float bunch = grain(vec3(about.x * 10.0, q.y * 25.0 + side * 11.0 * about.x + 9.0 * q.z, q.z * 10.0 + side * 7.0) + own) - 0.5;
         rise        = 0.75 * along + bunch * (0.12 + 0.85 * hill(q.y - 0.47, 0.09) + 1.15 * hill(q.y - 0.10, 0.09) + 0.8 * hill(q.y - 0.85, 0.08));
