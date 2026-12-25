@@ -151,7 +151,10 @@ void main()
 
     // The film of water: the sun in it, broadened by the grain, and the land and light overhead.
     float gloss   = wet * (wood ? 0.35 : 1.0) * smoothstep(-0.04, 0.0, inPlace.y);
-    float rough   = mix(0.55, 0.23, gloss);
+    // A boulder's coarser face breaks the film up; it lies unbroken only on a polished pebble.
+    float coarse  = smoothstep(0.10, 0.40, size);
+    float rough   = mix(0.55, mix(0.24, 0.40, coarse) + 0.10 * (rockNoise(inOn * 31.0).x - 0.5), gloss);
+    gloss *= mix(1.0, 0.65, coarse);
     float a2      = rough * rough * rough * rough;
     vec3  halfway = normalize(toward - view);
     float nh      = max(dot(n, halfway), 0.0);

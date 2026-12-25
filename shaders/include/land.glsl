@@ -215,9 +215,9 @@ Stones stonesAt(vec2 uv, float size, float many, float footprint, Slant slant, b
 vec3 stoneSkin(Stones s, float size, float footprint)
 {
     vec3  albedo = stoneColor(s.pick, s.grey);
-    float broad  = valueNoise(s.on * 2.6 + 31.0 * s.pick);
-    float middle = mix(0.5, valueNoise(s.on * 9.0 + 57.0 * s.grey), detail(footprint, 0.11 * size));
-    float speck  = mix(0.5, valueNoise(s.on * size * 420.0), detail(footprint, 0.0024));
+    float broad  = evenNoise(s.on * 2.6 + 31.0 * s.pick);
+    float middle = mix(0.5, evenNoise(s.on * 9.0 + 57.0 * s.grey), detail(footprint, 0.11 * size));
+    float speck  = mix(0.5, evenNoise(s.on * size * 420.0), detail(footprint, 0.0024));
     albedo *= (0.66 + 0.40 * broad + 0.26 * middle) * (0.80 + 0.40 * speck);
     float band   = abs(fract(s.on.x * 1.7 + 0.6 * s.on.y + 0.5 * broad + s.grey) - 0.5);
     float vein   = step(0.86, fract(s.pick * 23.0)) * (1.0 - smoothstep(0.02, 0.05, band)) * detail(footprint, 0.14 * size);
@@ -243,7 +243,7 @@ void stony(vec2 uv, vec3 p, float footprint, vec4 many, inout Ground ground)
     }
     Slant  slant  = slantAt(p);
     // Bent out of true, or every stone would be a perfect oval.
-    vec2   bent   = 0.11 * near.x * gradientNoise(uv / 0.052).yz * 0.052;
+    vec2   bent   = 0.11 * near.x * evenGradient(uv / 0.052).yz * 0.052;
     // The biggest first: what it hides need not be worked out.
     float  left   = 1.0;
     float  shut   = 1.0;
@@ -266,8 +266,8 @@ void stony(vec2 uv, vec3 p, float footprint, vec4 many, inout Ground ground)
             if (i < 2)
             {
                 // The big ones are not polished: dented, and rough to the touch.
-                s.slope += 0.085 * detail(footprint, 0.022) * gradientNoise(s.on * size / 0.026).yz +
-                           0.105 * detail(footprint, 0.0055) * gradientNoise(s.on * size / 0.0066 + 9.0).yz;
+                s.slope += 0.085 * detail(footprint, 0.022) * evenGradient(s.on * size / 0.026).yz +
+                           0.105 * detail(footprint, 0.0055) * evenGradient(s.on * size / 0.0066 + 9.0).yz;
             }
             slope += cover * s.slope;
             open += cover * mix(1.0, s.open, fine) * shut;
@@ -407,8 +407,8 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
 // Where the water has left cobbles in drifts, 0 .. 1: how much of a spot they may cover.
 float cobbleDrifts(vec2 uv)
 {
-    float drifts = 0.55 * valueNoise(uv / 2.7 + 9.0) + 0.45 * valueNoise(uv / 9.0 + 71.0);
-    return 0.62 * smoothstep(0.42, 0.66, drifts);
+    float drifts = 0.55 * evenNoise(uv / 2.7 + 9.0) + 0.45 * evenNoise(uv / 9.0 + 71.0);
+    return 0.68 * smoothstep(0.38, 0.62, drifts);
 }
 
 // Twigs, stalks and scraps of bark that the water has left behind: x: how much of the pixel one
@@ -450,9 +450,9 @@ const float BEACH_SURE = 0.80;
 
 float insideBeach(vec2 uv, float shore)
 {
-    float wander = valueNoise(uv / 9.0) + 0.5 * valueNoise(uv / 2.3);  // 0 .. 1.5
+    float wander = evenNoise(uv / 9.0) + 0.5 * evenNoise(uv / 2.3);  // 0 .. 1.5
     float width  = mix(0.9, 5.2, smoothstep(0.35, 1.15, wander));
-    return width - shore + 0.8 * (valueNoise(uv / 0.45) - 0.5);
+    return width - shore + 0.8 * (evenNoise(uv / 0.45) - 0.5);
 }
 
 // Round a drawn lake: the stony beach, wet where the waves reach, the lake bed, and the gravel
@@ -466,26 +466,26 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
     {
         // Water sorts what it carries. The waves throw cobbles up in drifts and leave lines of grit
         // along the shore, parallel to it; silt settles where the water is deep or slack.
-        float lines  = valueNoise(vec2(shore / 0.52 + 2.6 * valueNoise(uv / 3.7 + 4.0), 0.5));
-        float slack  = 0.60 * valueNoise(uv / 4.3 + 17.0) + 0.40 * valueNoise(uv / 1.35 + 3.0);
+        float lines  = evenNoise(vec2(shore / 0.52 + 2.6 * evenNoise(uv / 3.7 + 4.0), 0.5));
+        float slack  = 0.60 * evenNoise(uv / 4.3 + 17.0) + 0.40 * evenNoise(uv / 1.35 + 3.0);
         float deep   = smoothstep(0.8, 3.0, depth);
         float under  = smoothstep(-0.02, 0.10, depth);
-        float fine   = smoothstep(0.55, 0.74, slack + 0.38 * deep + 0.10 * under - 0.12 * lines);
+        float fine   = smoothstep(0.60, 0.80, slack + 0.34 * deep + 0.05 * under - 0.12 * lines);
         // Up toward the turf stones come fewer, with earth between them.
-        float beach  = smoothstep(-0.55, 0.35, edge + 0.9 * (valueNoise(uv / 0.11 + 8.0) - 0.5));
+        float beach  = smoothstep(-0.55, 0.35, edge + 0.9 * (evenNoise(uv / 0.11 + 8.0) - 0.5));
         float earthy = 1.0 - smoothstep(-0.1, 1.3, edge);
-        float loose  = smoothstep(-0.55, 0.75, edge + 0.5 * (valueNoise(uv / 0.17) - 0.5));
+        float loose  = smoothstep(-0.55, 0.75, edge + 0.5 * (evenNoise(uv / 0.17) - 0.5));
 
         // Sand, silt and earth: mottled where it is still damp, crumbly, with a fine grit all through.
-        float mottle = valueNoise(uv / 0.31 + 12.0) * 0.6 + valueNoise(uv / 0.083) * 0.4;
+        float mottle = evenNoise(uv / 0.31 + 12.0) * 0.6 + evenNoise(uv / 0.083) * 0.4;
         vec3  sand   = mix(vec3(0.186, 0.164, 0.130), vec3(0.128, 0.114, 0.090), smoothstep(0.25, 0.75, mottle));
         vec3  silt   = mix(vec3(0.108, 0.098, 0.074), vec3(0.074, 0.073, 0.050), smoothstep(0.4, 2.8, depth));
         vec3  bed    = mix(sand, silt * (0.80 + 0.40 * mottle), max(under * 0.55, deep));
         bed          = mix(bed, vec3(0.094, 0.074, 0.050) * (0.7 + 0.6 * mottle), 0.85 * earthy);
         float coarse = detail(footprint, 0.022);
-        float finest = mix(0.5, valueNoise(uv * 390.0), detail(footprint, 0.0026));
-        vec3  crumbs = coarse > 0.0 ? gradientNoise(uv * 86.0) * coarse : vec3(0.0);
-        vec3  lumps  = gradientNoise(uv / 0.061) * detail(footprint, 0.09);
+        float finest = mix(0.5, evenNoise(uv * 390.0), detail(footprint, 0.0026));
+        vec3  crumbs = coarse > 0.0 ? evenGradient(uv * 86.0) * coarse : vec3(0.0);
+        vec3  lumps  = evenGradient(uv / 0.061) * detail(footprint, 0.09);
         bed *= clamp(0.72 + 0.56 * finest + 0.42 * crumbs.x + 0.30 * lumps.x, 0.35, 1.9);
         ground.albedo = mix(ground.albedo, bed, beach);
         ground.slope  = mix(ground.slope, 0.17 * crumbs.yz + 0.13 * lumps.yz, beach);
@@ -494,8 +494,8 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         float ripple = fine * smoothstep(0.06, 0.3, depth) * (1.0 - deep) * detail(footprint, 0.11);
         if (ripple > 0.0)
         {
-            vec3  bend  = gradientNoise(uv / 0.55);
-            float phase = shore * (2.0 * PI / 0.115) + 5.0 * bend.x + 9.0 * valueNoise(uv / 2.1);
+            vec3  bend  = evenGradient(uv / 0.55);
+            float phase = shore * (2.0 * PI / 0.115) + 5.0 * bend.x + 9.0 * evenNoise(uv / 2.1);
             float crest = sin(phase);
             // Which way the shore lies, from how the distance to it changes across the pixel.
             vec2  ux     = dFdx(uv);
@@ -508,7 +508,7 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
 
         vec4 many = vec4(cobbleDrifts(uv), mix(1.0, 0.62, smoothstep(0.55, 0.8, lines)),
                          mix(0.80, 1.0, lines), 0.95);
-        many *= mix(vec4(1.0), vec4(0.16, 0.18, 0.45, 0.70), fine);
+        many *= mix(vec4(1.0), vec4(0.22, 0.30, 0.55, 0.75), fine);
         many *= loose * (1.0 - 0.9 * deep);
         // Nothing lies loose on a steep bank.
         vec3  face = cross(dFdx(p), dFdy(p));
@@ -520,7 +520,7 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         // Along the lines the water has stood at, what it carried there.
         float height = -depth;
         float strand = smoothstep(0.02, 0.07, height) * (1.0 - smoothstep(0.16, 0.42, height)) * beach *
-                       smoothstep(0.46, 0.70, valueNoise(vec2(shore / 0.42 + 3.0 * valueNoise(uv / 5.1 + 11.0), 7.5)) * 0.7 + valueNoise(uv / 1.9 + 3.0) * 0.4);
+                       smoothstep(0.46, 0.70, evenNoise(vec2(shore / 0.42 + 3.0 * evenNoise(uv / 5.1 + 11.0), 7.5)) * 0.7 + evenNoise(uv / 1.9 + 3.0) * 0.4);
         if (strand > 0.0 && footprint < 0.02)
         {
             vec3 stalks   = scraps(uv, 0.135, 0.85 * strand, footprint);
@@ -535,11 +535,11 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         // What is always under water wears a brown and green slime, some of it more than the rest.
         // (Under water nothing shines, but it is as dark as when it has just come out.)
         ground.albedo = mix(ground.albedo, pow(max(ground.albedo, vec3(1e-4)), vec3(1.10)) * 0.62, smoothstep(-0.005, 0.03, depth));
-        float slime   = smoothstep(0.02, 0.45, depth) * (0.55 + 0.45 * valueNoise(uv / 0.37 + 40.0));
+        float slime   = smoothstep(0.02, 0.45, depth) * (0.55 + 0.45 * evenNoise(uv / 0.37 + 40.0));
         ground.albedo = mix(ground.albedo, ground.albedo * vec3(0.66, 0.68, 0.42) + vec3(0.004, 0.006, 0.0), slime);
         // Soaked by the lake itself, to just above the water: stones shine, sand only darkens, and
         // draws the water up a little higher.
-        float lap    = 0.030 + 0.060 * valueNoise(uv / 0.8);
+        float lap    = 0.030 + 0.060 * evenNoise(uv / 0.8);
         float above  = -depth;
         soaked       = (1.0 - smoothstep(0.35 * lap, lap, above)) * beach;
         float damp   = (1.0 - smoothstep(lap, 0.05 + 2.4 * lap, above)) * beach * (1.0 - soaked);
@@ -550,23 +550,23 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
     if (path > 0.0)
     {
         float across = shore - SHORE_PATH;
-        float ragged = 0.35 * (valueNoise(uv / 0.8) - 0.5) + 0.22 * (valueNoise(uv / 0.23) - 0.5);
+        float ragged = 0.35 * (evenNoise(uv / 0.8) - 0.5) + 0.22 * (evenNoise(uv / 0.23) - 0.5);
         float on     = 1.0 - smoothstep(-0.16, 0.16, abs(across) + ragged - SHORE_PATH_HALF_WIDTH);
         on *= path * min(1.0, 2.0 * SHORE_PATH_HALF_WIDTH / max(footprint, 1e-3));
         if (on > 0.0)
         {
             // Worn into two hollows by feet and barrows, with a grassy spine here and there.
             float hollow  = smoothstep(0.42, 0.10, abs(abs(across) - 0.42));
-            float grain   = mix(0.5, valueNoise(uv * 150.0), detail(footprint, 0.0067));
-            float worn    = valueNoise(uv / 0.62 + 21.0);
-            float patchy  = valueNoise(uv / 2.7 + 5.0) - 0.5;
+            float grain   = mix(0.5, evenNoise(uv * 150.0), detail(footprint, 0.0067));
+            float worn    = evenNoise(uv / 0.62 + 21.0);
+            float patchy  = evenNoise(uv / 2.7 + 5.0) - 0.5;
             ground.albedo = mix(ground.albedo, vec3(0.190, 0.170, 0.136) * (0.62 + 0.36 * grain + 0.40 * worn + 0.34 * patchy), on);
             ground.slope *= 1.0 - on;
             ground.shade  = mix(ground.shade, 1.0, on);
             stony(uv, p, footprint, vec4(0.0, mix(0.30, 0.10, hollow), mix(0.95, 0.60, hollow * worn), 0.95) * on, ground);
-            float spine   = smoothstep(0.62, 0.8, valueNoise(uv / 1.9)) * (1.0 - smoothstep(0.05, 0.22, abs(across)));
+            float spine   = smoothstep(0.62, 0.8, evenNoise(uv / 1.9)) * (1.0 - smoothstep(0.05, 0.22, abs(across)));
             ground.albedo = mix(ground.albedo, vec3(0.084, 0.130, 0.042), 0.8 * spine * on);
-            float low     = 0.62 * valueNoise(uv / 1.35 + 3.7) + 0.26 * valueNoise(uv / 0.42) + 0.30 * hollow;
+            float low     = 0.62 * evenNoise(uv / 1.35 + 3.7) + 0.26 * evenNoise(uv / 0.42) + 0.30 * hollow;
             float full    = 1.02 - 0.34 * habitat.weather.z;
             ground.puddle = smoothstep(full, full + 0.035, low) * on * detail(footprint, 0.6) *
                             smoothstep(0.3, 0.6, habitat.weather.z);
