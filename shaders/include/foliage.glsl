@@ -31,8 +31,22 @@ vec3 leafAlbedo(int species, float tint)
     return mix(mix(green, autumn, turn), blossom, flowers);
 }
 
+// How one spray of leaves differs from the next on the same tree, about 1 on average. pick: its own
+// random number, 0..1; open: how much of the sky it sees. Leaves grown in the sun are paler and
+// yellower than those grown in the shade.
+vec3 leafVariety(float pick, float open)
+{
+    vec3 hue   = mix(vec3(0.89, 0.95, 1.08), vec3(1.12, 1.05, 0.90), pick);
+    vec3 grown = mix(vec3(0.88, 0.93, 1.00), vec3(1.10, 1.06, 1.00), open);
+    return hue * grown;
+}
+
 // What it lets through: light that has crossed a leaf comes out yellower and more saturated.
-vec3 leafThrough(vec3 albedo) { return albedo * vec3(1.35, 1.25, 0.45); }
+vec3 leafThrough(vec3 albedo) { return albedo * vec3(1.58, 1.50, 0.46); }
+
+// The soft light in a crown against what falls on its outside: less of it the deeper inside, and
+// what there is has come off and through other leaves, so it is green.
+vec3 crownFill(float open) { return mix(vec3(0.72, 0.86, 0.58), vec3(1.26), open); }
 
 float leafDepth(int species)  // how thick with leaves a crown is, for throughCrown
 {
