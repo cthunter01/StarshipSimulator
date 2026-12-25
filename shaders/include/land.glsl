@@ -409,7 +409,7 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
     float width  = mix(0.9, 5.2, smoothstep(0.35, 1.15, wander));
     float edge   = width - shore + 0.8 * (valueNoise(uv / 0.45) - 0.5);
     float soaked = 0.0;
-    if (edge > -0.9)
+    if (edge > -1.1)
     {
         // Water sorts what it carries. The waves throw cobbles up in drifts and leave lines of grit
         // along the shore, parallel to it; silt settles where the water is deep or slack.
@@ -420,20 +420,25 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         float under  = smoothstep(-0.02, 0.10, depth);
         float fine   = smoothstep(0.50, 0.68, slack + 0.38 * deep + 0.10 * under - 0.12 * lines);
         // Up toward the turf stones come fewer, with earth between them.
-        float beach  = smoothstep(-0.10, 0.85, edge);
-        float earthy = 1.0 - smoothstep(0.1, 1.5, edge);
+        float beach  = smoothstep(-0.55, 0.35, edge + 0.9 * (valueNoise(uv / 0.11 + 8.0) - 0.5));
+        float earthy = 1.0 - smoothstep(-0.1, 1.3, edge);
         float loose  = smoothstep(-0.55, 0.75, edge + 0.5 * (valueNoise(uv / 0.17) - 0.5));
 
-        vec3  sand   = mix(vec3(0.196, 0.172, 0.132), vec3(0.152, 0.134, 0.104), slack);
-        vec3  silt   = mix(vec3(0.112, 0.102, 0.074), vec3(0.074, 0.073, 0.050), smoothstep(0.4, 2.8, depth));
-        vec3  bed    = mix(sand, silt, max(under * 0.55, deep));
-        bed          = mix(bed, vec3(0.106, 0.084, 0.058), 0.8 * earthy);
-        float grain  = mix(0.5, valueNoise(uv * 310.0), detail(footprint, 0.0032));
-        float crumbs = mix(0.5, valueNoise(uv * 72.0), detail(footprint, 0.014));
-        bed *= 0.62 + 0.42 * grain + 0.34 * crumbs;
+        // Sand, silt and earth: mottled where it is still damp, crumbly, with a fine grit all through.
+        float mottle = valueNoise(uv / 0.31 + 12.0) * 0.6 + valueNoise(uv / 0.083) * 0.4;
+        vec3  sand   = mix(vec3(0.186, 0.164, 0.130), vec3(0.128, 0.114, 0.090), smoothstep(0.25, 0.75, mottle));
+        vec3  silt   = mix(vec3(0.108, 0.098, 0.074), vec3(0.074, 0.073, 0.050), smoothstep(0.4, 2.8, depth));
+        vec3  bed    = mix(sand, silt * (0.80 + 0.40 * mottle), max(under * 0.55, deep));
+        bed          = mix(bed, vec3(0.094, 0.074, 0.050) * (0.7 + 0.6 * mottle), 0.85 * earthy);
+        float finest = detail(footprint, 0.0075);
+        float coarse = detail(footprint, 0.022);
+        vec3  grain  = finest > 0.0 ? gradientNoise(uv * 230.0) * finest : vec3(0.0);
+        vec3  crumbs = coarse > 0.0 ? gradientNoise(uv * 78.0) * coarse : vec3(0.0);
+        vec3  lumps  = gradientNoise(uv / 0.061) * detail(footprint, 0.09);
+        bed *= clamp(1.0 + 1.10 * grain.x + 0.85 * crumbs.x + 0.30 * lumps.x, 0.35, 1.9);
         ground.albedo = mix(ground.albedo, bed, beach);
-        ground.slope *= 1.0 - beach;
-        ground.shade  = mix(ground.shade, 1.0, beach);
+        ground.slope  = mix(ground.slope, 0.20 * grain.yz + 0.22 * crumbs.yz + 0.13 * lumps.yz, beach);
+        ground.shade  = mix(ground.shade, 0.92, beach);
         // Sand under water lies in ripples, their crests along the shore.
         float ripple = fine * smoothstep(0.06, 0.3, depth) * (1.0 - deep) * detail(footprint, 0.11);
         if (ripple > 0.0)
@@ -455,6 +460,10 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
                          mix(0.72, 0.98, lines));
         many *= mix(vec3(1.0), vec3(0.16, 0.07, 0.24), fine);
         many *= loose * (1.0 - 0.9 * deep);
+        // Nothing lies loose on a steep bank.
+        vec3  face = cross(dFdx(p), dFdy(p));
+        float flat_ = abs(dot(face, localUp(p))) / max(length(face), 1e-12);
+        many *= smoothstep(0.80, 0.92, flat_);
         many.x *= 1.0 - 0.75 * earthy;
         stony(uv, p, footprint, many, ground);
 
