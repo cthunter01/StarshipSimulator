@@ -51,10 +51,19 @@ Postcard sample()
     return card;
 }
 
+Bookmark myView()
+{
+    Bookmark view;
+    view.name    = "mine";
+    view.caption = "A place";
+    view.alongM  = -160.0;
+    return view;
+}
+
 TEST(Postcard, ComesBackToTheLastBit)
 {
     Postcard card   = sample();
-    card.bookmark   = Bookmark{.name = "mine", .caption = "A place", .alongM = -160.0};
+    card.bookmark   = myView();
     const auto read = parsePostcard(serializePostcard(card));
     ASSERT_TRUE(read.has_value()) << read.error().describe();
     EXPECT_EQ(read->habitatFile, card.habitatFile);
@@ -91,7 +100,7 @@ TEST(Postcard, ComesBackToTheLastBit)
 TEST(Postcard, HoldsTheViewAsABookmarkToCopy)
 {
     Postcard card          = sample();
-    card.bookmark          = Bookmark{.name = "mine", .caption = "A place", .alongM = -160.0};
+    card.bookmark          = myView();
     const std::string text = serializePostcard(card);
     EXPECT_NE(text.find("# [[bookmarks]]\n# name = \"mine\"\n"), std::string::npos);
     EXPECT_NE(text.find("# along_m = -160.0\n"), std::string::npos);
