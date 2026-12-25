@@ -378,6 +378,23 @@ void drawSkyObjects(const SkyModel& sky, HudActions& actions)
     ui::textMuted(sky.loading ? "Loading the star catalog and sky maps..." : sky.status);
 }
 
+/// How much work goes into the picture: one of the named levels.
+void drawQuality(HudSettings& settings)
+{
+    const QualityLevel now = settings.lightQuality.level;
+    if (ImGui::BeginCombo("Detail", std::string(qualityLevelName(now)).c_str()))
+    {
+        for (const QualityLevel level : kQualityLevels)
+        {
+            if (ImGui::Selectable(std::string(qualityLevelName(level)).c_str(), level == now))
+            {
+                settings.lightQuality = LightQuality::forLevel(level);
+            }
+        }
+        ImGui::EndCombo();
+    }
+}
+
 void drawTimeAndLook(const HudModel& model, HudSettings& settings, HudActions& actions)
 {
     drawClock(model.sky, settings, actions);
@@ -411,11 +428,7 @@ void drawTimeAndLook(const HudModel& model, HudSettings& settings, HudActions& a
     ImGui::SliderFloat("Haze", &settings.haze, 0.0F, 4.0F, "%.2f");
     ImGui::SliderFloat("Shade in corners", &settings.lightQuality.ambientOcclusion, 0.0F, 1.5F,
                        "%.2f");
-    bool lighter = settings.lightQuality.pictureShare < 1.0F;
-    if (ImGui::Checkbox("Lighter work for a slower machine", &lighter))
-    {
-        settings.lightQuality = lighter ? LightQuality::lighter() : LightQuality{};
-    }
+    drawQuality(settings);
     ImGui::SliderFloat("Stars", &settings.starBrightness, 0.0F, 4.0F, "%.2f");
     ImGui::SliderFloat("Milky Way", &settings.milkyWay, 0.0F, 4.0F, "%.2f");
     ImGui::SliderFloat("Painted colours", &settings.grade, 0.0F, 1.0F, "%.2f");

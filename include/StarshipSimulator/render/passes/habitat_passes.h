@@ -9,6 +9,7 @@
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/star_field.h"
+#include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/render/GpuBirds.h"
 #include "StarshipSimulator/render/GpuHandle.h"
 #include "StarshipSimulator/render/GpuLandscape.h"
@@ -42,6 +43,8 @@ struct HabitatFrame
     // see-through passes, which are drawn after it.
     SDL_GPUTexture* solid        = nullptr;
     SDL_GPUSampler* solidSampler = nullptr;
+    // How much work to put in; the shaders have it as frame.time.z.
+    QualityLevel quality = QualityLevel::STANDARD;
 };
 
 struct DrawStats

@@ -8,11 +8,13 @@
 
 #include "StarshipSimulator/core/astro/astro_time.h"
 #include "StarshipSimulator/core/habitat/weather.h"
+#include "StarshipSimulator/core/quality_level.h"
 
 namespace
 {
 
 using StarshipSimulator::parseAppOptions;
+using StarshipSimulator::QualityLevel;
 
 auto parse(std::vector<std::string_view> args)
 {
@@ -161,8 +163,21 @@ TEST(AppOptions, SequencePicturesAreNumbered)
 
 TEST(AppOptions, LighterForSlowerMachines)
 {
-    EXPECT_TRUE(parse({"--lighter"})->lighter);
-    EXPECT_FALSE(parse({})->lighter);
+    EXPECT_EQ(parse({"--lighter"})->quality, QualityLevel::LIGHTER);
+    EXPECT_EQ(parse({})->quality, QualityLevel::STANDARD);
+}
+
+TEST(AppOptions, QualityHasThreeNamedLevels)
+{
+    for (const QualityLevel level : StarshipSimulator::kQualityLevels)
+    {
+        const std::string_view key = StarshipSimulator::qualityLevelKey(level);
+        EXPECT_EQ(StarshipSimulator::qualityLevelNamed(key), level);
+        EXPECT_EQ(parse({"--quality", key})->quality, level);
+        EXPECT_FALSE(StarshipSimulator::qualityLevelName(level).empty());
+    }
+    EXPECT_NE(parse({"--quality", "ultra"}).error().find("lighter, standard or high"),
+              std::string::npos);
 }
 
 TEST(AppOptions, HelpFlag)

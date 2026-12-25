@@ -57,6 +57,10 @@ TEST(FrameUniforms, ViewportAndCamera)
     EXPECT_NEAR(later.time.x, 5.0F, 1e-3F);
     EXPECT_NEAR(later.time.y, 58500.0F, 0.1F);
 
+    EXPECT_FLOAT_EQ(later.time.z, 1.0F);  // the standard level of detail
+    const gpu::FrameUniforms fine =
+        gpu::makeFrameUniforms(camera, 1600, 900, 0.0, 0.0, StarshipSimulator::QualityLevel::HIGH);
+    EXPECT_FLOAT_EQ(fine.time.z, 2.0F);
     const gpu::FrameUniforms empty = gpu::makeFrameUniforms(Camera{}, 0, 0);  // minimized window
     EXPECT_TRUE(std::isfinite(empty.viewProjection[0][0]));
 }

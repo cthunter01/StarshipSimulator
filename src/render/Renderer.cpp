@@ -361,8 +361,8 @@ FrameResult Renderer::renderFrame(const SceneView& view, const FrameOptions& opt
 void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, std::uint32_t width,
                          std::uint32_t height, FrameResult& result)
 {
-    const gpu::FrameUniforms frame =
-        gpu::makeFrameUniforms(view.camera, width, height, view.animationSeconds, view.localHour);
+    const gpu::FrameUniforms frame = gpu::makeFrameUniforms(
+        view.camera, width, height, view.animationSeconds, view.localHour, view.quality.level);
     const Mat4d viewProjection = cameraRelativeViewProjection(
         view.camera, static_cast<double>(width) / static_cast<double>(height));
     const Frustum frustum(viewProjection);
@@ -381,7 +381,8 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
                                            .cloudMap       = passes_->clouds.shade(),
                                            .cloudSampler   = passes_->clouds.shadeSampler(),
                                            .solid          = targets_.solid(),
-                                           .solidSampler   = passes_->solidSampler.get()};
+                                           .solidSampler   = passes_->solidSampler.get(),
+                                           .quality        = view.quality.level};
     if (view.landscape != nullptr && view.cover != nullptr)
     {
         passes_->cover.place(commands, *view.cover, *view.landscape,

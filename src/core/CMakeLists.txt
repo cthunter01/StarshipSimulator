@@ -13,6 +13,7 @@ add_library(StarshipSimulator_core STATIC
     journey.cpp
     Frustum.cpp
     parse_number.cpp
+    quality_level.cpp
     SimClock.cpp
     tour.cpp
     utf8_path.cpp

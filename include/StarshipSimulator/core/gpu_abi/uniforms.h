@@ -12,6 +12,7 @@
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/TerrainLod.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
+#include "StarshipSimulator/core/quality_level.h"
 
 // C++ mirrors of the std140 uniform blocks in shaders/include/*.glsl. Only vec4 and mat4 members
 // (and arrays of them), so C++ and GLSL layouts agree without padding rules. Keep both sides in
@@ -27,7 +28,7 @@ struct alignas(16) FrameUniforms
     Vec4f cameraPosition{0.0F};         // xyz: camera in the habitat frame, w: near plane (m)
     Vec4f viewport{0.0F};               // xy: size in pixels, zw: 1 / size
     Vec4f time{0.0F};  // x: seconds for animation (ripples, leaves), wraps every hour; y: the time
-                       // of day here, for the clocks (seconds)
+                       // of day here, for the clocks (seconds); z: QualityLevel, 0 to 2
 };
 static_assert(sizeof(FrameUniforms) == 176);
 static_assert(offsetof(FrameUniforms, cameraPosition) == 128);
@@ -249,7 +250,8 @@ static_assert(sizeof(EyeUniforms) == 32);
 /// what the habitat's clocks show.
 [[nodiscard]] FrameUniforms makeFrameUniforms(const Camera& camera, std::uint32_t width,
                                               std::uint32_t height, double animationSeconds = 0.0,
-                                              double localHour = 0.0);
+                                              double       localHour = 0.0,
+                                              QualityLevel quality   = QualityLevel::STANDARD);
 
 /// Artistic lighting controls on top of the physical model.
 struct LightingSettings
