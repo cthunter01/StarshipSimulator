@@ -536,7 +536,8 @@ Controls:
   P pause the clock, comma/period slower/faster time
   K almanac, F2 photo mode, Tab habitat editor, F1 HUD, F5 reload shaders, F12 screenshot
   In photo mode the world stands still: P lets it run, comma/period move the moment, mouse wheel
-  the lens, Q/E tilt, R level, F12 takes the picture and writes its postcard, F2 goes back
+  the lens, Q/E tilt, R level, L a long exposure, F12 takes the picture and writes its
+  postcard, F2 goes back
 )";
 }
 

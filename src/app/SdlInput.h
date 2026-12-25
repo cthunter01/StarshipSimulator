@@ -40,12 +40,13 @@ struct InputFrame
     bool               toggleZoom   = false;  // binoculars
     bool               togglePause  = false;  // stop or restart the clock
     std::optional<int> bookmark;              // go to a bookmarked view: 0 is the first (the 1 key)
-    bool               journey     = false;   // set off on the guided crossing, or stop it
-    bool               ride        = false;   // take a seat on the train, or get off it
-    bool               played      = false;   // a key of --keys was pressed
-    double             roll        = 0.0;     // tilting the camera in photo mode: right is positive
-    bool               levelCamera = false;   // and setting it upright
-    int                timeSteps   = 0;       // time scale steps: positive faster, negative slower
+    bool               journey      = false;  // set off on the guided crossing, or stop it
+    bool               ride         = false;  // take a seat on the train, or get off it
+    bool               played       = false;  // a key of --keys was pressed
+    double             roll         = 0.0;    // tilting the camera in photo mode: right is positive
+    bool               levelCamera  = false;  // and setting it upright
+    bool               longExposure = false;  // photo mode: holding the shutter open, or not
+    int                timeSteps    = 0;      // time scale steps: positive faster, negative slower
 };
 
 /// Turns SDL events and keyboard state into an InputFrame, and manages mouse capture: click the

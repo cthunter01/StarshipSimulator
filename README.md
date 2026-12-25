@@ -125,12 +125,12 @@ and `%APPDATA%\StarshipSimulator\` on Windows.
 
 Photo mode (F2, from anywhere, also from a seat on the train or halfway across the valley) stops the wind, the
 water, the clouds, the birds, the people, the train and everything loose. WASD, Space and Ctrl move the camera
-(Shift faster), the mouse wheel changes the lens from 10 to 800 mm (as on a 35 mm camera), Q and E tilt it, R levels it and
-1 to 9 go to the habitat's views. Comma and period move the moment back and on by a quarter of a second, and P
-lets the world run until you press it again. F12 takes the picture: the still scene is drawn up to 64 times,
-each through a slightly different part of every pixel, at up to four times the window's size. A long exposure
-(star trails, lights in the dusk) needs the world to run, and is ticked in the panel, which F1 hides. F2 again
-puts you back where you were, at the time it was, with the lens you had.
+(Shift faster), the mouse wheel changes the lens from 10 to 800 mm (as on a 35 mm camera), Q and E tilt it, R
+levels it and 1 to 9 go to the habitat's views. Comma and period move the moment back and on by a quarter of a
+second, and P lets the world run until you press it again. F12 takes the picture: the still scene is drawn up to
+64 times, each through a slightly different part of every pixel, at up to four times the window's size. A long
+exposure (star trails, lights in the dusk) needs the world to run, so L (or its tick in the panel, which F1
+hides) sets it going. F2 again puts you back where you were, at the time it was, with the lens you had.
 
 Beside every such picture is a postcard, a small `.toml` file with the habitat, the place, the lens, the light
 and the moment. `StarshipSimulator --postcard FILE.toml` goes back there in photo mode; with `--capture` as well
@@ -166,11 +166,11 @@ StarshipSimulator --route up_close                    # ... or up close: a passi
 StarshipSimulator --postcard picture.toml             # back to where a photograph was taken, and when
 ```
 
-`--route up_close` is the one to compare machines, settings and changes with: about 20 seconds along the same 600
-or so frames every time, at 1920x1080 in Kalpana One and not held to the display. It prints the median, 95th and 99th percentile
-frame times of each part and of the whole, the graphics card, the resolution and the quality, whether anything
-held the frames back, and the graphics memory where `nvidia-smi` can say. Add `--quality`, `--size` or
-`--scenario` to measure something else, and have no other copy running.
+`--route up_close` is the one to compare machines, settings and changes with: about 20 seconds along the same
+600 or so frames every time, at 1920x1080 in Kalpana One and not held to the display. It prints the median, 95th
+and 99th percentile frame times of each part and of the whole, the graphics card, the resolution and the
+quality, whether anything held the frames back, and the graphics memory where `nvidia-smi` can say. Add
+`--quality`, `--size` or `--scenario` to measure something else, and have no other copy running.
 
 | Preset | Platforms | What it is |
 | --- | --- | --- |

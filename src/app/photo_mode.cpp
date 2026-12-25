@@ -352,6 +352,11 @@ void Application::applyPhotoInput(const InputFrame& input, const HudActions& act
     {
         hudSettings_.photoHold = !hudSettings_.photoHold;
     }
+    if (input.longExposure)
+    {
+        hudSettings_.trails      = !hudSettings_.trails;
+        hudSettings_.trailsReset = true;
+    }
     if (!worldHeld())
     {
         photo_->momentS           = 0.0;  // wherever it is stopped next is the new moment
