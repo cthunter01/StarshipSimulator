@@ -46,11 +46,81 @@ float sunFlecks(vec3 at, float own, float reached, float distance)
     return mix(lit, reached, smoothstep(90.0, 200.0, distance));
 }
 
+// Far off, fewer cards stand for all of them and have grown to fill the crown, and one spray on each
+// would have leaves the size of doors. There a card wears a whole bough: `many` rows of as many
+// sprays, reaching out to either side. uv: in the atlas, on this card's tile. Returns the texel, its
+// lean turned to the card's own axes; own: a random number of the spray's.
+vec4 boughTexel(vec2 uv, vec2 dx, vec2 dy, int species, float noise, float many, out float own)
+{
+    const float TILES = 4.0;  // StarshipSimulator::kLeafTilesAcross
+    vec2  tile  = floor(uv * TILES);
+    vec2  at    = uv * TILES - tile;
+    at.y        = 1.0 - at.y;  // up the spray
+    // What hangs stays whole from top to bottom, or its strands would be cut to pieces.
+    bool  hangs = species == WILLOW || species == BIRCH;
+    vec2  rows  = vec2(many, hangs ? 1.0 : many);
+    vec2  cell  = clamp(floor(at * rows), vec2(0.0), rows - 1.0);
+    vec2  in_   = at * rows - cell;
+    float pick  = fract(noise * 57.3 + dot(cell, vec2(0.37, 0.71)));
+    float flip  = pick < 0.5 ? -1.0 : 1.0;
+    own         = fract(pick * 31.7);
+    vec2  along = vec2(0.0, 1.0);
+    vec2  spray;
+    vec2  finer;
+    if (hangs)
+    {
+        finer = vec2(many, 1.0 + 0.40 * own);  // no two of a length
+        spray = vec2(0.5 + flip * (in_.x - 0.5), in_.y * finer.y);
+    }
+    else
+    {
+        const float REACH = 1.24;
+        float side = sign(2.0 * cell.x - many + 1.0);
+        along      = normalize(vec2(side * (0.62 + 0.5 * (own - 0.5)), 1.0));
+        vec2 from  = (in_ - vec2(0.5 - 0.42 * side, -0.05)) / REACH;
+        finer      = vec2(many / REACH);
+        spray      = vec2(0.5 + flip * dot(from, vec2(along.y, -along.x)), dot(from, along));
+    }
+    if (any(lessThan(spray, vec2(0.004))) || any(greaterThan(spray, vec2(0.996))))
+    {
+        return vec4(0.5, 0.5, 0.5, 0.0);
+    }
+    // (Two drawings of each kind lie side by side.)
+    tile.x     = 2.0 * floor(0.5 * tile.x) + step(0.5, fract(pick * 7.9));
+    vec4 texel = textureGrad(leafAtlas, (tile + vec2(spray.x, 1.0 - spray.y)) / TILES, dx * finer, dy * finer);
+    vec2 lean  = texel.gb * 2.0 - 1.0;
+    lean.x *= flip;
+    texel.gb = 0.5 + 0.5 * (vec2(along.y, -along.x) * lean.x + along * lean.y);
+    return texel;
+}
+
 void main()
 {
     // Farther off a little blurred: leaves smaller than a pixel or two crawl against the sky if they
     // are sharp.
-    vec4  texel    = texture(leafAtlas, inUv, 0.8 * smoothstep(12.0, 35.0, length(inCameraRelative)));
+    float blur     = 0.8 * smoothstep(12.0, 35.0, length(inCameraRelative));
+    vec2  uvX      = dFdx(inUv);
+    vec2  uvY      = dFdy(inUv);
+    int   species  = int(inTree.x + 0.5);
+    float seen     = length(inCameraRelative) * trees.view.x;
+    // (A spruce's card is a whole branch as it is, and would fall to pieces.)
+    float splits   = species == CONIFER ? 0.0 : 1.0;
+    float bough    = splits * smoothstep(42.0, 80.0, seen);
+    float limb     = splits * smoothstep(115.0, 170.0, seen);
+    float own      = 0.5;
+    uvX *= exp2(blur);
+    uvY *= exp2(blur);
+    vec4  texel    = bough < 1.0 ? textureGrad(leafAtlas, inUv, uvX, uvY) : vec4(0.0);
+    if (bough > 0.0 && limb < 1.0)
+    {
+        texel = mix(texel, boughTexel(inUv, uvX, uvY, species, inShade.w, 2.0, own), bough);
+    }
+    if (limb > 0.0)
+    {
+        float finer;
+        texel = mix(texel, boughTexel(inUv, uvX, uvY, species, inShade.w, 3.0, finer), limb);
+        own   = mix(own, finer, limb);
+    }
     // The edge of a leaf falls where alpha crosses a half; sharpen it to about a pixel.
     float coverage = clamp((texel.a - 0.5) / max(fwidth(texel.a), 0.06) + 0.5, 0.0, 1.0);
     // Seen along its edge a card would be a bright line: thin it out before that.
@@ -67,7 +137,6 @@ void main()
     vec3  up    = localUp(p);
     vec3  view  = normalize(-inCameraRelative);
     float wet   = habitat.weather.z;
-    int   species = int(inTree.x + 0.5);
     float twig  = 1.0 - smoothstep(0.10, 0.20, texel.r);
 
     // The leaf's own face, turned toward the eye, and the crown's.
@@ -80,10 +149,10 @@ void main()
 
     float light   = texel.r;
     float open    = inShade.x;
-    vec3  albedo  = leafAlbedo(species, inTree.y) * leafVariety(fract(inShade.w * 5.37), open);
+    vec3  albedo  = leafAlbedo(species, inTree.y) * leafVariety(mix(fract(inShade.w * 5.37), own, 0.6 * bough), open);
     // Here and there a spray has begun to turn.
     albedo *= mix(vec3(1.0), vec3(1.32, 1.10, 0.82), smoothstep(0.95, 1.0, fract(inShade.w * 11.93)) * (0.3 + 0.7 * light));
-    albedo *= 0.45 + 0.85 * light;
+    albedo *= (0.45 + 0.85 * light) * mix(1.0, 0.86 + 0.28 * own, bough);
     vec3  through = leafThrough(albedo) * (1.0 - twig);
     albedo        = mix(albedo, vec3(0.055, 0.042, 0.030), twig) * (1.0 - 0.22 * wet);
 
