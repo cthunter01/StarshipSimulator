@@ -124,7 +124,7 @@ void main()
         // The wax on a leaf, which rain makes a mirror of.
         vec3  between = normalize(toward + view);
         float gloss   = max(dot(face, between), 0.0);
-        float sheen   = mix(0.030 * pow(gloss, 9.0), 0.09 * pow(gloss, 26.0), wet);
+        float sheen   = mix(0.042 * pow(gloss, 7.0), 0.09 * pow(gloss, 26.0), wet);
         color += sun.rgb * reach *
                  (albedo * (0.76 * max(facing, 0.0) + 0.12) + through * (0.80 * max(-facing, 0.0) + 0.05) +
                   sheen * max(facing, 0.0) * (1.0 - twig));
@@ -134,7 +134,7 @@ void main()
     // The bright land and sky overhead mirrored in the leaves.
     float glance = pow(1.0 - max(dot(face, view), 0.0), 5.0);
     color += ambientLight(p, reflect(-view, face)) * open *
-             (0.020 + 0.035 * glance + wet * (0.012 + 0.09 * glance)) * (1.0 - twig);
+             (0.030 + 0.050 * glance + wet * (0.012 + 0.09 * glance)) * (1.0 - twig);
 
     outColor = vec4(color * inTransmittance + inInscatter, length(inCameraRelative));
 }

@@ -16,12 +16,12 @@ vec3 leafAlbedo(int species, float tint)
         green = mix(vec3(0.034, 0.052, 0.027), vec3(0.047, 0.066, 0.034), tint);
         return green * (1.0 - 0.10 * habitat.season.y);
     }
-    if (species == BROADLEAF)   green = mix(vec3(0.047, 0.081, 0.021), vec3(0.072, 0.112, 0.029), tint);
-    else if (species == POPLAR) green = mix(vec3(0.050, 0.083, 0.024), vec3(0.068, 0.104, 0.031), tint);
-    else if (species == BIRCH)  green = mix(vec3(0.061, 0.093, 0.026), vec3(0.082, 0.118, 0.034), tint);
-    else if (species == WILLOW) green = mix(vec3(0.056, 0.086, 0.034), vec3(0.072, 0.104, 0.042), tint);
-    else if (species == ALDER)  green = mix(vec3(0.034, 0.061, 0.019), vec3(0.048, 0.078, 0.024), tint);
-    else                        green = mix(vec3(0.043, 0.072, 0.020), vec3(0.070, 0.099, 0.029), tint);
+    if (species == BROADLEAF)   green = mix(vec3(0.047, 0.076, 0.028), vec3(0.071, 0.104, 0.039), tint);
+    else if (species == POPLAR) green = mix(vec3(0.050, 0.079, 0.031), vec3(0.067, 0.098, 0.040), tint);
+    else if (species == BIRCH)  green = mix(vec3(0.060, 0.087, 0.033), vec3(0.079, 0.108, 0.043), tint);
+    else if (species == WILLOW) green = mix(vec3(0.056, 0.083, 0.040), vec3(0.072, 0.100, 0.049), tint);
+    else if (species == ALDER)  green = mix(vec3(0.035, 0.058, 0.024), vec3(0.049, 0.074, 0.031), tint);
+    else                        green = mix(vec3(0.044, 0.069, 0.027), vec3(0.069, 0.094, 0.037), tint);
     // Broadleaves turn gold and russet in autumn and some blossom in spring, each at its own pace,
     // so a wood is never all one colour.
     float turn    = clamp(habitat.season.y * (0.25 + 1.5 * tint), 0.0, 1.0);
@@ -42,7 +42,7 @@ vec3 leafVariety(float pick, float open)
 }
 
 // What it lets through: light that has crossed a leaf comes out yellower and more saturated.
-vec3 leafThrough(vec3 albedo) { return albedo * vec3(1.58, 1.50, 0.46); }
+vec3 leafThrough(vec3 albedo) { return albedo * vec3(1.46, 1.42, 0.46); }
 
 // The soft light in a crown against what falls on its outside: less of it the deeper inside, and
 // what there is has come off and through other leaves, so it is green.
