@@ -127,7 +127,10 @@ void main()
     {
         float green  = smoothstep(1.06, 1.24, ground.albedo.g / max(ground.albedo.r, 1e-3)) *
                       smoothstep(1.3, 1.7, ground.albedo.g / max(ground.albedo.b, 1e-3));
-        float stands = green * (1.0 - detail(metres, 0.055)) * (1.0 - smoothstep(0.5 * grassM, 0.95 * grassM, away));
+        // (From above one sees between blades much farther out than they stand: no shade there.)
+        float down   = abs(dot(inCameraRelative, localUp(p))) / max(away, 1e-3);
+        float stands = green * (1.0 - detail(metres, 0.055)) * (1.0 - smoothstep(0.5 * grassM, 0.95 * grassM, away)) *
+                       (1.0 - smoothstep(0.15, 0.40, down));
         ground.albedo *= mix(vec3(1.0), vec3(0.95, 0.80, 0.76), stands);
         ground.shade *= 1.0 - 0.34 * stands;
     }
@@ -140,6 +143,7 @@ void main()
     vec3 fine    = normalize(n - ground.slope.x * around - ground.slope.y * alongUp);
     vec2  rockSlope = vec2(0.0);
     float rocky     = 0.0;
+    float stands    = 0.0;
     if (onFloor)
     {
         vec2  slope = vec2(dhdc / (landscape.grid.w * landscape.heights.w), dhdr / cellU);
@@ -156,7 +160,7 @@ void main()
             // Turf ends in tufts and tongues, not in a haze.
             float ragged = 0.62 * (valueNoise3(at / 0.42) - 0.5) + 0.38 * (valueNoise3(at / 0.13) - 0.5);
             bare         = mix(bare, smoothstep(0.40, 0.60, bare + ragged * detail(seen, 0.5)), detail(seen, 0.8));
-            vec3 lean = rockGround(vec3(uv, h), at, slope, bare, -depth, seen, ground);
+            vec3 lean = rockGround(vec3(uv, h), at, slope, bare, -depth, seen, ground, stands);
             fine      = normalize(mix(fine, normalize(lean.x * around + lean.y * alongUp - lean.z * radial), bare));
             rockSlope = slope;
             rocky     = bare * rockShaped(length(inCameraRelative));
@@ -181,7 +185,7 @@ void main()
             if (rocky > 0.0 && max(beam.r, max(beam.g, beam.b)) > 0.0)
             {
                 vec3 light = vec3(dot(towardSun, around), dot(towardSun, alongUp), -dot(towardSun, radial));
-                beam *= mix(1.0, rockShadow(vec3(uv, h), rockSlope, light), 0.80 * rocky);
+                beam *= mix(1.0, rockShadow(vec3(uv, h), rockSlope, light, stands), 0.80 * rocky);
             }
             if (ground.gloss > 0.0)
             {

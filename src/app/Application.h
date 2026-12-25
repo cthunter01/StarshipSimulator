@@ -326,6 +326,7 @@ private:
     double                    spinPhase_        = 0.0;
     double                    animationSeconds_ = 0.0;  // wall clock, for ripples, rain and birds
     double                    gustDriftM_       = 0.0;  // how far the wind has carried the gusts
+    double                    flockDriftM_      = 0.0;  // and the birds, which in still air stay
     std::optional<ThrownBall> ball_;
     Weather                   weather_;
     std::unique_ptr<AudioDevice> audio_;         // null when silent

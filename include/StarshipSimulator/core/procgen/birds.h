@@ -21,6 +21,9 @@ struct Bird
     double wingspanM = 0.9;
 };
 
+/// How fast flocks drift with the wind, as a share of it: in still air they wheel over one place.
+inline constexpr double kFlockWind = 0.35;
+
 /// How thick the birds are, and how far off they are still drawn.
 struct BirdSettings
 {

@@ -39,14 +39,18 @@ vec2 rockLichen(vec3 q, float size, float many)
 }
 
 // How much of the light from one way reaches rock in the shade of its own ledges. light: toward it,
-// (round, along, up). The ray is followed over the slope as it is without them.
-float rockShadow(vec3 q, vec2 slope, vec3 light)
+// (round, along, up); stands: how far the small one of its blocks stands out here (rockGround). The
+// ray is followed over the slope as it is without them.
+float rockShadow(vec3 q, vec2 slope, vec3 light, float stands)
 {
     float steep   = max(length(slope), 1e-3);
     vec2  outward = -slope / steep;
     vec2  side    = vec2(-outward.y, outward.x);
     float run     = 1.0 / max(steep, 0.6);
-    float start   = rockShape(q, slope).stands;
+    q             = rockPlace(q);
+    vec2  jointed = rockJointed(mat3(1.0), outward, steep);
+    float back    = 0.62 * rockBlock(q + 63.0, run, 2.9, 0.06, jointed).stands;  // the buttress under it
+    float start   = max(stands + back, -0.28);
     float along   = dot(light.xy, side);
     float leaving = dot(light.xy, outward) + light.z * run;  // how fast it gets clear of the slope
     float lit     = 1.0;
@@ -54,7 +58,9 @@ float rockShadow(vec3 q, vec2 slope, vec3 light)
     for (int i = 0; i < 4 && lit > 0.0; ++i)
     {
         vec3  at    = q + vec3(side * along * t - outward * run * light.z * t, light.z * t);
-        float under = rockShape(at, slope).stands - (start + leaving * t);
+        // (Within a hand's breadth it is the same buttress.)
+        back        = i < 2 ? back : 0.62 * rockBlock(at + 63.0, run, 2.9, 0.06, jointed).stands;
+        float under = max(rockBlock(at, run, 0.95, 0.06, jointed).stands + back, -0.28) - (start + leaving * t);
         lit         = min(lit, 1.0 - smoothstep(-0.02, 0.05 + 0.22 * t, under));
         t *= 2.4;
     }
@@ -63,7 +69,8 @@ float rockShadow(vec3 q, vec2 slope, vec3 light)
 
 // q: metres round, along and up; slope: d(height) / d(round, along); bare: how much of this is rock;
 // above: over the water (m). Paints the ground and returns its normal, (round, along, up).
-vec3 rockGround(vec3 q, vec3 p, vec2 slope, float bare, float above, float footprint, inout Ground ground)
+// stands: how far the block here stands out (m).
+vec3 rockGround(vec3 q, vec3 p, vec2 slope, float bare, float above, float footprint, inout Ground ground, out float stands)
 {
     q             = rockPlace(q);
     float steep   = max(length(slope), 1e-3);
@@ -85,6 +92,7 @@ vec3 rockGround(vec3 q, vec3 p, vec2 slope, float bare, float above, float footp
     {
         lean += 0.55 * showSmall * rockLean(q, ROCK_SMALL, vec3(40.0), outward, steep, 0.24, footprint, small);
     }
+    stands = big.stands;
     // Weathering: rough to the touch, in three dimensions like the rest. Pits and grains of three
     // sizes, and hairlines where frost has begun on it.
     float showGrain = detail(footprint, 0.12);

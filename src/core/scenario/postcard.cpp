@@ -23,6 +23,7 @@
 #include "StarshipSimulator/core/astro/astro_time.h"
 #include "StarshipSimulator/core/habitat/gusts.h"
 #include "StarshipSimulator/core/math.h"
+#include "StarshipSimulator/core/procgen/birds.h"
 #include "StarshipSimulator/core/procgen/props.h"
 #include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/core/scenario/scenario.h"
@@ -258,8 +259,8 @@ void readMoved(const toml::table& root, Postcard& card, Problem& problem)
 
 void readMoment(CardReader& reader, Postcard& card)
 {
-    reader.allowOnly({"time", "time_us", "animation_s", "spin_rad", "gust_drift_m", "cloud_drift_m",
-                      "cloud_turn_rad", "mirror_angle_deg", "mirrors_follow_day"});
+    reader.allowOnly({"time", "time_us", "animation_s", "spin_rad", "gust_drift_m", "flock_drift_m",
+                      "cloud_drift_m", "cloud_turn_rad", "mirror_angle_deg", "mirrors_follow_day"});
     std::string clock;
     reader.read("time", clock);
     if (!clock.empty())
@@ -278,6 +279,7 @@ void readMoment(CardReader& reader, Postcard& card)
     reader.read("animation_s", card.animationSeconds);
     reader.read("spin_rad", card.spinPhaseRad);
     reader.read("gust_drift_m", card.gustDriftM);
+    reader.read("flock_drift_m", card.flockDriftM);
     reader.read("cloud_drift_m", card.cloudDriftM);
     reader.read("cloud_turn_rad", card.cloudTurnRad);
     reader.read("mirror_angle_deg", card.mirrorAngleDeg);
@@ -378,6 +380,10 @@ std::expected<Postcard, ScenarioError> parsePostcard(std::string_view toml)
         // An older card, from when the gusts went by the wind at the time and nothing else.
         card.gustDriftM = blowGusts(0.0, static_cast<double>(card.windMS), card.animationSeconds);
     }
+    if (moment.absent("flock_drift_m"))
+    {
+        card.flockDriftM = kFlockWind * static_cast<double>(card.windMS) * card.animationSeconds;
+    }
 
     CardReader look = section("look");
     readLook(look, card);
@@ -422,11 +428,12 @@ std::string serializePostcard(const Postcard& card)
         "\n# time_us is the same moment as time, to the microsecond (since J2000); animation_s is\n"
         "# what the wind, the water, the train, the birds and the people go by.\n"
         "[moment]\ntime = {}\ntime_us = {}\nanimation_s = {}\nspin_rad = {}\ngust_drift_m = {}\n"
-        "cloud_drift_m = {}\ncloud_turn_rad = {}\nmirror_angle_deg = {}\nmirrors_follow_day = {}\n",
+        "flock_drift_m = {}\ncloud_drift_m = {}\ncloud_turn_rad = {}\nmirror_angle_deg = "
+        "{}\nmirrors_follow_day = {}\n",
         tomlString(astro::formatIsoTime(card.time)), card.time.microseconds,
         exact(card.animationSeconds), exact(card.spinPhaseRad), exact(card.gustDriftM),
-        exact(card.cloudDriftM), exact(card.cloudTurnRad), exact(card.mirrorAngleDeg),
-        card.mirrorsFollowDay);
+        exact(card.flockDriftM), exact(card.cloudDriftM), exact(card.cloudTurnRad),
+        exact(card.mirrorAngleDeg), card.mirrorsFollowDay);
     out += std::format(
         "\n[weather]\nheld = {}\ncloud_cover = {}\nrain = {}\nwetness = {}\nmist = {}\n"
         "wind_ms = {}\nseason_held = {}\nseason = {}\n",

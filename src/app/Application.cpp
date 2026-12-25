@@ -1718,13 +1718,15 @@ void Application::updateWeather(double realSeconds)
     blowClouds(cloudSettings_, *geometry_, scenario_.climate, weather_, animationSeconds_,
                realSeconds);
     gustDriftM_ = blowGusts(gustDriftM_, weather_.windAlongMS, realSeconds);
+    flockDriftM_ += kFlockWind * weather_.windAlongMS * realSeconds;
 }
 
 void Application::setVisitSeconds(double seconds)
 {
     animationSeconds_ = seconds;
     // The wind the slider shows is the one that blows, held or not.
-    gustDriftM_ = blowGusts(0.0, static_cast<double>(hudSettings_.windSpeedMS), seconds);
+    gustDriftM_  = blowGusts(0.0, static_cast<double>(hudSettings_.windSpeedMS), seconds);
+    flockDriftM_ = kFlockWind * static_cast<double>(hudSettings_.windSpeedMS) * seconds;
 }
 
 audio::SoundMix Application::soundMix() const
@@ -2915,9 +2917,9 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
                                   .tint        = prop.tint});
         }
     }
-    // The birds are worked out fresh each frame: flocks that wheel over fixed places, in real time.
+    // The birds are worked out fresh each frame: flocks that wheel over fixed places in still air.
     BirdSettings flocks;
-    flocks.driftM = 0.35 * gustDriftM_;  // a third as fast as the gusts, and as steadily
+    flocks.driftM = flockDriftM_;
     birdPoses_    = birdsNear(*geometry_, player_.eyePosition(), animationSeconds_,
                               scenario_.habitat.terrain.seed, flocks);
     // The people, likewise: fewer of them out after dark and in the rain.

@@ -156,6 +156,7 @@ void Application::enterPhotoMode()
                          .spinPhase        = spinPhase_,
                          .animationSeconds = animationSeconds_,
                          .gustDriftM       = gustDriftM_,
+                         .flockDriftM      = flockDriftM_,
                          .clouds           = cloudSettings_,
                          .hud              = hudSettings_,
                          .normalFovDeg     = normalFovDeg_,
@@ -211,6 +212,7 @@ void Application::leavePhotoMode()
     spinPhase_        = before.spinPhase;
     animationSeconds_ = before.animationSeconds;
     gustDriftM_       = before.gustDriftM;
+    flockDriftM_      = before.flockDriftM;
     cloudSettings_    = before.clouds;
     normalFovDeg_     = before.normalFovDeg;
     seat_             = before.seat;
@@ -433,6 +435,7 @@ Postcard Application::postcard(const glm::uvec2& size, int scale, int exposures)
     card.animationSeconds = animationSeconds_;
     card.spinPhaseRad     = spinPhase_;
     card.gustDriftM       = gustDriftM_;
+    card.flockDriftM      = flockDriftM_;
     card.cloudDriftM      = cloudSettings_.driftM;
     card.cloudTurnRad     = cloudSettings_.turnRad;
     card.mirrorAngleDeg   = hudSettings_.mirrorAngleDeg;
@@ -558,6 +561,7 @@ void Application::applyPostcard(const Postcard& card)
     HudSettings& hud       = hudSettings_;
     animationSeconds_      = card.animationSeconds;
     gustDriftM_            = card.gustDriftM;
+    flockDriftM_           = card.flockDriftM;
     spinPhase_             = card.spinPhaseRad;
     hud.forceSeason        = card.seasonHeld;
     hud.season             = card.season;

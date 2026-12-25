@@ -33,6 +33,7 @@ struct BeforePhoto
     double                     spinPhase        = 0.0;
     double                     animationSeconds = 0.0;
     double                     gustDriftM       = 0.0;
+    double                     flockDriftM      = 0.0;
     gpu::CloudSettings         clouds;
     HudSettings                hud;
     float                      normalFovDeg = 70.0F;

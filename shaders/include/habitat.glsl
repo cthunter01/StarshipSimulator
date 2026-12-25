@@ -462,13 +462,16 @@ vec3 groundGlow(vec3 p, vec3 n)
 
 // How much of what a wall sees that looks along the axis is the glass at that end: a disc, seen
 // from beside its rim. From the middle of a short habitat a third of it, of a long one next to none.
+// (Factored, since in a wide habitat the two halves of the root are alike to the last bit close by
+// the glass, and their difference would be noise.)
 float endSeen(vec3 p, float way)
 {
-    float ahead  = max(way > 0.0 ? habitat.shape.z - p.z : p.z - habitat.shape.y, 0.0);
-    float beside = dot(p.xy, p.xy);
-    float glass  = habitat.light.z * habitat.light.z;
-    float all    = ahead * ahead + beside + glass;
-    return 0.5 - 0.5 * (all - 2.0 * glass) / sqrt(max(all * all - 4.0 * beside * glass, 1.0));
+    float ahead = max(way > 0.0 ? habitat.strips.w - p.z : p.z - habitat.strips.z, 0.0);
+    float inner = length(p.xy);
+    float gap   = inner - habitat.light.z;
+    float wide  = inner + habitat.light.z;
+    float far   = ahead * ahead;
+    return clamp(0.5 - 0.5 * (far + gap * wide) / max(sqrt((far + gap * gap) * (far + wide * wide)), 1e-3), 0.0, 1.0);
 }
 
 // Light from the far side of the habitat overhead and bounced from the ground, which the green and
