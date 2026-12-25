@@ -583,7 +583,8 @@ void Renderer::uploadPerFrameData(SDL_GPUCommandBuffer* commands, const SceneVie
     {
         return;
     }
-    SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(commands);
+    const double pixelsPerRadian = 0.5 * height / std::tan(0.5 * view.camera.verticalFovRadians);
+    SDL_GPUCopyPass* copy        = SDL_BeginGPUCopyPass(commands);
     if (view.landscape != nullptr)
     {
         view.landscape->prepare(copy, view.camera.position, frustum);
@@ -596,8 +597,7 @@ void Renderer::uploadPerFrameData(SDL_GPUCommandBuffer* commands, const SceneVie
     }
     if (view.trees != nullptr)
     {
-        view.trees->prepare(copy, view.camera.position, frustum,
-                            0.5 * height / std::tan(0.5 * view.camera.verticalFovRadians));
+        view.trees->prepare(copy, view.camera.position, frustum, pixelsPerRadian);
     }
     if (view.props != nullptr)
     {
@@ -609,7 +609,7 @@ void Renderer::uploadPerFrameData(SDL_GPUCommandBuffer* commands, const SceneVie
     }
     if (view.people != nullptr)
     {
-        view.people->prepare(copy, view.camera.position, view.peoplePoses);
+        view.people->prepare(copy, view.camera.position, view.peoplePoses, pixelsPerRadian);
     }
     if (view.transit != nullptr)
     {

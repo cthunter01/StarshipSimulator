@@ -4,7 +4,6 @@
 #include <vector>
 
 #include "StarshipSimulator/core/math.h"
-#include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/procgen/settlements.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 
@@ -25,14 +24,18 @@ enum class Activity : std::uint8_t
 /// One person as they are drawn.
 struct Person
 {
-    Vec3d        position{0.0};           // between the feet, on the ground
-    Vec3d        forward{0.0, 0.0, 1.0};  // unit, along the ground
-    double       gait    = 0.0;           // 0..1 through a stride
-    double       speedMS = 0.0;           // 0 when standing or sitting
+    Vec3d position{0.0};           // between the feet, on the ground
+    Vec3d forward{0.0, 0.0, 1.0};  // unit, along the ground
+    // 0..1 through a stride (two steps); standing or sitting, through a slow shift of their weight.
+    double       gait    = 0.0;
+    double       speedMS = 0.0;  // 0 when standing or sitting
     Activity     doing   = Activity::STANDING;
     double       heightM = 1.75;
     std::uint8_t clothes = 0;  // which of kPersonClothes
     std::uint8_t skin    = 0;  // which of kPersonSkins
+    // Who they are: their build, their age and the rest of what they wear follow from it (see
+    // person_figure.h).
+    std::uint32_t self = 0;
 };
 
 inline constexpr std::uint8_t kPersonClothes = 12;
@@ -54,28 +57,7 @@ struct CrowdSettings
                                              double seconds, std::uint64_t seed,
                                              const CrowdSettings& settings = {});
 
-/// Vertex materials of the person mesh: each is a part of the body, bent about its own joint by
-/// shaders/person.vert.
-namespace person_part
-{
-inline constexpr std::uint32_t kHead   = 0;
-inline constexpr std::uint32_t kHair   = 1;
-inline constexpr std::uint32_t kTorso  = 2;  // and the hips
-inline constexpr std::uint32_t kArmL   = 3;
-inline constexpr std::uint32_t kArmR   = 4;
-inline constexpr std::uint32_t kThighL = 5;
-inline constexpr std::uint32_t kThighR = 6;
-inline constexpr std::uint32_t kShinL  = 7;
-inline constexpr std::uint32_t kShinR  = 8;
-}  // namespace person_part
-
-/// Where the joints are in the mesh's own frame (metres, y up), for the shader.
-inline constexpr double kPersonHeightM   = 1.75;  // the mesh is built this tall
-inline constexpr double kPersonHipM      = 0.92;
-inline constexpr double kPersonKneeM     = 0.48;
-inline constexpr double kPersonShoulderM = 1.42;
-
-/// One person, standing straight, 1.75 m tall, feet at the origin, facing +z.
-[[nodiscard]] CpuMesh buildPersonMesh();
+/// How far two steps carry someone of a height at a speed: longer the faster and the taller.
+[[nodiscard]] double strideM(double speedMS, double heightM);
 
 }  // namespace StarshipSimulator

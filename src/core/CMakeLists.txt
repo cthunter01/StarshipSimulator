@@ -57,6 +57,7 @@ add_library(StarshipSimulator_core STATIC
     procgen/MeshWriter.cpp
     procgen/SimplexNoise.cpp
     procgen/people.cpp
+    procgen/person_figure.cpp
     procgen/props.cpp
     procgen/night_lights.cpp
     procgen/rail_station.cpp
@@ -96,7 +97,7 @@ StarshipSimulator_configure_target(StarshipSimulator_core)
 # the top-level CMakeLists.txt.)
 set_source_files_properties(
     habitat/HabitatGeometry.cpp habitat/Landscape.cpp habitat/MeridianProfile.cpp
-    procgen/birds.cpp procgen/clouds.cpp procgen/SimplexNoise.cpp procgen/hill_town.cpp procgen/people.cpp procgen/settlements.cpp procgen/terrain_grid.cpp procgen/town_mesh.cpp
+    procgen/birds.cpp procgen/clouds.cpp procgen/SimplexNoise.cpp procgen/hill_town.cpp procgen/people.cpp procgen/person_figure.cpp procgen/settlements.cpp procgen/terrain_grid.cpp procgen/town_mesh.cpp
     procgen/TerrainLod.cpp
     procgen/railway.cpp procgen/railway_mesh.cpp procgen/track_details.cpp
     procgen/transit.cpp
