@@ -693,10 +693,17 @@ gpu::ShadowUniforms Renderer::drawShadows(SDL_GPUCommandBuffer* commands, const 
         SDL_GPURenderPass* pass = shadowMap_.begin(commands, ShadowMap::kHillLayer);
         passes_->hillShadow.draw(commands, pass, *view.landscape, view.habitat, light.window);
         SDL_EndGPURenderPass(pass);
-        pass = shadowMap_.beginHillReach(commands);
-        passes_->hillShadow.drawReach(commands, pass, *view.landscape, view.habitat, light.window,
-                                      shadowMap_.resolution() / 2);
-        SDL_EndGPURenderPass(pass);
+        // How far off hills can be in its way, and in the other's where there are two suns.
+        const Vec4f& kind = view.habitat.light;  // x: 0 for beams through windows, else y: how many
+        const auto   beams = static_cast<int>(kind.x > 0.5F ? kind.y : view.habitat.strips.y);
+        for (int i = 0; i < (beams == 2 ? 2 : 1); ++i)
+        {
+            pass = shadowMap_.beginHillReach(commands, static_cast<std::uint32_t>(i));
+            passes_->hillShadow.drawReach(commands, pass, *view.landscape, view.habitat,
+                                          i == 0 ? light.window : 1 - light.window,
+                                          shadowMap_.hillReachAcross());
+            SDL_EndGPURenderPass(pass);
+        }
     }
     const std::size_t drawn = gpu::kShadowCascades - (keptShadows_ == wanted ? 1 : 0);
     for (std::size_t i = 0; i < drawn; ++i)
