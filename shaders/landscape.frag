@@ -116,7 +116,11 @@ void main()
         float bare  = rockBare(length(slope), at) * (1.0 - smoothstep(0.15, 0.6, town.z)) * smoothstep(-0.02, 0.05, town.x);
         if (bare > 0.0)
         {
-            vec3 lean = rockGround(vec3(uv, h), at, slope, bare, -depth, max(length(fwidth(at)), 1e-4), ground);
+            // Turf ends in tufts and tongues, not in a haze.
+            float ragged = 0.62 * (valueNoise3(at / 0.42) - 0.5) + 0.38 * (valueNoise3(at / 0.13) - 0.5);
+            float seen   = max(length(fwidth(at)), 1e-4);
+            bare         = mix(bare, smoothstep(0.40, 0.60, bare + ragged * detail(seen, 0.5)), detail(seen, 0.8));
+            vec3 lean = rockGround(vec3(uv, h), at, slope, bare, -depth, seen, ground);
             fine      = normalize(mix(fine, normalize(lean.x * around + lean.y * alongUp - lean.z * radial), bare));
             rockSlope = slope;
             rocky     = bare * rockShaped(length(inCameraRelative));

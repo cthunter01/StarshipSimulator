@@ -64,7 +64,7 @@ RockBlock rockBlock(vec3 q, float run, float size, float soft)
 float rockBare(float slope, vec3 p)
 {
     float patches = 0.62 * (valueNoise3(p / 7.0) - 0.5) + 0.34 * (valueNoise3(p / 2.3) - 0.5);
-    return smoothstep(0.80, 1.02, slope + patches * smoothstep(0.35, 0.8, slope));
+    return smoothstep(0.84, 0.97, slope + patches * smoothstep(0.35, 0.8, slope));
 }
 
 // The rock as the terrain is shaped by it: its blocks, on buttresses several times their size.

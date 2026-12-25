@@ -199,6 +199,32 @@ float promenade(vec2 uv, float fromGlass, float footprint, inout vec3 albedo)
     return paved;
 }
 
+// How much ground a pixel covers, for features that are not too fine for it when it is seen aslant.
+// Along the line of sight a pixel then covers many times what it does across it, and going by the
+// longer way leaves a meadow a hundred paces off as smooth as paint.
+float aslant(vec2 uv)
+{
+    vec2 dx = dFdx(uv);
+    vec2 dy = dFdy(uv);
+    return max(sqrt(abs(dx.x * dy.y - dx.y * dy.x)), 0.22 * length(fwidth(uv)));
+}
+
+// What grows in a meadow, stand by stand: tall grass gone to seed, clover, damp dark tufts, thin
+// dry patches. Returns the colour to multiply by; relief: how the stands' tops lean the light.
+vec3 meadowStands(vec2 uv, float footprint, out vec2 relief)
+{
+    vec3  wide  = gradientNoise(uv / 3.7 + 1.7);
+    vec3  close = gradientNoise(uv / 1.45 + 9.1);
+    float a     = detail(footprint, 3.6);
+    float b     = detail(footprint, 1.4);
+    relief      = 0.34 / 3.7 * a * wide.yz + 0.17 / 1.45 * b * close.yz;
+    float tall  = a * wide.x + 0.55 * b * close.x;                                 // about -1 .. 1
+    float kind  = a * gradientNoise(uv.yx / vec2(5.3, 4.1) + 23.0).x;              // seed heads or clover
+    vec3  tint  = mix(vec3(1.0), vec3(1.20, 1.05, 1.02), smoothstep(0.08, 0.42, kind));
+    tint        = mix(tint, vec3(0.80, 0.92, 0.92), smoothstep(0.08, 0.42, -kind));
+    return tint * (1.0 + 0.40 * tall);
+}
+
 Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetness, float shore,
                   float depth)
 {
@@ -210,12 +236,14 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     float small     = landNoise(uv, p, 6.5);
 
     // Grass that nobody ploughs: greener in the hollows, yellower on dry backs.
-    const vec3 GRASS = vec3(0.092, 0.146, 0.044);
-    const vec3 DRY   = vec3(0.146, 0.158, 0.062);
-    const vec3 DAMP  = vec3(0.066, 0.118, 0.036);
+    const vec3 GRASS = vec3(0.088, 0.132, 0.045);
+    const vec3 DRY   = vec3(0.142, 0.148, 0.064);
+    const vec3 DAMP  = vec3(0.062, 0.104, 0.036);
     vec3 grass = mix(GRASS, DRY, smoothstep(0.35, 0.8, 0.6 * broad + 0.4 * middling));
     grass      = mix(grass, DAMP, smoothstep(0.5, 0.95, wetness) * (0.4 + 0.5 * middling));
     grass *= 0.86 + 0.28 * small;
+    vec2 stands;
+    grass *= meadowStands(uv, aslant(uv), stands);
 
     // Fields on the gentle land, gently out of true with the grid they were measured on.
     vec2  warp   = landRunsRound() ? vec2(fbm3(p / 700.0), fbm3(p / 700.0 + 7.3))
@@ -273,7 +301,7 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
 
     Ground ground;
     ground.albedo = seasoned(color);
-    ground.slope  = vec2(0.0);
+    ground.slope  = stands * (1.0 - tilled) * (1.0 - bare) * (1.0 - forest);
     ground.gloss  = 0.0;
     ground.puddle = 0.0;
     ground.shade  = 1.0;
@@ -286,7 +314,7 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
         vec3 clump   = gradientNoise(uv / 0.62);
         vec3 tuft    = gradientNoise(uv / 0.21 + 5.3);
         float fine   = detail(footprint, 0.25);
-        ground.slope = turf * (0.13 / 0.62 * clump.yz + fine * 0.035 / 0.21 * tuft.yz);
+        ground.slope += turf * (0.13 / 0.62 * clump.yz + fine * 0.035 / 0.21 * tuft.yz);
         ground.albedo *= 1.0 + turf * 0.42 * clump.x + fine * 0.40 * tuft.x;
         ground.shade   = 1.0 - turf * 0.16 * (1.0 - clump.x) ;
     }
