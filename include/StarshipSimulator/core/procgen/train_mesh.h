@@ -37,8 +37,9 @@ inline constexpr double                 kNoseFromM = 6.55;
 
 [[nodiscard]] CpuMesh buildDrivingCar();
 [[nodiscard]] CpuMesh buildCoach();
-/// One bogie: two axles, their wheels standing on the rails, in an outside frame.
-[[nodiscard]] CpuMesh buildBogie();
+/// One bogie: two axles, their wheels standing on the rails, in an outside frame; with its springs,
+/// dampers and brakes, or plain, for farther off.
+[[nodiscard]] CpuMesh buildBogie(bool details);
 /// A whole car, bogies and all, as a few faces: for seeing across the habitat.
 [[nodiscard]] CpuMesh buildFarCar();
 /// What a passenger sees: walls with open windows, floor, ceiling, seats. It faces inward, so it is

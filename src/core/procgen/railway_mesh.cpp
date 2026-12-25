@@ -11,6 +11,7 @@
 #include "StarshipSimulator/core/procgen/MeshWriter.h"
 #include "StarshipSimulator/core/procgen/rail_station.h"
 #include "StarshipSimulator/core/procgen/railway.h"
+#include "StarshipSimulator/core/procgen/track_details.h"
 #include "StarshipSimulator/core/procgen/transit.h"
 
 // The meshes of a drawn railway: the track three times over (stones and sleepers, a drawn strip, a
@@ -32,11 +33,8 @@ constexpr double kCloseM      = 260.0;   // sleepers, stones, a rail's true shap
 constexpr double kMiddleM     = 1300.0;  // sleepers drawn on, masts as lines
 constexpr double kEverywhereM = 1e9;
 constexpr double kWiresM      = 420.0;
+constexpr double kRolledM     = 60.0;    // the stones that have rolled off the bed
 constexpr double kBridgeM     = 1700.0;  // a bridge with all its mouldings
-
-constexpr double kSleeperStepM = 0.65;
-constexpr double kStonesTopM   = -0.205;
-constexpr double kSleeperTopM  = -0.155;
 
 // The masonry's mouldings.
 constexpr double kStringTopM   = -0.50;  // the string course under the parapet
@@ -128,53 +126,142 @@ Strip flat(const Vec2d& a, const Vec2d& b, const Vec2d& normal, double va, doubl
             .material = material};
 }
 
-/// The profile of the two rails: their true shape, or a plain bar for farther off.
+/// The profile of the two rails: their true shape, or a plain bar for farther off. The head's v is
+/// how far across it a point is, outward from its middle; the sides' the height.
 void addRails(std::vector<Strip>& profile, bool trueShape)
 {
-    for (const double middle : {-0.5 * kRailGaugeM, 0.5 * kRailGaugeM})
+    for (const double rail : {-1.0, 1.0})
     {
-        const auto       at    = [middle](double x, double y) { return Vec2d(middle + x, y); };
-        constexpr double kHead = 0.034;
-        profile.push_back(
-            flat(at(-kHead, 0.0), at(kHead, 0.0), Vec2d(0.0, 1.0), -kHead, kHead, kRailHead));
+        const double middle = 0.5 * kRailGaugeM * rail;
+        const auto   at     = [middle](double x, double y) { return Vec2d(middle + x, y); };
+        if (!trueShape)
+        {
+            constexpr double kHead = 0.034;
+            profile.push_back(flat(at(-kHead, 0.0), at(kHead, 0.0), Vec2d(0.0, 1.0), -kHead * rail,
+                                   kHead * rail, kRailHead));
+            for (const double way : {-1.0, 1.0})
+            {
+                profile.push_back(flat(at(way * kHead, kSleeperTopM), at(way * kHead, 0.0),
+                                       Vec2d(way, 0.0), kSleeperTopM, 0.0, kRailSide));
+            }
+            continue;
+        }
         for (const double way : {-1.0, 1.0})
         {
-            const Vec2d out(way, 0.0);
-            if (!trueShape)
+            // Down one side: the crown, its rounded corner, the head's side and underside, the
+            // web, and the foot with its edge.
+            struct Point
             {
-                profile.push_back(flat(at(way * kHead, kSleeperTopM), at(way * kHead, 0.0), out,
-                                       kSleeperTopM, 0.0, kRailSide));
-                continue;
+                double x;
+                double y;
+                double nx;
+                double ny;
+            };
+            constexpr std::array<Point, 10> kShape{{{0.0, 0.0, 0.0, 1.0},
+                                                    {0.021, -0.0008, 0.12, 0.99},
+                                                    {0.030, -0.005, 0.70, 0.71},
+                                                    {0.0345, -0.013, 1.0, 0.05},
+                                                    {0.0345, -0.030, 1.0, -0.10},
+                                                    {0.009, -0.043, 0.75, -0.66},
+                                                    {0.0075, -0.085, 1.0, 0.0},
+                                                    {0.0115, -0.124, 0.85, 0.53},
+                                                    {0.054, -0.139, 0.25, 0.97},
+                                                    {0.054, -0.151, 1.0, 0.0}}};
+            for (std::size_t k = 0; k + 1 < kShape.size(); ++k)
+            {
+                const Point& a    = kShape.at(k);
+                const Point& b    = kShape.at(k + 1);
+                const bool   head = k < 3;
+                // The foot's edge is sharp; everything above it is rolled round.
+                const Vec2d in = k + 2 == kShape.size() ? Vec2d(b.nx, b.ny) : Vec2d(a.nx, a.ny);
+                profile.push_back({.a        = at(way * a.x, a.y),
+                                   .b        = at(way * b.x, b.y),
+                                   .normalA  = glm::normalize(Vec2d(way * in.x, in.y)),
+                                   .normalB  = glm::normalize(Vec2d(way * b.nx, b.ny)),
+                                   .va       = head ? way * a.x * rail : a.y,
+                                   .vb       = head ? way * b.x * rail : b.y,
+                                   .material = head ? kRailHead : kRailSide});
             }
-            profile.push_back(
-                flat(at(way * kHead, -0.038), at(way * kHead, 0.0), out, -0.038, 0.0, kRailSide));
-            profile.push_back(flat(at(way * 0.009, -0.135), at(way * 0.009, -0.038), out, -0.135,
-                                   -0.038, kRailSide));
-            profile.push_back(flat(at(way * 0.058, kSleeperTopM + 0.008), at(way * 0.009, -0.135),
-                                   glm::normalize(Vec2d(0.3 * way, 1.0)), -0.16, -0.135,
-                                   kRailSide));
         }
     }
 }
 
-/// The bed under them: heaped stones on the ground, a trough of them between a viaduct's parapets.
+/// The bed under them: stones on the ground, or a trough of them between a viaduct's parapets.
 void addBed(std::vector<Strip>& profile, bool heaped, std::uint32_t material)
 {
-    const double half = heaped ? 1.32 : kParapetInM;
+    const double half = heaped ? kBedHalfM : kParapetInM;
     profile.push_back(flat(Vec2d(-half, kStonesTopM), Vec2d(half, kStonesTopM), Vec2d(0.0, 1.0),
                            -half, half, material));
-    if (!heaped)
+}
+
+/// The shoulders of a heaped bed, which round over and run down into the ground. Close by, no two
+/// sleepers' worth of them were tipped alike; and what has rolled off onto the level ground is a
+/// strip of its own, `rolled`, where the shader leaves only a stone here and there.
+void addShoulders(MeshWriter& mesh, MeshWriter* rolled, const Way& way, double from, double to)
+{
+    const bool   closeBy = rolled != nullptr;
+    const double step    = closeBy ? kSleeperStepM : 4.0;
+    const int    pieces  = std::max(1, static_cast<int>(std::lround((to - from) / step)));
+    for (const double side : {-1.0, 1.0})
     {
-        return;
-    }
-    for (const double way : {-1.0, 1.0})
-    {
-        // The shoulder rounds over and runs down into the ground.
-        Strip shoulder   = flat(Vec2d(way * half, kStonesTopM), Vec2d(way * 2.25, -0.80),
-                                Vec2d(0.0, 1.0), half, 2.35, kStones);
-        shoulder.normalA = glm::normalize(Vec2d(0.25 * way, 1.0));
-        shoulder.normalB = glm::normalize(Vec2d(0.75 * way, 1.0));
-        profile.push_back(shoulder);
+        std::array<Vec3d, 4>  last{};
+        std::array<Vec3d, 4>  lastNormals{};
+        std::array<double, 4> lastV{};
+        Vec3d                 lastRolls(0.0);
+        for (int k = 0; k <= pieces; ++k)
+        {
+            const double    along = std::lerp(from, to, static_cast<double>(k) / pieces);
+            const RailFrame frame = railFrameAt(way.line, along);
+            // Nothing at the ends of a piece, so that it meets the next.
+            const double loose = closeBy && k > 0 && k < pieces ? 1.0 : 0.0;
+            const double out   = loose * ((0.050 * std::sin((along * 2.9) + (side * 1.3))) +
+                                          (0.035 * std::sin((along * 7.7) + (side * 4.1))));
+            const double sag   = loose * 0.022 * std::sin((along * 4.3) + (side * 2.2));
+            const std::array<Vec2d, 4> points{Vec2d(kBedHalfM, kStonesTopM),
+                                              Vec2d(kBedHalfM + 0.16, kStonesTopM - 0.045 + sag),
+                                              Vec2d(kBedToeM + out, -kFormationDropM - 0.03),
+                                              Vec2d(kBedToeM + 0.42, -kFormationDropM + 0.010)};
+            // The strip of rolled stones starts a little up the slope, and lies just over the
+            // ground.
+            const Vec3d rolls = frame.at(side * (kBedToeM - 0.14 + out), -kFormationDropM + 0.030);
+            const std::array<Vec2d, 4> facing{Vec2d(0.12, 1.0), Vec2d(0.42, 1.0), Vec2d(0.60, 1.0),
+                                              Vec2d(0.40, 1.0)};
+            std::array<Vec3d, 4>       here{};
+            std::array<Vec3d, 4>       normals{};
+            std::array<double, 4>      v{};
+            for (std::size_t p = 0; p < points.size(); ++p)
+            {
+                here.at(p)    = frame.at(side * points.at(p).x, points.at(p).y);
+                normals.at(p) = glm::normalize((frame.side * (side * facing.at(p).x)) +
+                                               (frame.up * facing.at(p).y));
+                v.at(p) =
+                    p == 0 ? side * kBedHalfM
+                           : v.at(p - 1) + (side * glm::distance(points.at(p), points.at(p - 1)));
+            }
+            if (k > 0)
+            {
+                const double before = std::lerp(from, to, static_cast<double>(k - 1) / pieces);
+                for (std::size_t p = 0; p + 1 < points.size(); ++p)
+                {
+                    if (p == 2 && !closeBy)
+                    {
+                        break;
+                    }
+                    MeshWriter& into = p == 2 ? *rolled : mesh;
+                    into.smoothQuad({p == 2 ? lastRolls : last.at(p), p == 2 ? rolls : here.at(p),
+                                     here.at(p + 1), last.at(p + 1)},
+                                    {lastNormals.at(p), normals.at(p), normals.at(p + 1),
+                                     lastNormals.at(p + 1)},
+                                    {Vec2d(before, lastV.at(p)), Vec2d(along, v.at(p)),
+                                     Vec2d(along, v.at(p + 1)), Vec2d(before, lastV.at(p + 1))},
+                                    kStones);
+                }
+            }
+            last        = here;
+            lastRolls   = rolls;
+            lastNormals = normals;
+            lastV       = v;
+        }
     }
 }
 
@@ -192,6 +279,25 @@ void addSleepers(MeshWriter& mesh, const Way& way, double from, double to)
         mesh.box(frame.at(0.015 * std::sin(static_cast<double>(k) * 37.7),
                           kSleeperTopM - 0.08 - std::abs(sunk)),
                  side * 0.94, frame.up * 0.08, over * 0.12, kSleeper);
+    }
+}
+
+/// Where the sleepers of a stretch go, for the ones near the eye to be drawn one by one.
+void listSleepers(std::vector<TrackSpot>& spots, const Way& way, const Vec3d& origin, double from,
+                  double to, std::uint32_t lies)
+{
+    for (auto k = static_cast<std::int64_t>(std::ceil(from / kSleeperStepM));
+         static_cast<double>(k) * kSleeperStepM < to; ++k)
+    {
+        const RailFrame frame = railFrameAt(way.line, static_cast<double>(k) * kSleeperStepM);
+        const Quatd     turn  = glm::normalize(
+            glm::quat_cast(Mat3d(glm::cross(frame.up, frame.ahead), frame.up, frame.ahead)));
+        spots.push_back(
+            {.position = Vec3f(frame.position - origin),
+             .number   = static_cast<std::uint32_t>(k),
+             .rotation = {static_cast<float>(turn.x), static_cast<float>(turn.y),
+                          static_cast<float>(turn.z), static_cast<float>(turn.w)},
+             .lies     = lies | (k % kRailSleepers == 0 ? std::uint32_t{TrackSpot::JOINT} : 0U)});
     }
 }
 
@@ -260,10 +366,12 @@ void close(std::vector<TrackChunk>& chunks, MeshWriter& mesh, const Vec3d& origi
 
 void addTrack(std::vector<TrackChunk>& chunks, const Way& way, std::size_t from, std::size_t to)
 {
-    const Vec3d origin = way.frames[(from + to) / 2].position;
-    MeshWriter  close0(origin);
-    MeshWriter  middle(origin);
-    MeshWriter  far(origin);
+    const Vec3d            origin = way.frames[(from + to) / 2].position;
+    MeshWriter             close0(origin);
+    MeshWriter             middle(origin);
+    MeshWriter             far(origin);
+    MeshWriter             rolled(origin);
+    std::vector<TrackSpot> sleepers;
     forEachRun(way, from, to, [&](std::size_t a, std::size_t b, Under under) {
         const std::vector<Station> path = pathOver(way, a, b, 1);
         std::vector<Strip>         fine;
@@ -277,10 +385,20 @@ void addTrack(std::vector<TrackChunk>& chunks, const Way& way, std::size_t from,
         addRails(plain, false);
         close0.sweep(path, fine);
         middle.sweep(path, plain);
-        addSleepers(close0, way, way.line.track[a].alongM, way.line.track[b].alongM);
+        const double start = way.line.track[a].alongM;
+        const double end   = way.line.track[b].alongM;
+        listSleepers(sleepers, way, origin, start, end,
+                     under == Under::GROUND   ? TrackSpot::STONES | TrackSpot::SHOULDERS
+                     : under == Under::ARCHES ? std::uint32_t{TrackSpot::STONES}
+                                              : 0U);
+        if (under == Under::GROUND)
+        {
+            addShoulders(close0, &rolled, way, start, end);
+            addShoulders(middle, nullptr, way, start, end);
+        }
         if (under == Under::GIRDER)
         {
-            addSleepers(middle, way, way.line.track[a].alongM, way.line.track[b].alongM);
+            addSleepers(middle, way, start, end);
         }
         const std::vector<Strip> line{
             flat(Vec2d(-2.0, -0.1), Vec2d(2.0, -0.1), Vec2d(0.0, 1.0), -2.0, 2.0, kTrackFar),
@@ -291,6 +409,12 @@ void addTrack(std::vector<TrackChunk>& chunks, const Way& way, std::size_t from,
         far.sweep(pathOver(way, a, b, 3), line);
     });
     close(chunks, close0, origin, origin, 0.0, kCloseM);
+    chunks.back().sleepers = std::move(sleepers);
+    if (!rolled.mesh().indices.empty())
+    {
+        close(chunks, rolled, origin, origin, 0.0, kRolledM);
+        chunks.back().scatter = true;
+    }
     close(chunks, middle, origin, origin, kCloseM, kMiddleM);
     close(chunks, far, origin, origin, kMiddleM, kEverywhereM);
 }
@@ -708,7 +832,8 @@ std::vector<Mast> placeMasts(const Way& way)
     return masts;
 }
 
-void addMast(MeshWriter& mesh, MeshWriter& lines, const Way& way, const Mast& mast, double stagger)
+void addMast(MeshWriter& mesh, MeshWriter& lines, const Way& way, const Mast& mast, double stagger,
+             int number)
 {
     const RailFrame frame = railFrameAt(way.line, mast.alongM);
     const double    out   = mast.side * mast.outM;
@@ -733,6 +858,19 @@ void addMast(MeshWriter& mesh, MeshWriter& lines, const Way& way, const Mast& ma
     {
         mesh.box(frame.at(out, -0.75), frame.side * 0.3, frame.up * 0.35, frame.ahead * 0.3,
                  kConcrete);
+    }
+    // Its number at the height of the eyes, on a plate to either side: they count along the line.
+    for (const double way2 : {-1.0, 1.0})
+    {
+        const Vec3d  normal = frame.side * way2;
+        const Vec3d  right  = glm::cross(-normal, frame.up) * 0.085;
+        const Vec3d  middle = frame.at(out + (way2 * 0.0835), 1.12);
+        const Vec3d  over   = frame.up * 0.055;
+        const double u      = 10.0 * number;
+        mesh.quad({middle - right - over, middle + right - over, middle + right + over,
+                   middle - right + over},
+                  normal, {Vec2d(u, 0.0), Vec2d(u + 9.0, 0.0), Vec2d(u + 9.0, 1.0), Vec2d(u, 1.0)},
+                  kNumberPlate);
     }
     // The bracket: a tube up to the carrying wire, a stay under it, and the arm that holds the
     // contact wire to one side; an insulator at the root of each.
@@ -776,7 +914,7 @@ void addOverheadLine(std::vector<TrackChunk>& chunks, const Way& way)
             const bool   last      = m + 1 == masts.size();
             const Mast&  next      = masts[last ? 0 : m + 1];
             const double nextAlong = next.alongM + (last ? way.line.lengthM : 0.0);
-            addMast(solid, lines, way, mast, staggerOf(m));
+            addMast(solid, lines, way, mast, staggerOf(m), static_cast<int>(m) + 1);
             // The contact wire runs straight from mast to mast, hung from the carrying wire's sag.
             const RailFrame a     = railFrameAt(way.line, mast.alongM);
             const RailFrame b     = railFrameAt(way.line, nextAlong);
@@ -823,6 +961,8 @@ void addRailwayMeshes(std::vector<TrackChunk>& chunks, const TramLine& line)
     {
         return;
     }
+    // The renderer wants this next, and this is not its thread.
+    static_cast<void>(stoneRelief());
     const Way         way(line);
     const std::size_t last = line.track.size() - 1;
     for (std::size_t from = 0; from < last; from += kChunkPoints)

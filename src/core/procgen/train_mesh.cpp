@@ -86,6 +86,128 @@ void addDrum(MeshWriter& mesh, const Vec3d& middle, double radius, double halfWi
     }
 }
 
+/// A round bar or a pipe from one point to another, with its ends closed.
+void addRod(MeshWriter& mesh, const Vec3d& from, const Vec3d& to, double radius, int sides,
+            std::uint32_t material)
+{
+    const Vec3d  ahead = glm::normalize(to - from);
+    const Vec3d  u     = glm::normalize(glm::cross(ahead, std::abs(ahead.y) > 0.7 ? kZ : kY));
+    const Vec3d  v     = glm::cross(ahead, u);
+    const double along = glm::length(to - from);
+    for (int k = 0; k < sides; ++k)
+    {
+        const double a0 = 2.0 * kPi * k / sides;
+        const double a1 = 2.0 * kPi * (k + 1) / sides;
+        const Vec3d  p  = (u * std::cos(a0)) + (v * std::sin(a0));
+        const Vec3d  q  = (u * std::cos(a1)) + (v * std::sin(a1));
+        const double u0 = a0 * radius;
+        const double u1 = a1 * radius;
+        mesh.smoothQuad(
+            {from + (p * radius), from + (q * radius), to + (q * radius), to + (p * radius)},
+            {p, q, q, p}, {Vec2d(u0, 0.0), Vec2d(u1, 0.0), Vec2d(u1, along), Vec2d(u0, along)},
+            material);
+        mesh.triangle({from, from + (p * radius), from + (q * radius)}, -ahead,
+                      {Vec2d(0.0), Vec2d(0.0), Vec2d(0.0)}, material);
+        mesh.triangle({to, to + (p * radius), to + (q * radius)}, ahead,
+                      {Vec2d(0.0, along), Vec2d(0.0, along), Vec2d(0.0, along)}, material);
+    }
+}
+
+/// A hose or a cable hanging between two points.
+void addHose(MeshWriter& mesh, const Vec3d& from, const Vec3d& to, double sagM, double radius)
+{
+    constexpr int kPieces = 6;
+    const auto    at      = [&](int k) {
+        const double t = static_cast<double>(k) / kPieces;
+        return glm::mix(from, to, t) - (kY * (4.0 * sagM * t * (1.0 - t)));
+    };
+    for (int k = 0; k < kPieces; ++k)
+    {
+        addRod(mesh, at(k), at(k + 1), radius, 6, kRubber);
+    }
+}
+
+/// A box with its long edges taken off, as folded sheet steel has them: `half` in all, `bevel` off
+/// each edge along z. Its uv is measured from the middle of each face.
+void addCase(MeshWriter& mesh, const Vec3d& middle, const Vec3d& half, double bevel,
+             std::uint32_t material)
+{
+    const std::array<Vec2d, 8> round{
+        Vec2d(half.x, -half.y + bevel),  Vec2d(half.x, half.y - bevel),
+        Vec2d(half.x - bevel, half.y),   Vec2d(-half.x + bevel, half.y),
+        Vec2d(-half.x, half.y - bevel),  Vec2d(-half.x, -half.y + bevel),
+        Vec2d(-half.x + bevel, -half.y), Vec2d(half.x - bevel, -half.y)};
+    for (std::size_t k = 0; k < round.size(); ++k)
+    {
+        const Vec2d& a = round.at(k);
+        const Vec2d& b = round.at((k + 1) % round.size());
+        const Vec2d  n = glm::normalize(Vec2d(b.y - a.y, a.x - b.x));
+        // Upright faces: v is the height. Level ones: v runs across.
+        const bool   upright = std::abs(n.x) > 0.8;
+        const double va      = upright ? a.y : a.x;
+        const double vb      = upright ? b.y : b.x;
+        mesh.quad({middle + Vec3d(a.x, a.y, -half.z), middle + Vec3d(b.x, b.y, -half.z),
+                   middle + Vec3d(b.x, b.y, half.z), middle + Vec3d(a.x, a.y, half.z)},
+                  Vec3d(n.x, n.y, 0.0),
+                  {Vec2d(-half.z, va), Vec2d(-half.z, vb), Vec2d(half.z, vb), Vec2d(half.z, va)},
+                  material);
+    }
+    for (const double end : {-1.0, 1.0})
+    {
+        for (std::size_t k = 1; k + 1 < round.size(); ++k)
+        {
+            const auto at = [&](std::size_t i) {
+                return middle + Vec3d(round.at(i).x, round.at(i).y, end * half.z);
+            };
+            mesh.triangle({at(0), at(k), at(k + 1)}, kZ * end,
+                          {round.at(0), round.at(k), round.at(k + 1)}, material);
+        }
+    }
+}
+
+/// A wheel turned on a lathe: tread, rim, dished web and hub, seen from outside; its uv is where on
+/// the disc a point is, in radii, or (0, 2) on the tread.
+void addWheel(MeshWriter& mesh, const Vec3d& middle, double way, double radius)
+{
+    struct Ring
+    {
+        double r;
+        double x;  // outward
+    };
+    constexpr int                 kSides = 32;
+    constexpr std::array<Ring, 8> kRings{{{1.0, 0.0},
+                                          {0.99, 0.052},
+                                          {0.965, 0.058},
+                                          {0.84, 0.058},
+                                          {0.80, 0.030},
+                                          {0.40, 0.012},
+                                          {0.33, 0.050},
+                                          {0.0, 0.056}}};
+    for (std::size_t k = 0; k + 1 < kRings.size(); ++k)
+    {
+        const Ring& a     = kRings.at(k);
+        const Ring& b     = kRings.at(k + 1);
+        const bool  tread = k == 0;
+        const Vec2d n = glm::normalize(Vec2d(b.x - a.x, (a.r - b.r) * radius));  // out, sideways
+        for (int i = 0; i < kSides; ++i)
+        {
+            const double a0  = 2.0 * kPi * i / kSides;
+            const double a1  = 2.0 * kPi * (i + 1) / kSides;
+            const auto   rim = [](double t) { return Vec3d(0.0, std::cos(t), std::sin(t)); };
+            const auto   at  = [&](const Ring& ring, double t) {
+                return middle + (kX * (way * ring.x)) + (rim(t) * (ring.r * radius));
+            };
+            const auto facing = [&](double t) { return (rim(t) * n.x) + (kX * (way * n.y)); };
+            const auto uv     = [&](const Ring& ring, double t) {
+                return tread ? Vec2d(0.0, 2.0) : Vec2d(std::cos(t), std::sin(t)) * ring.r;
+            };
+            mesh.smoothQuad({at(a, a0), at(a, a1), at(b, a1), at(b, a0)},
+                            {facing(a0), facing(a1), facing(a1), facing(a0)},
+                            {uv(a, a0), uv(a, a1), uv(b, a1), uv(b, a0)}, kCarWheel);
+        }
+    }
+}
+
 /// Where the cross-section faces at a rib, blending the slopes either side of it.
 Vec2d ribNormal(std::size_t r)
 {
@@ -101,19 +223,25 @@ std::uint32_t ribMaterial(std::size_t r, std::uint32_t side)
     return kRibs.at(r).y >= 3.0 ? kCarRoof : side;
 }
 
-/// The straight part of a body, from one z to another.
-void addShell(MeshWriter& mesh, double from, double to)
+/// How far a car's doors stand back from its side, and between which ribs.
+constexpr double      kDoorDeepM   = 0.038;
+constexpr std::size_t kDoorFromRib = 1;
+constexpr std::size_t kDoorToRib   = 6;
+
+/// One length of a body's sides and roof, its doors' part set back by `deep`.
+void addSides(MeshWriter& mesh, double from, double to, double deep)
 {
     for (std::size_t r = 0; r + 1 < kRibs.size(); ++r)
     {
-        const Rib&  low     = kRibs.at(r);
-        const Rib&  high    = kRibs.at(r + 1);
-        const Vec2d normal0 = ribNormal(r);
-        const Vec2d normal1 = ribNormal(r + 1);
+        const Rib&   low     = kRibs.at(r);
+        const Rib&   high    = kRibs.at(r + 1);
+        const Vec2d  normal0 = ribNormal(r);
+        const Vec2d  normal1 = ribNormal(r + 1);
+        const double in      = r >= kDoorFromRib && r < kDoorToRib ? deep : 0.0;
         for (const double way : {-1.0, 1.0})
         {
             const auto at = [&](const Rib& rib, double z) {
-                return Vec3d(way * rib.half, rib.y, z);
+                return Vec3d(way * (rib.half - in), rib.y, z);
             };
             const Vec3d n0(way * normal0.x, normal0.y, 0.0);
             const Vec3d n1(way * normal1.x, normal1.y, 0.0);
@@ -123,6 +251,47 @@ void addShell(MeshWriter& mesh, double from, double to)
                 ribMaterial(r, kCarShell));
         }
     }
+}
+
+/// The straight part of a body, from one z to another, with its doors standing back in their
+/// openings.
+void addShell(MeshWriter& mesh, double from, double to, std::span<const Opening> doors)
+{
+    double reached = from;
+    for (const Opening& door : doors)
+    {
+        const double z0 = door.z - door.half;
+        const double z1 = door.z + door.half;
+        addSides(mesh, reached, z0, 0.0);
+        addSides(mesh, z0, z1, kDoorDeepM);
+        reached = z1;
+        for (const double way : {-1.0, 1.0})
+        {
+            const auto at = [&](std::size_t r, double z, double in) {
+                return Vec3d(way * (kRibs.at(r).half - in), kRibs.at(r).y, z);
+            };
+            const auto strip = [&](const std::array<Vec3d, 4>& corners, const Vec3d& normal) {
+                mesh.quad(corners, normal, {Vec2d(0.0), Vec2d(1.0, 0.0), Vec2d(1.0), Vec2d(0.0)},
+                          kRubber);
+            };
+            for (std::size_t r = kDoorFromRib; r < kDoorToRib; ++r)
+            {
+                strip({at(r, z0, 0.0), at(r + 1, z0, 0.0), at(r + 1, z0, kDoorDeepM),
+                       at(r, z0, kDoorDeepM)},
+                      kZ);
+                strip({at(r, z1, 0.0), at(r + 1, z1, 0.0), at(r + 1, z1, kDoorDeepM),
+                       at(r, z1, kDoorDeepM)},
+                      -kZ);
+            }
+            strip({at(kDoorToRib, z0, 0.0), at(kDoorToRib, z1, 0.0), at(kDoorToRib, z1, kDoorDeepM),
+                   at(kDoorToRib, z0, kDoorDeepM)},
+                  -kY);
+            strip({at(kDoorFromRib, z0, 0.0), at(kDoorFromRib, z1, 0.0),
+                   at(kDoorFromRib, z1, kDoorDeepM), at(kDoorFromRib, z0, kDoorDeepM)},
+                  kY);
+        }
+    }
+    addSides(mesh, reached, to, 0.0);
     // Its underside.
     mesh.quad({Vec3d(-kRibs[0].half, kRibs[0].y, from), Vec3d(kRibs[0].half, kRibs[0].y, from),
                Vec3d(kRibs[0].half, kRibs[0].y, to), Vec3d(-kRibs[0].half, kRibs[0].y, to)},
@@ -141,15 +310,50 @@ void addJoin(MeshWriter& mesh, double way)
                    Vec3d(high.half, high.y, z), Vec3d(-high.half, high.y, z)},
                   kZ * way, {Vec2d(0.0), Vec2d(0.0), Vec2d(0.0), Vec2d(0.0)}, kCarUnder);
     }
-    const double half = 0.5 * (0.5 * kCarPitchM - kHalfLengthM) + 0.03;
-    // A few folds, so it does not look like a plank.
-    for (int fold = 0; fold < 3; ++fold)
+    // Half the bellows: pleats of rubber round the way through, standing in and out by turns.
+    const double  deep   = (0.5 * kCarPitchM) - kHalfLengthM + 0.01;
+    constexpr int kFolds = 5;
+    constexpr int kRound = 24;
+    const auto    ring   = [&](int k, double in) {
+        // A rounded doorway: a square power curve is close enough.
+        const double t  = 2.0 * kPi * k / kRound;
+        const double cx = std::cos(t);
+        const double cy = std::sin(t);
+        return Vec2d(std::copysign(std::pow(std::abs(cx), 0.45), cx) * (0.86 - in),
+                     2.00 + (std::copysign(std::pow(std::abs(cy), 0.45), cy) * (1.14 - in)));
+    };
+    for (int fold = 0; fold < 2 * kFolds; ++fold)
     {
-        const double at = z + (way * (half * 2.0 * (fold + 0.5) / 3.0));
-        put(mesh, Vec3d(0.0, 1.98, at), Vec3d(0.72, 1.06, half / 5.0), kCarUnder);
-        put(mesh, Vec3d(0.0, 1.98, at), Vec3d(0.66, 1.00, half / 3.0), kCarUnder);
+        const double z0  = z + (way * deep * fold / (2.0 * kFolds));
+        const double z1  = z + (way * deep * (fold + 1) / (2.0 * kFolds));
+        const double in0 = fold % 2 == 0 ? 0.075 : 0.0;
+        const double in1 = 0.075 - in0;
+        for (int k = 0; k < kRound; ++k)
+        {
+            const Vec2d a0  = ring(k, in0);
+            const Vec2d b0  = ring(k + 1, in0);
+            const Vec2d a1  = ring(k, in1);
+            const Vec2d b1  = ring(k + 1, in1);
+            const Vec2d out = glm::normalize(((a0 + b0) * 0.5) - Vec2d(0.0, 2.0));
+            const Vec3d normal =
+                glm::normalize(Vec3d(out.x, out.y, way * (in1 < in0 ? -0.9 : 0.9)));
+            mesh.quad({Vec3d(a0.x, a0.y, z0), Vec3d(b0.x, b0.y, z0), Vec3d(b1.x, b1.y, z1),
+                       Vec3d(a1.x, a1.y, z1)},
+                      normal, {Vec2d(0.0, in0), Vec2d(1.0, in0), Vec2d(1.0, in1), Vec2d(0.0, in1)},
+                      kRubber);
+        }
     }
-    put(mesh, Vec3d(0.0, 0.70, z + (way * half)), Vec3d(0.07, 0.07, half), kCarUnder);
+    // The coupling bar below it, a damper to either side, and the cables that hang across.
+    const Vec3d joint(0.0, 0.62, z + (way * (deep + 0.01)));
+    addRod(mesh, Vec3d(0.0, 0.62, z - (way * 0.7)), joint, 0.055, 10, kBogie);
+    addCase(mesh, Vec3d(0.0, 0.62, z - (way * 0.10)), Vec3d(0.17, 0.10, 0.10), 0.02, kBogie);
+    for (const double side : {-1.0, 1.0})
+    {
+        addHose(mesh, Vec3d(side * 0.42, 0.74, z), Vec3d(side * 0.42, 0.72, joint.z), 0.05, 0.022);
+        addHose(mesh, Vec3d(side * 0.52, 0.76, z), Vec3d(side * 0.52, 0.72, joint.z), 0.07, 0.014);
+        addRod(mesh, Vec3d(side * 1.02, 1.02, z), Vec3d(side * 1.02, 1.02, joint.z), 0.035, 8,
+               kBogie);
+    }
 }
 
 /// A point on a driving car's nose: `turn` runs from one side (0) round the front to the other (1).
@@ -215,9 +419,12 @@ void addNose(MeshWriter& mesh)
     }
     // The plough under it, the coupler and the floor.
     const double z = car_layout::kNoseFromM;
-    mesh.quad({Vec3d(-1.31, 0.78, z), Vec3d(1.31, 0.78, z), Vec3d(0.9, 0.78, z + 1.5),
-               Vec3d(-0.9, 0.78, z + 1.5)},
-              -kY, {Vec2d(0.0), Vec2d(0.0), Vec2d(0.0), Vec2d(0.0)}, kCarUnder);
+    for (int k = 0; k < kRound; ++k)
+    {
+        mesh.triangle({Vec3d(0.0, kRibs[0].y, z), nosePoint(0.0, static_cast<double>(k) / kRound),
+                       nosePoint(0.0, static_cast<double>(k + 1) / kRound)},
+                      -kY, {Vec2d(0.0), Vec2d(0.0), Vec2d(0.0)}, kCarUnder);
+    }
     const Vec3d tip(0.0, 0.22, z + 1.72);
     for (const double way : {-1.0, 1.0})
     {
@@ -228,23 +435,136 @@ void addNose(MeshWriter& mesh)
         mesh.quad({a, tip, c, b}, n, {Vec2d(0.0), Vec2d(1.0, 0.0), Vec2d(1.0), Vec2d(0.0, 1.0)},
                   kCarUnder);
     }
-    addDrum(mesh, Vec3d(0.0, 0.62, z + 1.78), 0.10, 0.17, 12, kCarUnder);
-    put(mesh, Vec3d(0.0, 0.62, z + 1.6), Vec3d(0.06, 0.06, 0.2), kCarUnder);
-}
-
-/// The boxes under a car between its bogies, the solebar, and steps at its doors.
-void addUnderframe(MeshWriter& mesh, std::span<const Opening> doors)
-{
+    // The coupler: its shank, the head with its plate and cone, and the cables' box under it.
+    addRod(mesh, Vec3d(0.0, 0.60, z + 1.0), Vec3d(0.0, 0.60, z + 1.74), 0.055, 10, kBogie);
+    addCase(mesh, Vec3d(0.0, 0.60, z + 1.80), Vec3d(0.15, 0.12, 0.075), 0.03, kBogie);
+    addRod(mesh, Vec3d(0.055, 0.60, z + 1.87), Vec3d(0.055, 0.60, z + 1.93), 0.045, 10, kBogie);
+    addRod(mesh, Vec3d(-0.065, 0.60, z + 1.87), Vec3d(-0.065, 0.60, z + 1.885), 0.050, 10,
+           kCarUnder);
+    addCase(mesh, Vec3d(0.0, 0.43, z + 1.80), Vec3d(0.12, 0.045, 0.05), 0.01, kCarUnder);
     for (const double way : {-1.0, 1.0})
     {
-        put(mesh, Vec3d(way * 1.16, 0.70, -0.4), Vec3d(0.05, 0.09, 7.4), kCarUnder);
-        put(mesh, Vec3d(way * 0.82, 0.48, 1.2), Vec3d(0.36, 0.20, 1.25), kCarUnder);
-        put(mesh, Vec3d(way * 0.86, 0.50, -1.6), Vec3d(0.32, 0.17, 0.95), kCarUnder);
-        put(mesh, Vec3d(way * 0.80, 0.47, -3.0), Vec3d(0.28, 0.15, 0.30), kCarUnder);
+        addHose(mesh, Vec3d(way * 0.30, 0.70, z + 1.35), Vec3d(way * 0.13, 0.60, z + 1.76), 0.10,
+                0.016);
+        // The guards that push whatever lies on the rails aside.
+        mesh.bar(Vec3d(way * 0.5, 0.74, z + 0.62), Vec3d(way * 0.5, 0.10, z + 0.74), kX,
+                 Vec2d(0.055, 0.014), kBogie);
+    }
+}
+
+/// What hangs under a car between its bogies: the solebar, cases of equipment with their brackets,
+/// air reservoirs, pipes and cables along it all, and a step at each door.
+void addUnderframe(MeshWriter& mesh, std::span<const Opening> doors, bool driving)
+{
+    struct Case
+    {
+        double z;
+        double half;    // along the car
+        double bottom;  // above the rail head
+        double out;     // how far from the middle its face is
+    };
+    // Not the same on both sides, nor on both kinds of car.
+    constexpr std::array<Case, 4> kLeft{{{-3.05, 0.62, 0.34, 1.23},
+                                         {-1.35, 0.90, 0.30, 1.26},
+                                         {1.72, 0.74, 0.36, 1.22},
+                                         {3.10, 0.46, 0.42, 1.18}}};
+    constexpr std::array<Case, 4> kRight{{{-2.75, 0.95, 0.32, 1.26},
+                                          {-0.95, 0.60, 0.38, 1.20},
+                                          {0.55, 0.62, 0.30, 1.25},
+                                          {2.75, 0.85, 0.35, 1.23}}};
+    for (const double way : {-1.0, 1.0})
+    {
+        // The solebar, a channel whose web stands back between its lips.
+        for (const auto& [y, tall, out] :
+             {std::array<double, 3>{0.755, 0.022, 1.27}, std::array<double, 3>{0.625, 0.016, 1.24},
+              std::array<double, 3>{0.69, 0.060, 1.18}})
+        {
+            put(mesh, Vec3d(way * (out - 0.05), y, -0.4), Vec3d(0.05, tall, 7.55), kCarUnder);
+        }
+        for (int k = -7; k <= 7; ++k)
+        {
+            put(mesh, Vec3d(way * 1.20, 0.69, k - 0.4), Vec3d(0.025, 0.055, 0.012), kCarUnder);
+        }
+        for (const Case& each : (way > 0.0) == driving ? kLeft : kRight)
+        {
+            constexpr double kTopM = 0.60;
+            const double     half  = 0.5 * (kTopM - each.bottom);
+            const double     deep  = 0.36;
+            addCase(mesh, Vec3d(way * (each.out - deep), each.bottom + half, each.z),
+                    Vec3d(deep, half, each.half), 0.022, kCarCase);
+            // Its two lids stand a little proud, each with a pair of latches; some breathe.
+            const double middle = each.bottom + half;
+            for (const double lid : {-0.49, 0.49})
+            {
+                const double at = each.z + (lid * each.half);
+                put(mesh, Vec3d(way * each.out, middle, at),
+                    Vec3d(0.009, half - 0.030, (0.47 * each.half) - 0.006), kCarCase);
+                for (const double latch : {-0.24, 0.24})
+                {
+                    put(mesh,
+                        Vec3d(way * (each.out + 0.011), middle - half + 0.055,
+                              at + latch * each.half),
+                        Vec3d(0.006, 0.016, 0.010), kBogie);
+                }
+                if ((lid > 0.0) == (each.half > 0.7))
+                {
+                    for (int slat = 0; slat < 6; ++slat)
+                    {
+                        const double y = middle - (0.42 * half) + (slat * 0.24 * half);
+                        mesh.quad(
+                            {Vec3d(way * (each.out + 0.009), y + 0.014, at - (0.36 * each.half)),
+                             Vec3d(way * (each.out + 0.009), y + 0.014, at + (0.36 * each.half)),
+                             Vec3d(way * (each.out + 0.023), y - 0.004, at + (0.36 * each.half)),
+                             Vec3d(way * (each.out + 0.023), y - 0.004, at - (0.36 * each.half))},
+                            glm::normalize(Vec3d(way, 0.8, 0.0)),
+                            {Vec2d(0.0), Vec2d(0.0), Vec2d(0.0), Vec2d(0.0)}, kCarCase);
+                        mesh.quad(
+                            {Vec3d(way * (each.out + 0.009), y - 0.004, at - (0.36 * each.half)),
+                             Vec3d(way * (each.out + 0.009), y - 0.004, at + (0.36 * each.half)),
+                             Vec3d(way * (each.out + 0.023), y - 0.004, at + (0.36 * each.half)),
+                             Vec3d(way * (each.out + 0.023), y - 0.004, at - (0.36 * each.half))},
+                            -kY, {Vec2d(0.0), Vec2d(0.0), Vec2d(0.0), Vec2d(0.0)}, kCarUnder);
+                    }
+                }
+            }
+            for (const double end : {-0.72, 0.72})
+            {
+                put(mesh, Vec3d(way * (each.out - 0.10), 0.62, each.z + (end * each.half)),
+                    Vec3d(0.06, 0.035, 0.03), kBogie);
+            }
+        }
+        // Two reservoirs in their straps, where the cases leave room.
+        const double tank = (way > 0.0) == driving ? 0.28 : 1.52;
+        for (const double x : {1.05, 0.72})
+        {
+            addRod(mesh, Vec3d(way * x, 0.45, tank - 0.34), Vec3d(way * x, 0.45, tank + 0.34), 0.13,
+                   14, kBogie);
+            for (const double end : {-0.2, 0.2})
+            {
+                addRod(mesh, Vec3d(way * x, 0.45, tank + end - 0.012),
+                       Vec3d(way * x, 0.45, tank + end + 0.012), 0.137, 14, kCarUnder);
+            }
+        }
+        // Pipes and conduits run the length of it, clipped up.
+        for (const auto& [x, y, r] :
+             {std::array<double, 3>{1.12, 0.585, 0.014}, std::array<double, 3>{1.06, 0.590, 0.020},
+              std::array<double, 3>{1.00, 0.585, 0.012}})
+        {
+            addRod(mesh, Vec3d(way * x, y, -7.4), Vec3d(way * x, y, driving ? 5.9 : 7.4), r, 6,
+                   kBogie);
+        }
+        addHose(mesh, Vec3d(way * 1.08, 0.58, -4.15), Vec3d(way * 0.95, 0.60, -4.75), 0.14, 0.016);
+        addHose(mesh, Vec3d(way * 1.02, 0.58, 4.15), Vec3d(way * 0.95, 0.60, 4.75), 0.12, 0.016);
         for (const Opening& door : doors)
         {
-            put(mesh, Vec3d(way * 1.27, 0.55, door.z), Vec3d(0.10, 0.02, door.half - 0.06),
-                kCarUnder);
+            // The step, on its two brackets.
+            put(mesh, Vec3d(way * 1.27, 0.53, door.z), Vec3d(0.10, 0.012, door.half - 0.06),
+                kBogie);
+            for (const double end : {-0.45, 0.45})
+            {
+                mesh.bar(Vec3d(way * 1.22, 0.72, door.z + end),
+                         Vec3d(way * 1.26, 0.53, door.z + end), kX, Vec2d(0.020, 0.008), kBogie);
+            }
         }
     }
 }
@@ -291,21 +611,172 @@ void addPantograph(MeshWriter& mesh, double z)
 
 void addRoofKit(MeshWriter& mesh, bool driving)
 {
+    // An air conditioner on its feet: a case with its edges rolled over and a lid on top.
+    const auto unit = [&mesh](double x, double z, const Vec3d& half) {
+        addCase(mesh, Vec3d(x, 3.50 + half.y, z), half, 0.045, kCarKit);
+        put(mesh, Vec3d(x, 3.505 + (2.0 * half.y), z), Vec3d(half.x - 0.12, 0.012, half.z - 0.10),
+            kCarRoof);
+        for (const double way : {-1.0, 1.0})
+        {
+            put(mesh, Vec3d(x + (way * half.x * 0.72), 3.44, z), Vec3d(0.04, 0.07, half.z - 0.06),
+                kCarUnder);
+        }
+    };
     if (driving)
     {
         addPantograph(mesh, -5.3);
         // The cab's air conditioning, and the cable from the pantograph.
-        put(mesh, Vec3d(0.0, 3.58, 4.9), Vec3d(0.72, 0.13, 0.85), kCarKit);
-        put(mesh, Vec3d(0.0, 3.60, 0.9), Vec3d(0.80, 0.14, 1.75), kCarKit);
-        put(mesh, Vec3d(0.0, 3.58, -2.4), Vec3d(0.62, 0.12, 0.85), kCarKit);
+        unit(0.0, 4.9, Vec3d(0.66, 0.10, 0.80));
+        unit(0.0, 0.9, Vec3d(0.80, 0.14, 1.75));
+        unit(0.0, -2.4, Vec3d(0.60, 0.11, 0.80));
         mesh.bar(Vec3d(0.42, 3.80, -4.7), Vec3d(0.42, 3.80, -3.1), kY, Vec2d(0.015, 0.015),
                  kPantograph);
         put(mesh, Vec3d(0.42, 3.66, -3.1), Vec3d(0.05, 0.16, 0.05), kInsulator);
         return;
     }
-    put(mesh, Vec3d(0.0, 3.60, 2.9), Vec3d(0.80, 0.14, 1.75), kCarKit);
-    put(mesh, Vec3d(0.0, 3.60, -2.9), Vec3d(0.80, 0.14, 1.75), kCarKit);
-    put(mesh, Vec3d(0.35, 3.56, 0.0), Vec3d(0.2, 0.09, 0.6), kCarKit);
+    unit(0.0, 2.9, Vec3d(0.80, 0.14, 1.75));
+    unit(0.0, -2.9, Vec3d(0.80, 0.14, 1.75));
+    unit(0.35, 0.0, Vec3d(0.22, 0.08, 0.6));
+}
+
+/// A bogie as it is made: a frame outside the wheels, dipping between the axles; coil springs over
+/// the axleboxes and an air spring under the body; dampers, tread brakes, sand pipes and motors.
+CpuMesh buildTrueBogie()
+{
+    MeshWriter       mesh(Vec3d(0.0));
+    constexpr double kWheelM = 0.39;
+    constexpr double kAxleM  = 1.05;
+    constexpr double kFrameM = 0.86;  // the frame's middle, from the track's
+    for (const double z : {-kAxleM, kAxleM})
+    {
+        const double inward = z > 0.0 ? -1.0 : 1.0;  // toward the bogie's middle
+        addRod(mesh, Vec3d(-0.8, kWheelM, z), Vec3d(0.8, kWheelM, z), 0.07, 12, kBogie);
+        // The motor that drives it, and its gears.
+        addRod(mesh, Vec3d(-0.27, 0.43, z + (inward * 0.42)),
+               Vec3d(0.27, 0.43, z + (inward * 0.42)), 0.20, 14, kBogie);
+        addCase(mesh, Vec3d(0.31, 0.41, z + (inward * 0.18)), Vec3d(0.05, 0.21, 0.36), 0.03,
+                kBogie);
+        for (const double way : {-1.0, 1.0})
+        {
+            const double rail = way * 0.5 * kRailGaugeM;
+            // The tread runs on the rail's head and the flange inside it.
+            addWheel(mesh, Vec3d(rail - (way * 0.012), kWheelM, z), way, kWheelM);
+            addDrum(mesh, Vec3d(rail - (way * 0.045), kWheelM, z), kWheelM + 0.028, 0.013, 32,
+                    kCarWheel);
+            // The axlebox, its cover and three bolts.
+            addCase(mesh, Vec3d(way * 0.85, kWheelM + 0.01, z), Vec3d(0.095, 0.115, 0.14), 0.03,
+                    kBogie);
+            addRod(mesh, Vec3d(way * 0.93, kWheelM, z), Vec3d(way * 0.972, kWheelM, z), 0.092, 18,
+                   kBogie);
+            addRod(mesh, Vec3d(way * 0.97, kWheelM, z), Vec3d(way * 0.985, kWheelM, z), 0.050, 14,
+                   kBogie);
+            for (int bolt = 0; bolt < 6; ++bolt)
+            {
+                const double a = kPi * (bolt + 0.5) / 3.0;
+                const Vec3d  at(way * 0.972, kWheelM + (0.071 * std::cos(a)),
+                                z + (0.071 * std::sin(a)));
+                addRod(mesh, at, at + (kX * (way * 0.012)), 0.0095, 6, kCarUnder);
+            }
+            // Two coil springs stand on its wings and carry the frame.
+            for (const double beside : {-0.215, 0.215})
+            {
+                put(mesh, Vec3d(way * kFrameM, kWheelM - 0.03, z + beside),
+                    Vec3d(0.075, 0.016, 0.08), kBogie);
+                addRod(mesh, Vec3d(way * kFrameM, kWheelM - 0.012, z + beside),
+                       Vec3d(way * kFrameM, 0.625, z + beside), 0.062, 14, kSpring);
+            }
+            // The brake: a block on each wheel's tread, its hanger and the cylinder that pushes it.
+            const double face = z + (inward * (kWheelM + 0.035));
+            addCase(mesh, Vec3d(rail, kWheelM + 0.03, face), Vec3d(0.045, 0.13, 0.028), 0.01,
+                    kCarUnder);
+            mesh.bar(Vec3d(rail, kWheelM + 0.03, face + (inward * 0.02)),
+                     Vec3d(rail, 0.70, face + (inward * 0.07)), kX, Vec2d(0.030, 0.014), kBogie);
+            addRod(mesh, Vec3d(way * 0.62, kWheelM + 0.10, face + (inward * 0.05)),
+                   Vec3d(way * 0.62, kWheelM + 0.10, face + (inward * 0.25)), 0.062, 12, kBogie);
+            // Sand for wet rails, from a box on the frame's end down to where the wheel meets it.
+            const double ahead = z - (inward * 0.36);
+            addCase(mesh, Vec3d(way * 0.70, 0.64, z - (inward * 0.50)), Vec3d(0.08, 0.09, 0.07),
+                    0.015, kBogie);
+            addRod(mesh, Vec3d(way * 0.66, 0.56, z - (inward * 0.50)),
+                   Vec3d(way * 0.52, 0.16, ahead - (inward * 0.06)), 0.014, 8, kRubber);
+            addRod(mesh, Vec3d(way * 0.52, 0.16, ahead - (inward * 0.06)),
+                   Vec3d(way * 0.505, 0.05, ahead), 0.012, 8, kBogie);
+        }
+    }
+    for (const double way : {-1.0, 1.0})
+    {
+        // The frame: straight over the axles, dropping to where the body rests on it.
+        struct Knot
+        {
+            double z;
+            double y;
+            double deep;
+        };
+        constexpr std::array<Knot, 6> kFrame{{{-1.48, 0.685, 0.050},
+                                              {-0.78, 0.700, 0.070},
+                                              {-0.42, 0.555, 0.090},
+                                              {0.42, 0.555, 0.090},
+                                              {0.78, 0.700, 0.070},
+                                              {1.48, 0.685, 0.050}}};
+        constexpr double              kThickM = 0.068;
+        for (std::size_t k = 0; k + 1 < kFrame.size(); ++k)
+        {
+            const Knot& a  = kFrame.at(k);
+            const Knot& b  = kFrame.at(k + 1);
+            const auto  at = [&](const Knot& knot, double x, double up) {
+                return Vec3d(way * (kFrameM + (x * kThickM)), knot.y + (up * knot.deep), knot.z);
+            };
+            const auto side = [&](double x0, double u0, double x1, double u1, const Vec3d& normal) {
+                mesh.quad({at(a, x0, u0), at(b, x0, u0), at(b, x1, u1), at(a, x1, u1)}, normal,
+                          {Vec2d(a.z, u0 * a.deep), Vec2d(b.z, u0 * b.deep),
+                           Vec2d(b.z, u1 * b.deep), Vec2d(a.z, u1 * a.deep)},
+                          kBogie);
+            };
+            const double rise = (b.y - a.y) / (b.z - a.z);
+            const Vec3d  up   = glm::normalize(Vec3d(0.0, 1.0, -rise));
+            side(1.0, -0.82, 1.0, 0.82, kX * way);
+            side(-1.0, -0.82, -1.0, 0.82, kX * -way);
+            side(-0.82, 1.0, 0.82, 1.0, up);
+            side(-0.82, -1.0, 0.82, -1.0, -up);
+            side(1.0, 0.82, 0.82, 1.0, glm::normalize(up + (kX * way)));
+            side(1.0, -0.82, 0.82, -1.0, glm::normalize(-up + (kX * way)));
+        }
+        for (const double end : {-1.0, 1.0})
+        {
+            put(mesh, Vec3d(way * kFrameM, 0.685, end * 1.482), Vec3d(0.066, 0.046, 0.004), kBogie);
+        }
+        // The air spring the body rides on: two rolls of rubber between plates.
+        for (const auto& [y, r, tall] : {std::array<double, 3>{0.665, 0.165, 0.030},
+                                         std::array<double, 3>{0.715, 0.180, 0.034}})
+        {
+            addRod(mesh, Vec3d(way * kFrameM, y - tall, 0.0), Vec3d(way * kFrameM, y + tall, 0.0),
+                   r, 18, kRubber);
+        }
+        addRod(mesh, Vec3d(way * kFrameM, 0.745, 0.0), Vec3d(way * kFrameM, 0.775, 0.0), 0.15, 18,
+               kBogie);
+        // Dampers: one upright beside it, and a long one against swinging, from frame to body.
+        const auto damper = [&](const Vec3d& foot, const Vec3d& top) {
+            const Vec3d part = glm::mix(foot, top, 0.55);
+            addRod(mesh, foot, part, 0.034, 12, kBogie);
+            addRod(mesh, part, top, 0.026, 12, kCarUnder);
+            for (const Vec3d& eye : {foot, top})
+            {
+                addRod(mesh, eye - (kX * 0.028), eye + (kX * 0.028), 0.036, 12, kCarUnder);
+            }
+        };
+        damper(Vec3d(way * 1.00, 0.50, 0.30), Vec3d(way * 1.02, 0.77, 0.34));
+        damper(Vec3d(way * 1.08, 0.62, -0.16), Vec3d(way * 1.08, 0.64, -0.96));
+        put(mesh, Vec3d(way * 0.98, 0.60, -0.14), Vec3d(0.08, 0.035, 0.035), kBogie);
+        // Hoses and wires from the body to the brakes and the axle's end.
+        addHose(mesh, Vec3d(way * 1.00, 0.74, 0.58), Vec3d(way * 0.94, 0.58, 0.95), 0.05, 0.012);
+        addHose(mesh, Vec3d(way * 0.99, kWheelM + 0.02, kAxleM), Vec3d(way * 0.95, 0.66, 0.74),
+                0.03, 0.008);
+        addHose(mesh, Vec3d(way * 0.99, kWheelM + 0.02, -kAxleM), Vec3d(way * 0.95, 0.66, -0.74),
+                0.03, 0.008);
+    }
+    // Across the middle, from frame to frame.
+    addCase(mesh, Vec3d(0.0, 0.56, 0.0), Vec3d(0.86, 0.085, 0.20), 0.03, kBogie);
+    return mesh.take();
 }
 
 }  // namespace
@@ -313,10 +784,10 @@ void addRoofKit(MeshWriter& mesh, bool driving)
 CpuMesh buildDrivingCar()
 {
     MeshWriter mesh(Vec3d(0.0));
-    addShell(mesh, -kHalfLengthM, car_layout::kNoseFromM);
+    addShell(mesh, -kHalfLengthM, car_layout::kNoseFromM, car_layout::kDrivingDoors);
     addNose(mesh);
     addJoin(mesh, -1.0);
-    addUnderframe(mesh, car_layout::kDrivingDoors);
+    addUnderframe(mesh, car_layout::kDrivingDoors, true);
     addRoofKit(mesh, true);
     return mesh.take();
 }
@@ -324,16 +795,20 @@ CpuMesh buildDrivingCar()
 CpuMesh buildCoach()
 {
     MeshWriter mesh(Vec3d(0.0));
-    addShell(mesh, -kHalfLengthM, kHalfLengthM);
+    addShell(mesh, -kHalfLengthM, kHalfLengthM, car_layout::kCoachDoors);
     addJoin(mesh, -1.0);
     addJoin(mesh, 1.0);
-    addUnderframe(mesh, car_layout::kCoachDoors);
+    addUnderframe(mesh, car_layout::kCoachDoors, false);
     addRoofKit(mesh, false);
     return mesh.take();
 }
 
-CpuMesh buildBogie()
+CpuMesh buildBogie(bool details)
 {
+    if (details)
+    {
+        return buildTrueBogie();
+    }
     MeshWriter       mesh(Vec3d(0.0));
     constexpr double kWheelM = 0.39;
     constexpr double kAxleM  = 1.05;
