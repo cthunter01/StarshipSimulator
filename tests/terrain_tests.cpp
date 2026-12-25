@@ -15,6 +15,7 @@
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/TerrainLod.h"
+#include "StarshipSimulator/core/procgen/ground_cover.h"
 #include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/tree_models.h"
@@ -429,6 +430,80 @@ TEST(Trees, PlantingDoesNotDependOnTheThreadCount)
     {
         EXPECT_EQ(one.instances[i].packed, many.instances[i].packed);
         EXPECT_EQ(one.instances[i].position, many.instances[i].position);
+    }
+}
+
+TEST(Trees, TheirFeetAreMarkedInTheLandCover)
+{
+    const HabitatGeometry geometry(playgroundSpec());
+    TerrainGrid           grid = sampleTerrain(geometry, 2.0);
+    const TreeLayer       layer =
+        plantTrees(geometry, grid,
+                   TreeSettings{.spacingM = 25.0, .threads = 0, .clearings = {}, .keepOff = {}});
+    ASSERT_FALSE(layer.instances.empty());
+    const std::vector<std::uint8_t> before = grid.cover;
+    stampTreeFeet(grid, layer);
+    ASSERT_EQ(grid.cover.size(), before.size());
+
+    std::size_t marked = 0;
+    for (std::size_t i = 0; i < before.size(); ++i)
+    {
+        if (i % 4 == 3)
+        {
+            EXPECT_EQ(before[i], 255U);  // open ground until a tree stands there
+            marked += grid.cover[i] < 255U ? 1U : 0U;
+        }
+        else
+        {
+            ASSERT_EQ(grid.cover[i], before[i]);  // woods, wetness and town stay as they were
+        }
+    }
+    EXPECT_GT(marked, 0U);
+    EXPECT_LT(marked, before.size() / 8);  // the feet of trees, not half the land
+
+    for (const TreeTile& tile : layer.tiles)
+    {
+        std::uint32_t count = 0;
+        for (const std::uint32_t n : tile.counts)
+        {
+            count += n;
+        }
+        for (std::uint32_t i = tile.first; i < tile.first + count; ++i)
+        {
+            const Vec3d foot = tile.origin + Vec3d(layer.instances[i].position);
+            const Vec2d cell = grid.cellAt(foot.z, HabitatGeometry::angleOf(foot)) / 2.0;
+            const auto  row =
+                std::clamp<std::int64_t>(std::llround(cell.y), 0, std::int64_t{grid.coverRows} - 1);
+            const auto column = std::llround(cell.x) % std::int64_t{grid.coverColumns};
+            const auto texel  = static_cast<std::size_t>((row * grid.coverColumns) + column);
+            EXPECT_LT(grid.cover[(texel * 4) + 3], 255U);
+        }
+    }
+}
+
+TEST(GroundCover, DrawsNoMoreDetailLevelsThanItsReachNeeds)
+{
+    for (std::size_t k = 0; k < kCoverKindCount; ++k)
+    {
+        const auto          kind    = static_cast<CoverKind>(k);
+        const std::uint32_t details = coverDetails(kind);
+        ASSERT_GE(details, 1U);
+        ASSERT_LE(details, 3U);
+        if (isStone(kind))
+        {
+            EXPECT_EQ(details, 3U);  // how near their meshes change depends on their size
+            continue;
+        }
+        const CoverRecipe& recipe = coverRecipe(kind);
+        // The last level drawn begins within the reach, and the next one would begin beyond it.
+        if (details > 1)
+        {
+            EXPECT_LT(recipe.detailEndM.at(details - 2), recipe.reachM);
+        }
+        if (details < 3)
+        {
+            EXPECT_GE(recipe.detailEndM.at(details - 1), recipe.reachM);
+        }
     }
 }
 
