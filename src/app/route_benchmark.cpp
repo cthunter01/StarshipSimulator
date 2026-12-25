@@ -14,7 +14,10 @@
 #include "StarshipSimulator/core/benchmark_route.h"
 #include "StarshipSimulator/core/frame_times.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
+#include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/math.h"
+#include "StarshipSimulator/core/procgen/settlements.h"
+#include "StarshipSimulator/core/procgen/transit.h"
 #include "StarshipSimulator/core/quality_level.h"
 #include "gpu_memory.h"
 
@@ -94,6 +97,29 @@ void Application::arriveAtLeg(const RouteLeg& leg)
     {
         placeAtStart();
         record.where = "  where the visit starts (it has no such bookmark)";
+    }
+    if (leg.atWater && terrain_)
+    {
+        const LandBand& band =
+            geometry_->band(mark != nullptr ? mark->band.value_or(startValley()) : startValley());
+        const Vec3d eye  = player_.eyePosition();
+        const auto  edge = watersEdgeNear(
+            *geometry_, *terrain_, band, band.toPlan(eye.z, HabitatGeometry::angleOf(eye)),
+            [&](const SurfaceSpot& spot) {
+                constexpr double kPierM = 12.0;  // room for a viaduct's footing, and round it
+                return nearTrack(tramLines_, spot.z, spot.theta, kPierM) ||
+                       (settlements_ && settlements_->keepsTreesOff(spot.z, spot.theta));
+            });
+        if (edge)
+        {
+            walkTo(edge->spot.z, edge->spot.theta, 0.0, 0.0);
+            look_.face(glm::quatLookAt(edge->outward, player_.viewUp()));
+            record.where += std::format(", {:.0f} m on at the water's edge", edge->awayM);
+        }
+        else
+        {
+            record.where += ", with no water near it";
+        }
     }
     // Held in place, at the height asked for.
     const Vec3d stand = player_.eyePosition();

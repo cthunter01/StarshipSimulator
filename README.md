@@ -113,7 +113,8 @@ cmake --workflow --preset dev-msvc     # configure + build + test, MSVC Debug
 Controls: click the view to capture the mouse (Esc releases it). J sets off on the habitat's guided crossing and
 1 to 9 go to its bookmarked views, where it has them (every habitat that comes with the program does). T takes a seat on the train and gets off
 again. WASD to move, Shift to run, Space to jump
-(walk), rise (fly) or flap (wings), Ctrl to descend, F toggles walking/flying, V straps on a pair of wings,
+(walk), rise (fly) or flap (wings), Ctrl held to crouch (walk) or descend (fly), F toggles walking/flying, V straps
+on a pair of wings,
 K opens the almanac (what this place is, in numbers), F2 is photo mode (below),
 G throws a ball (its path is compared with the
 same throw on a planet), E kicks whatever is in front of you, C toggles comfort mode (no Coriolis force on you), mouse wheel sets fly speed, Tab opens

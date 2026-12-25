@@ -517,8 +517,8 @@ Options:
   --journey SECONDS        Set off on the habitat's guided crossing, this far into it (0: the
                            beginning)
   --keys LIST              Press keys by themselves, to check what they do: T@2 taps T two
-                           seconds in, W@5-9 holds W, WHEEL_UP@3 scrolls a step, QUIT@12
-                           closes the window
+                           seconds in, W@5-9 holds W, "Left Ctrl@1-9" crouches, WHEEL_UP@3
+                           scrolls a step, QUIT@12 closes the window
   --benchmark              Fly a fixed tour of viewpoints (or with --journey the crossing),
                            print frame times, then exit
   --route NAME             The benchmark along a short route instead, drawing the same frames on
@@ -530,7 +530,7 @@ Options:
 
 Controls:
   Click the view to capture the mouse, Esc to release it
-  WASD move, Shift run, Space jump (walk) or rise (fly), Ctrl descend (fly)
+  WASD move, Shift run, Space jump (walk) or rise (fly), Ctrl held crouch (walk) or descend (fly)
   1..9 the habitat's bookmarked views, J its guided crossing (any movement key takes over)
   T a seat on the train, and off again
   F walk/fly, G throw a ball, C comfort mode (no Coriolis on you), mouse wheel fly speed

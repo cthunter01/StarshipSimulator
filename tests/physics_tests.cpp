@@ -204,6 +204,63 @@ TEST(PlayerController, WalksAlongTheValleyAtEyeHeight)
     EXPECT_NEAR(std::hypot(player.eyePosition().x, player.eyePosition().y), 4000.0 - 1.7, 1e-6);
 }
 
+TEST(PlayerController, CrouchesAndStandsUpAgainWithoutMovingItsFeet)
+{
+    const HabitatGeometry geometry(flatSpec());
+    PlayerController      player;
+    player.placeOnGround(geometry, 0.0, kPi);
+    const Vec3d standing = player.eyePosition();
+    const Vec3d feet     = player.feetPosition();
+    const auto  hold     = [&](const MoveIntent& intent, double seconds) {
+        double last = player.eyeHeight();
+        for (int i = 0; i < static_cast<int>(seconds / kStep); ++i)
+        {
+            player.step(intent, valleyLook(), geometry, kStep);
+            EXPECT_LT(std::abs(player.eyeHeight() - last), 0.08) << "eased, not cut";
+            last = player.eyeHeight();
+        }
+    };
+    hold({.crouch = true}, 1.5);
+    EXPECT_NEAR(player.eyeHeight(), player.settings.crouchHeight, 1e-9);
+    EXPECT_NEAR(geometry.ground(player.eyePosition()).heightAboveGround,
+                player.settings.crouchHeight, 1e-6);
+    expectNear(player.feetPosition(), feet, 1e-6);
+    EXPECT_TRUE(player.grounded());
+    // How high one stands is as it was: views are set up by it.
+    EXPECT_DOUBLE_EQ(player.settings.eyeHeight, PlayerSettings{}.eyeHeight);
+    // It is slow going down there, however much of a hurry one is in.
+    hold({.forward = 1.0, .fast = true, .crouch = true}, 2.0);
+    EXPECT_NEAR(player.eyePosition().z, standing.z + (2.0 * player.settings.crouchSpeed), 0.15);
+    hold({}, 1.5);
+    EXPECT_DOUBLE_EQ(player.eyeHeight(), PlayerSettings{}.eyeHeight);
+    EXPECT_NEAR(geometry.ground(player.eyePosition()).heightAboveGround, 1.7, 1e-6);
+    // Gone somewhere else in the middle of it, one stands there.
+    hold({.crouch = true}, 1.5);
+    player.placeOnGround(geometry, 50.0, kPi);
+    EXPECT_NEAR(geometry.ground(player.eyePosition()).heightAboveGround, 1.7, 1e-6);
+    EXPECT_DOUBLE_EQ(player.eyeHeight(), 1.7);
+}
+
+TEST(PlayerController, ALowViewIsHeldUntilTheCameraIsMoved)
+{
+    const HabitatGeometry geometry(flatSpec());
+    PlayerController      player;
+    player.setLocomotion(Locomotion::FLY);
+    const Vec3d low = valleyPoint(0.4);
+    player.teleport(low);
+    player.setLowEye(0.4);
+    for (int i = 0; i < 240; ++i)
+    {
+        player.step({}, valleyLook(), geometry, kStep);
+    }
+    expectNear(player.eyePosition(), low, 1e-9);
+    for (int i = 0; i < 240; ++i)
+    {
+        player.step({.forward = 1.0}, valleyLook(), geometry, kStep);
+    }
+    EXPECT_GE(geometry.ground(player.eyePosition()).heightAboveGround, 1.7 - 1e-9);
+}
+
 TEST(PlayerController, WalksAroundTheCurveOnTheFarSide)
 {
     const HabitatGeometry geometry(flatSpec());

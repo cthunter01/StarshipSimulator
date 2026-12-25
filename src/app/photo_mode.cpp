@@ -379,6 +379,7 @@ void Application::applyPhotoInput(const InputFrame& input, const HudActions& act
         player_.settings.eyeHeight = photo_->before.player.settings.eyeHeight;  // standing there
         applyBookmark(scenario_.bookmarks[static_cast<std::size_t>(*input.bookmark)]);
         player_.setLocomotion(Locomotion::FLY);
+        player_.teleport(player_.eyePosition());  // the lens goes by its own clearance from here
         photo_->rollRad           = 0.0;
         photo_->orientation       = look_.orientation();
         photo_->momentS           = 0.0;
@@ -615,9 +616,12 @@ void Application::applyPostcard(const Postcard& card)
                                             prop.velocity));
     }
 
-    // Taken from where someone stands: on foot is how to go on from here.
+    // Taken from where someone stands, or crouches: on foot is how to go on from here.
     const SurfaceSpot spot{.z = card.position.z, .theta = HabitatGeometry::angleOf(card.position)};
-    const bool        standing = glm::distance(standingEye(spot), card.position) < 0.5;
+    const Vec3d       up = HabitatGeometry::localUp(card.position);
+    const double      eyeOver =
+        player_.settings.eyeHeight + glm::dot(card.position - standingEye(spot), up);  // the ground
+    const bool standing = eyeOver > 0.0 && eyeOver < player_.settings.eyeHeight + 0.5;
     player_.setLocomotion(Locomotion::FLY);
     player_.teleport(card.position);
     faceExactly(card.orientation);
@@ -626,6 +630,7 @@ void Application::applyPostcard(const Postcard& card)
     if (standing)
     {
         photo_->before.player.setLocomotion(Locomotion::WALK);
+        photo_->before.player.setLowEye(eyeOver);  // and stands up
     }
     photo_->before.viewRoll = 0.0;
     status_ = card.longExposure ? "Star trails take time to draw: turn on the long exposure again"

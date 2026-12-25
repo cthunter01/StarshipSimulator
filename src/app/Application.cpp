@@ -1151,6 +1151,7 @@ void Application::applyBookmark(const Bookmark& mark)
         flyTo(
             stand + (HabitatGeometry::localUp(stand) * (mark.aboveM - player_.settings.eyeHeight)),
             bandYaw(mark.headingDeg), mark.pitchDeg);
+        player_.setLowEye(mark.aboveM);
     }
     // What the command line asked for stands.
     if (!options_.fieldOfViewDeg)
@@ -2674,14 +2675,15 @@ void Application::simulate(const MoveIntent& intent, double realSeconds)
     physics_->setTrams(seat_ ? std::span<const Tram>{} : trams_, player_.eyePosition());
     for (int step = 0; step < steps; ++step)
     {
-        if (!photo_)  // else the camera has moved already (movePhotoCamera)
+        // In photo mode the camera has moved already (movePhotoCamera), and on a benchmark's route
+        // it is held where the leg put it, lower than a body could stand.
+        if (!photo_ && !route_)
         {
             followUp();
             player_.step(intent, look_, *geometry_, dt);
         }
-        spinPhase_      = std::fmod(spinPhase_ + (geometry_->omega() * dt), 2.0 * kPi);
-        const Vec3d eye = player_.eyePosition();
-        physics_->step(dt, eye - (HabitatGeometry::localUp(eye) * player_.settings.eyeHeight));
+        spinPhase_ = std::fmod(spinPhase_ + (geometry_->omega() * dt), 2.0 * kPi);
+        physics_->step(dt, player_.feetPosition());
     }
 }
 

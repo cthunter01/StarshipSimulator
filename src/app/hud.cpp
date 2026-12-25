@@ -237,7 +237,7 @@ void drawLocation(const HudModel& model, HudSettings& settings, PlayerSettings& 
     }
     ui::field("Height",
               std::format("{:.1f} m above ground, {:.0f} m from the axis",
-                          std::max(0.0, ground.heightAboveGround - player.eyeHeight) + 0.0, r));
+                          std::max(0.0, ground.heightAboveGround - you.eyeHeight()) + 0.0, r));
     ui::field("Gravity", std::format("{:.3f} g", gravity / units::kStandardGravity));
     ui::field("Air", std::format("{:.1f} kPa", pressure));
     ui::field("Coriolis", std::format("{:.3f} m/s^2 ({:.1f}% of your weight)", coriolis,
@@ -253,7 +253,7 @@ void drawLocation(const HudModel& model, HudSettings& settings, PlayerSettings& 
     }
     else if (you.grounded())
     {
-        mode = "walking";
+        mode = you.eyeHeight() < 0.7 * player.eyeHeight ? "crouching" : "walking";
     }
     ui::field("Moving", std::format("{:.1f} m/s, {}", glm::length(you.velocity()), mode));
     if (you.locomotion() == Locomotion::FLY)
@@ -1062,7 +1062,7 @@ void drawHelp(const HudModel& model, HudSettings& settings)
     {
         ui::textMuted(model.mouseCaptured ? "Mouse captured: Esc to release"
                                           : "Click the view to look around");
-        ui::textMuted("WASD move, Shift run, Space jump (fly: rise), Ctrl descend");
+        ui::textMuted("WASD move, Shift run, Space jump (fly: rise), Ctrl crouch (fly: descend)");
         ui::textMuted("F walk/fly, V wings, G throw a ball, E kick, C comfort, wheel fly speed");
         ui::textMuted("I identify, B binoculars, P pause time, comma/period slower/faster");
         ui::textMuted("K almanac, F2 photo mode, Tab editor, F1 HUD, F12 screenshot");

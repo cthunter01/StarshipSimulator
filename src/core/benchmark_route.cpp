@@ -4,13 +4,18 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "StarshipSimulator/core/habitat/HabitatGeometry.h"
+#include "StarshipSimulator/core/habitat/Landscape.h"
+#include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/math.h"
+#include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/transit.h"
 
 namespace StarshipSimulator
@@ -22,6 +27,16 @@ namespace
 int measuredFramesOf(const BenchmarkRoute& route, const RouteLeg& leg)
 {
     return std::max(1, static_cast<int>(std::lround(leg.seconds / route.tickSeconds)));
+}
+
+/// Whether a river or a lake covers the ground as it is drawn. A cutting may go deeper than the
+/// water lies without any in it: that takes a shore near by.
+bool underWater(const HabitatGeometry& geometry, const TerrainGrid& terrain,
+                const SurfaceSpot& spot)
+{
+    constexpr double kOfTheShoreM = 4.0;
+    return terrain.groundHeight(spot.z, spot.theta) < geometry.waterLevelAt(spot.z) &&
+           geometry.landscape().shoreDistance(spot.z, spot.theta, 100.0) < kOfTheShoreM;
 }
 
 }  // namespace
@@ -57,10 +72,12 @@ const std::vector<BenchmarkRoute>& benchmarkRoutes()
                    {.name         = "the shore",
                     .bookmarks    = {"shore"},
                     .seconds      = 5.0,
-                    .aboveM       = 0.7,
-                    .turnDeg      = -30.0,
-                    .pitchFromDeg = -6.0,
-                    .pitchToDeg   = 2.0},
+                    .atWater      = true,
+                    .aboveM       = 0.5,
+                    .turnFromDeg  = 50.0,
+                    .turnDeg      = -20.0,
+                    .pitchFromDeg = -14.0,
+                    .pitchToDeg   = 0.0},
                    {.name         = "looking up",
                     .bookmarks    = {"shore"},
                     .seconds      = 6.0,
@@ -92,15 +109,73 @@ std::optional<RouteMoment> routeAt(const BenchmarkRoute& route, int frame)
         }
         const int    done  = std::max(into - route.warmupFrames, 0);
         const double share = measured > 1 ? static_cast<double>(done) / (measured - 1) : 1.0;
-        return RouteMoment{.leg       = i,
-                           .first     = into == 0,
-                           .measured  = into >= route.warmupFrames,
-                           .seconds   = done * route.tickSeconds,
-                           .turnDeg   = leg.turnDeg * glm::smoothstep(0.0, 1.0, share),
-                           .tilt      = glm::smoothstep(0.0, 1.0, share),
-                           .legIsOver = into + 1 == all};
+        return RouteMoment{
+            .leg       = i,
+            .first     = into == 0,
+            .measured  = into >= route.warmupFrames,
+            .seconds   = done * route.tickSeconds,
+            .turnDeg   = std::lerp(leg.turnFromDeg, leg.turnDeg, glm::smoothstep(0.0, 1.0, share)),
+            .tilt      = glm::smoothstep(0.0, 1.0, share),
+            .legIsOver = into + 1 == all};
     }
     return std::nullopt;
+}
+
+std::optional<WatersEdge> watersEdgeNear(const HabitatGeometry& geometry,
+                                         const TerrainGrid& terrain, const LandBand& band,
+                                         const Vec2d&                                   from,
+                                         const std::function<bool(const SurfaceSpot&)>& builtOn)
+{
+    constexpr double kFarthestM = 80.0;
+    constexpr double kStepM     = 0.25;
+    constexpr double kWideM     = 4.0;  // of water in front of one, not a puddle
+    constexpr double kDryM      = 0.7;  // from the edge to the feet
+    constexpr int    kWays      = 96;
+    const auto       wet        = [&](const Vec2d& way, double metres) {
+        return underWater(geometry, terrain, band.toSurface(from + (way * metres)));
+    };
+    std::optional<double> nearest;
+    Vec2d                 toward(0.0);
+    for (int i = 0; i < kWays; ++i)
+    {
+        const double angle = (2.0 * kPi * i) / kWays;
+        const Vec2d  way(std::cos(angle), std::sin(angle));
+        // From the water, should one begin in it, first out onto the land.
+        bool dry = !wet(way, 0.0);
+        for (double metres = kStepM; metres < nearest.value_or(kFarthestM); metres += kStepM)
+        {
+            const bool now = wet(way, metres);
+            if (dry && now && wet(way, metres + (0.5 * kWideM)) && wet(way, metres + kWideM) &&
+                !builtOn(band.toSurface(from + (way * metres))))
+            {
+                nearest = metres;
+                toward  = way;
+                break;
+            }
+            dry = !now;
+        }
+    }
+    if (!nearest)
+    {
+        return std::nullopt;
+    }
+    // The edge itself lies somewhere in that last step.
+    double land  = *nearest - kStepM;
+    double water = *nearest;
+    for (int i = 0; i < 8; ++i)
+    {
+        const double middle                  = 0.5 * (land + water);
+        (wet(toward, middle) ? water : land) = middle;
+    }
+    WatersEdge edge;
+    edge.spot              = band.toSurface(from + (toward * (land - kDryM)));
+    edge.awayM             = std::abs(land - kDryM);
+    const SurfaceSpot on   = band.toSurface(from + (toward * (land + 1.0)));
+    const Vec3d       here = geometry.surfacePoint(edge.spot.z, edge.spot.theta);
+    const Vec3d       up   = HabitatGeometry::localUp(here);
+    const Vec3d       way  = geometry.surfacePoint(on.z, on.theta) - here;
+    edge.outward           = glm::normalize(way - (up * glm::dot(way, up)));
+    return edge;
 }
 
 std::optional<Vec3d> middleOfTrain(const std::vector<TramLine>& lines, std::size_t line,
