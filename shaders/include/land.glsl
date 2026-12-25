@@ -227,7 +227,8 @@ Stones stonesAt(vec2 uv, float size, float many, float footprint, Slant slant, b
         }
         // The ground's own view of it: the sky it hides, and the sun.
         float near = max(dot(q, q) - 1.0, 0.0);
-        s.bed *= 1.0 - 0.55 * exp(-2.2 * near);
+        // (Heaped stones are dark between them; one alone in trodden dust has a thin line round it.)
+        s.bed *= 1.0 - mix(0.26, 0.55, many) * exp(-mix(9.0, 2.2, many) * near);
         vec2  l    = vec2(dot(axis, slant.sun), axis.x * slant.sun.y - axis.y * slant.sun.x) / radii;
         float la   = dot(l, l) + flat_;
         float lb   = dot(q, l) - mid * flat_;
@@ -633,6 +634,14 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
             ground.slope *= 1.0 - on;
             ground.shade  = mix(ground.shade, 1.0, on);
             stony(uv, p, footprint, vec4(0.0, mix(0.30, 0.10, hollow), mix(0.95, 0.60, hollow * worn), 0.95) * on, ground);
+            // Grit, crumbs and scuffed places of every size, each until it is smaller than a pixel:
+            // between where the stones are drawn and where all of it is one colour there is still
+            // gravel to see.
+            float grit    = 0.80 * (evenNoise(uv / 0.026 + 3.0) - 0.5) * detail(footprint, 0.032) * smoothstep(0.002, 0.006, footprint) +
+                            0.50 * (evenNoise(uv / 0.071 + 13.0) - 0.5) * detail(footprint, 0.075) +
+                            0.20 * (evenNoise(uv / 0.19 + 29.0) - 0.5) * detail(footprint, 0.20) +
+                            0.10 * (hollow - 0.5);  // fine pale dust where the feet go
+            ground.albedo *= 1.0 + on * grit * mix(vec3(1.06, 1.0, 0.90), vec3(0.94, 1.0, 1.08), worn);
             // (Seedlings and crumbs of turf, thicker here and gone there, with no edge anywhere.)
             float sprouts = smoothstep(0.30, 0.02, abs(across) + 0.30 * (evenNoise(uv / 0.19 + 2.0) - 0.5)) *
                             smoothstep(0.46, 0.92, evenNoise(uv / 2.6) + 0.55 * (evenNoise(uv / 0.55 + 7.0) - 0.5));
