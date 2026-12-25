@@ -28,10 +28,12 @@ vec4 townGround(float z, float theta, float u, vec3 dx, vec3 dy)
         float around = mod(theta - origin.y + PI, 2.0 * PI) - PI;
         // A plan along a valley is (around, z); one running round the axis (w set) is (toward -z
         // along the floor, around), placed by its arc length u0 in x.
+        // A level plan over a floor that curves (w is 2) is (toward -z, around), placed by z.
         bool roundBand = origin.w > 0.5;
-        vec2 p  = roundBand ? vec2(origin.x - u, around * origin.z) : vec2(around * origin.z, z - origin.x);
-        vec2 gx = roundBand ? vec2(-dx.z, dx.x) : dx.xy;
-        vec2 gy = roundBand ? vec2(-dy.z, dy.x) : dy.xy;
+        bool level     = origin.w > 1.5;
+        vec2 p  = roundBand ? vec2(origin.x - (level ? z : u), around * origin.z) : vec2(around * origin.z, z - origin.x);
+        vec2 gx = roundBand ? vec2(level ? -dx.y : -dx.z, dx.x) : dx.xy;
+        vec2 gy = roundBand ? vec2(level ? -dy.y : -dy.z, dy.x) : dy.xy;
         if (p.x < area.x || p.y < area.y || p.x > area.z || p.y > area.w)
         {
             continue;

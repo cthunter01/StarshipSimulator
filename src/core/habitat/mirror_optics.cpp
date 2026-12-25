@@ -30,7 +30,8 @@ constexpr double kPolarMargin  = degreesToRadians(3.0);
 // this far across the tube toward dawn and dusk, by this share of how low the day's sun would be.
 constexpr double kHubTiltMost  = degreesToRadians(12.0);
 constexpr double kHubTiltShare = 0.3;
-constexpr double kWindowEdgeM  = 1.0;  // the light fades in over this much of the ceiling's glass
+constexpr double kTubeDigM     = 14.0;  // as TUBE_DIG in habitat.glsl
+constexpr double kWindowEdgeM  = 1.0;   // the light fades in over this much of the ceiling's glass
 
 Vec3d outward(double angle)
 {
@@ -181,7 +182,8 @@ double beamReach(const HabitatGeometry& geometry, const Vec3d& p, const SunBeam&
         const double      b     = (t * dt) + (p.z * dz);
         const double      c     = (t * t) + (p.z * p.z) - (a * a);
         const double      disc  = (b * b) - c;
-        if (c > 0.0 || disc < 0.0)
+        const double dug = t > 0.0 ? a + kTubeDigM : a;  // lakes and cuttings lie below its floor
+        if ((t * t) + (p.z * p.z) > dug * dug || disc < 0.0)
         {
             return 0.0;  // outside the tube: in a spoke, the hub or beyond
         }

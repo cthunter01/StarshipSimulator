@@ -173,11 +173,10 @@ void stony(vec2 uv, float footprint, float big, vec3 bed, inout Ground ground, f
 // nearest shore (m); depth: how far below the water level it lies (m).
 // The promenade along the windows: flagstones in staggered rows with a darker course now and then,
 // and a kerb where the grass begins. How much of it there is here, 0 to 1.
-const float PROMENADE_WIDTH = 22.0;
-
 float promenade(vec2 uv, float fromGlass, float footprint, inout vec3 albedo)
 {
-    float paved = clamp((PROMENADE_WIDTH - fromGlass) / max(footprint, 0.03) + 0.5, 0.0, 1.0);
+    float wide  = promenadeWidth();
+    float paved = clamp((wide - fromGlass) / max(footprint, 0.03) + 0.5, 0.0, 1.0);
     if (paved <= 0.0)
     {
         return 0.0;
@@ -195,7 +194,7 @@ float promenade(vec2 uv, float fromGlass, float footprint, inout vec3 albedo)
     // The darker course, every ninth row, and the kerb.
     float course = step(8.0, mod(cell.x, 9.0)) * detail(footprint, 2.0);
     stone *= 1.0 - 0.30 * course;
-    stone *= 1.0 - 0.22 * smoothstep(PROMENADE_WIDTH - 0.32, PROMENADE_WIDTH - 0.28, fromGlass) * detail(footprint, 0.4);
+    stone *= 1.0 - 0.22 * smoothstep(wide - 0.32, wide - 0.28, fromGlass) * detail(footprint, 0.4);
     albedo = mix(albedo, stone, paved);
     return paved;
 }
@@ -255,7 +254,8 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     float high  = smoothstep(90.0, 230.0, height + 70.0 * (broad - 0.5));
     vec3  alp   = mix(grass, vec3(0.092, 0.100, 0.052), high);
     color       = mix(color, alp, (1.0 - tilled) * high);
-    float bare  = smoothstep(0.50, 0.78, slope + 0.30 * (fbm3(p / 46.0) - 0.5) + 0.10 * high);
+    // (A floor that leans by itself, a sphere's or a torus's, keeps its turf on it.)
+    float bare  = smoothstep(0.50, 0.78, slope - 0.75 * floorLean(p) + 0.30 * (fbm3(p / 46.0) - 0.5) + 0.10 * high);
     if (bare > 0.0)
     {
         float strata = valueNoise3(vec3(p.xy / 60.0, p.z / 60.0) + vec3(0.0, 0.0, length(p.xy) / 5.5));

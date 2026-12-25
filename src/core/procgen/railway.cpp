@@ -31,10 +31,9 @@ constexpr double kStepM = 4.0;  // between points on the track: rails are straig
 constexpr double kMaxGrade      = 0.035;  // adhesion lines in the Alps take twice this
 constexpr double kPlatformGrade = 0.006;
 constexpr double kMaxCutM       = 8.0;
-constexpr double kMaxBankM      = 7.0;    // above that it goes on arches
-constexpr int    kIronPasses    = 420;    // of smoothing the land into what a line could follow
-constexpr int    kRoundPasses   = 70;     // and of rounding its corners into vertical curves
-constexpr double kTightestM     = 120.0;  // the smallest radius a curve is left with
+constexpr double kMaxBankM      = 7.0;  // above that it goes on arches
+constexpr int    kIronPasses    = 420;  // of smoothing the land into what a line could follow
+constexpr int    kRoundPasses   = 70;   // and of rounding its corners into vertical curves
 
 // Earthworks.
 constexpr double kFormationHalfM = 2.9;   // half the level strip the track lies on
@@ -67,6 +66,7 @@ constexpr double kRaisedFromM    = 3.3;  // where the ground behind the edge com
 
 // Trains.
 constexpr double kLineSpeedMS = 19.0;
+constexpr double kSpinShare   = 0.14;  // of the floor's own speed: weights change by a third
 constexpr double kSpeedUpMS2  = 0.75;
 constexpr double kSlowDownMS2 = 0.65;
 constexpr double kSideMS2     = 0.95;  // how hard a curve may push the passengers sideways
@@ -79,9 +79,9 @@ constexpr double kClockRoundS = 3600.0;  // the animation clock starts again aft
 struct Sounding
 {
     Vec2d  plan{0.0};
-    double ground    = 0.0;  // above the meridian profile, as is everything here
-    double water     = 0.0;  // the surface, where it is wet
-    bool   wet       = false;
+    double ground = 0.0;  // above the level of the floor at the band's middle, as all heights here
+    double water  = 0.0;  // the surface, where it is wet
+    bool   wet    = false;
     double curvature = 0.0;  // 1 / radius, positive to the left
     double low       = 0.0;  // the rail head may lie between these
     double high      = 0.0;
@@ -220,11 +220,12 @@ double curvatureAt(const std::vector<Vec2d>& route, const Vec2d& lap, std::size_
 /// Eases the route's tightest corners: each is cut a little, and what is either side of it with it,
 /// which takes the line a few metres off the drawn point rather than leave a curve no train could
 /// go round.
-void easeCorners(std::vector<Vec2d>& route, const Vec2d& lap)
+void easeCorners(std::vector<Vec2d>& route, const Vec2d& lap, double tightestM)
 {
-    constexpr std::ptrdiff_t kReach = 22;
-    const std::size_t        n      = route.size();
-    const auto               ease = [&](std::ptrdiff_t stride, const std::vector<double>& weight) {
+    const auto reach =
+        static_cast<std::ptrdiff_t>(std::clamp(std::round(22.0 * tightestM / 120.0), 9.0, 22.0));
+    const std::size_t n    = route.size();
+    const auto        ease = [&](std::ptrdiff_t stride, const std::vector<double>& weight) {
         std::vector<Vec2d> next = route;
         for (std::size_t i = 0; i < n; ++i)
         {
@@ -244,16 +245,16 @@ void easeCorners(std::vector<Vec2d>& route, const Vec2d& lap)
         bool                tight = false;
         for (std::size_t i = 0; i < n; ++i)
         {
-            if (std::abs(curvatureAt(route, lap, i)) < 1.0 / kTightestM)
+            if (std::abs(curvatureAt(route, lap, i)) < 1.0 / tightestM)
             {
                 continue;
             }
             tight = true;
-            for (std::ptrdiff_t k = -kReach; k <= kReach; ++k)
+            for (std::ptrdiff_t k = -reach; k <= reach; ++k)
             {
                 double& w = weight[wrapped(static_cast<std::ptrdiff_t>(i) + k, n)];
                 w         = std::max(w, 0.5 + (0.5 * std::cos(kPi * static_cast<double>(k) /
-                                                              static_cast<double>(kReach + 1))));
+                                                              static_cast<double>(reach + 1))));
             }
         }
         if (!tight)
@@ -395,12 +396,12 @@ std::vector<Sounding> soundRoute(const HabitatGeometry& geometry, const TerrainG
         Sounding&         s    = soundings[i];
         const SurfaceSpot spot = band.toSurface(route[i]);
         s.plan                 = route[i];
-        s.ground               = grid.groundHeight(spot.z, spot.theta);
-        s.wet                  = geometry.waterDepth(spot.z, spot.theta) > 0.0;
-        s.water                = geometry.waterLevelAt(spot.z);
-        s.curvature            = curvatureAt(route, lap, i);
-        s.low                  = s.ground + kFormationDropM - kMaxCutM;
-        s.high                 = s.ground + kFormationDropM + kMaxBankM;
+        s.ground    = grid.groundHeight(spot.z, spot.theta) + geometry.floorRiseAt(spot.z);
+        s.wet       = geometry.waterDepth(spot.z, spot.theta) > 0.0;
+        s.water     = kWaterLevelM;
+        s.curvature = curvatureAt(route, lap, i);
+        s.low       = s.ground + kFormationDropM - kMaxCutM;
+        s.high      = s.ground + kFormationDropM + kMaxBankM;
     }
     return soundings;
 }
@@ -584,12 +585,13 @@ void followLand(std::vector<Vec2d>& route, const Vec2d& lap, const HabitatGeomet
             {
                 continue;
             }
-            const Vec2d       p    = route[j * kStride] + (side * offset);
-            const SurfaceSpot spot = band.toSurface(p);
-            const double      above =
-                rail[j * kStride] - kFormationDropM - grid.groundHeight(spot.z, spot.theta);
-            const bool   wet = geometry.waterDepth(spot.z, spot.theta) > 0.0;
-            const double here =
+            const Vec2d       p     = route[j * kStride] + (side * offset);
+            const SurfaceSpot spot  = band.toSurface(p);
+            const double      above = rail[j * kStride] - kFormationDropM -
+                                      grid.groundHeight(spot.z, spot.theta) -
+                                      geometry.floorRiseAt(spot.z);
+            const bool        wet   = geometry.waterDepth(spot.z, spot.theta) > 0.0;
+            const double      here =
                 std::min(above * above, 400.0) + (wet ? 120.0 : 0.0) + (0.002 * offset * offset);
             for (int back = std::max(0, k - 2); back <= std::min(kAcross - 1, k + 2); ++back)
             {
@@ -950,19 +952,24 @@ TramLine planRailway(const HabitatGeometry& geometry, const TerrainGrid& grid, c
     line.drawn        = true;
     line.band         = band;
     line.carsPerTrain = railway.carsPerTrain;
-    line.topSpeed     = kLineSpeedMS;
+    // Running round the axis with the spin or against it makes everyone aboard heavier or lighter;
+    // in a small habitat it is that, and not the track, that sets the pace.
+    line.lineSpeedMS = band.axis == BandAxis::AROUND
+                           ? std::min(kLineSpeedMS, kSpinShare * geometry.omega() * band.radiusM)
+                           : kLineSpeedMS;
+    line.topSpeed    = line.lineSpeedMS;
     if (railway.route.size() < 3)
     {
         return line;
     }
     Vec2d              lap(0.0);
     std::vector<Vec2d> route = drawRoute(railway.route, band, lap);
-    easeCorners(route, lap);
+    easeCorners(route, lap, railway.tightestCurveM);
     respace(route, lap);
     for (int pass = 0; pass < 3; ++pass)
     {
         followLand(route, lap, geometry, grid, band, railway.route);
-        easeCorners(route, lap);
+        easeCorners(route, lap, railway.tightestCurveM);
         respace(route, lap);
     }
     const std::size_t n      = route.size();
@@ -1004,8 +1011,7 @@ TramLine planRailway(const HabitatGeometry& geometry, const TerrainGrid& grid, c
         const std::size_t k    = i % n;
         const Vec2d       plan = routeAt(route, lap, static_cast<std::ptrdiff_t>(i));
         const SurfaceSpot spot = band.toSurface(plan);
-        const double      base = geometry.profile().radiusAt(spot.z).value_or(geometry.radius());
-        const double      r    = base - height[k];
+        const double      r    = band.radiusM - height[k];
         const Vec3d       at(r * std::cos(spot.theta), r * std::sin(spot.theta), spot.z);
         along += i > 0 ? glm::distance(at, line.track.back().position) : 0.0;
         line.track.push_back({.position     = i < n ? at : line.track.front().position,
@@ -1127,7 +1133,8 @@ void gradeForRailway(TerrainGrid& grid, const TramLine& line)
                 {
                     continue;
                 }
-                const auto        natural = grid.height(at, static_cast<std::uint32_t>(r));
+                const double      rise    = grid.floorRiseAtRow(static_cast<std::uint32_t>(r));
+                const double      natural = grid.height(at, static_cast<std::uint32_t>(r)) + rise;
                 const TrackPoint& a       = line.track[on.index];
                 const TrackPoint& b       = line.track[on.index + 1];
                 const double      formation =
@@ -1141,8 +1148,7 @@ void gradeForRailway(TerrainGrid& grid, const TramLine& line)
                     nearestSegment(line, p, reach, false).distance < on.distance - 0.05;
                 const double run    = on.distance - (beyond ? 0.0 : shelf.widthM + spare);
                 double       height = earthwork(natural, formation + raised, run);
-                const double water  = grid.waterLevelAtRow(static_cast<std::uint32_t>(r));
-                if (natural < water)
+                if (natural < kWaterLevelM)
                 {
                     height = natural;  // nothing is tipped into the lake
                 }
@@ -1152,7 +1158,7 @@ void gradeForRailway(TerrainGrid& grid, const TramLine& line)
                 const double dug    = 1.0 - glm::smoothstep(0.02, 0.9, std::abs(height - natural));
                 changes.push_back({.column = at,
                                    .row    = static_cast<std::uint32_t>(r),
-                                   .height = height,
+                                   .height = height - rise,
                                    .woods  = std::min(beside, dug)});
             }
         }
@@ -1370,10 +1376,10 @@ void timeRailway(TramLine& line, const Settlements& settlements)
     // The lap divides the hour, so nothing jumps when the animation clock starts again, and there
     // is always a train somewhere near. The top speed is what makes it come out.
     const auto   lapS   = [&](double speed) { return timeLap(line, speed, 0.0).back().timeS; };
-    const double laps   = std::max(1.0, std::round(kClockRoundS / lapS(kLineSpeedMS)));
+    const double laps   = std::max(1.0, std::round(kClockRoundS / lapS(line.lineSpeedMS)));
     const double wanted = kClockRoundS / laps;
-    double       slow   = 0.6 * kLineSpeedMS;
-    double       fast   = 1.4 * kLineSpeedMS;
+    double       slow   = 0.6 * line.lineSpeedMS;
+    double       fast   = 1.4 * line.lineSpeedMS;
     for (int i = 0; i < 40; ++i)
     {
         const double middle                   = 0.5 * (slow + fast);

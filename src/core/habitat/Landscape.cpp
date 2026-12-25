@@ -97,30 +97,45 @@ double spineAt(const std::vector<Vec2d>& spine, double along)
 
 /// The same line with its corners rounded off. Where the lake lies across the band, the line would
 /// otherwise jump from one side of it to the other.
-double spineAcross(const std::vector<Vec2d>& spine, double along)
+double spineAcross(const std::vector<Vec2d>& spine, double along, double scale)
 {
-    constexpr int    kSamples = 8;  // to each side
-    constexpr double kReachM  = 200.0;
-    double           sum      = 0.0;
-    double           weights  = 0.0;
+    constexpr int kSamples = 8;  // to each side
+    const double  reachM   = 200.0 * scale;
+    double        sum      = 0.0;
+    double        weights  = 0.0;
     for (int i = -kSamples; i <= kSamples; ++i)
     {
         const double off    = static_cast<double>(i) / (kSamples + 1);
         const double weight = 1.0 - (off * off);
-        sum += weight * spineAt(spine, along + (off * kReachM));
+        sum += weight * spineAt(spine, along + (off * reachM));
         weights += weight;
     }
     return sum / weights;
+}
+
+/// How a drawn lake compares with the big ones: 1 for those, less for a pond, whose corners are
+/// rounder and whose bays are smaller in the same measure.
+double lakeScale(const LakeSpec& lake)
+{
+    constexpr double kFullSizeM = 180.0;  // from its middle to its nearer edge
+    Vec2d            reach(0.0);
+    for (const PlanStroke& s : lake.water)
+    {
+        reach = glm::max(reach, glm::max(glm::abs(Vec2d(s.x0, s.y0)) + s.r0,
+                                         glm::abs(Vec2d(s.x1, s.y1)) + s.r1));
+    }
+    return std::clamp(std::min(reach.x, reach.y) / kFullSizeM, 0.08, 1.0);
 }
 
 }  // namespace
 
 double drawnLakeDistance(const LakeSpec& lake, const Vec2d& local)
 {
-    double shore = strokesDistance(lake.water, local, 60.0);
+    const double scale = lakeScale(lake);
+    double       shore = strokesDistance(lake.water, local, 60.0 * scale);
     if (!lake.islands.empty())
     {
-        shore = std::max(shore, -strokesDistance(lake.islands, local, 18.0));
+        shore = std::max(shore, -strokesDistance(lake.islands, local, 18.0 * scale));
     }
     return shore;
 }
@@ -261,12 +276,15 @@ double Landscape::courseAngle(int valley, double z) const
         {
             continue;
         }
+        const double             scale = lakeScale(lake);
         const std::vector<Vec2d> spine = spineOf(lake);
         const double             along = z - lake.alongM;
         const double away = std::max({0.0, spine.front().y - along, along - spine.back().y});
-        across            = std::lerp(lake.acrossM + spineAcross(spine, along), across,
-                                      glm::smoothstep(100.0, 1700.0, away));
-        led               = true;
+        across            = std::lerp(
+            lake.acrossM + spineAcross(spine, along, scale), across,
+            glm::smoothstep(100.0 * scale,
+                            std::min(1700.0, 0.4 * (frame_.floorZMax - frame_.floorZMin)), away));
+        led = true;
     }
     return led ? middle + (across / frame_.radiusM) : meanderAngle(valley, z);
 }
@@ -488,6 +506,7 @@ void Landscape::placeDrawnLakes(const TerrainSpec& terrain)
         lake.valley = drawn.band;
         lake.plan   = Vec2d(drawn.acrossM, drawn.alongM);
         lake.drawn  = drawn;
+        lake.scale  = lakeScale(drawn);
         for (const PlanStroke& s : drawn.water)
         {
             lake.halfLengthM =
@@ -527,15 +546,18 @@ double Landscape::withIslands(double shore, const Lake& lake, const Vec2d& local
     {
         return shore;
     }
-    return std::max(shore,
-                    shoreDetail(lake, local) - strokesDistance(lake.drawn->islands, local, 18.0));
+    return std::max(shore, shoreDetail(lake, local) -
+                               strokesDistance(lake.drawn->islands, local, 18.0 * lake.scale));
 }
 
 double Landscape::shoreDetail(const Lake& lake, const Vec2d& local) const
 {
     // Bays and points tens of metres across, and the raggedness of the water's edge.
-    const double bays  = 9.0 * meander_.sample(Vec3d(local / 95.0, 21.5 + (lake.plan.y / 997.0)));
-    const double nicks = 2.2 * meander_.sample(Vec3d(local / 21.0, 33.5));
+    const double small = std::max(lake.scale, 0.35);
+    const double bays =
+        9.0 * lake.scale *
+        meander_.sample(Vec3d(local / (95.0 * lake.scale), 21.5 + (lake.plan.y / 997.0)));
+    const double nicks = 2.2 * small * small * meander_.sample(Vec3d(local / (21.0 * small), 33.5));
     return bays + nicks;
 }
 
@@ -559,7 +581,8 @@ double Landscape::aroundMeander(double alongM) const
     for (const LakeSpec& lake : drawnLakes_)
     {
         const double away = std::abs(std::remainder(alongM - lake.alongM, length));
-        across = std::lerp(lake.acrossM, across, glm::smoothstep(250.0, 0.22 * length, away));
+        across = std::lerp(lake.acrossM, across,
+                           glm::smoothstep(250.0 * lakeScale(lake), 0.22 * length, away));
     }
     return across;
 }

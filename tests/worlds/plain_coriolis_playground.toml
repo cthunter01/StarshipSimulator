@@ -1,0 +1,85 @@
+# StarshipSimulator habitat scenario
+format_version = 1
+generator_version = 4
+title = "Coriolis Playground"
+description = "A small 250 m radius cylinder spinning at almost 2 rpm. Same floor gravity as Earth, but Coriolis forces are 14 times stronger than in Island Three: throws curve and jumps drift visibly."
+
+# Spin axis +Z points at the Sun. Gravity comes from spin: omega^2 * radius.
+[habitat]
+type = "oneill_cylinder"
+radius_m = 250.0
+length_m = 800.0
+surface_gravity_g = 1.0
+strip_pairs = 3
+window_fraction = 0.4
+population_density_per_km2 = 3000.0
+
+[habitat.sunward_endcap]
+shape = "hemisphere"
+
+[habitat.antisunward_endcap]
+shape = "hemisphere"
+
+# 45 degrees puts the sun overhead; 90 is sunset.
+[habitat.mirrors]
+opening_angle_deg = 50.0
+reflectivity = 0.9
+
+# The counter-rotating partner cylinder, alongside (axis to axis).
+[habitat.partner]
+enabled = false
+separation_m = 80000.0
+
+[habitat.atmosphere]
+surface_pressure_kpa = 101.325
+temperature_k = 293.0
+
+[habitat.terrain]
+seed = 7
+hill_height_m = 3.0
+mountain_height_m = 6.0
+feature_size_m = 60.0
+river_width_m = 0.0
+lakes_per_valley = 1
+lake_radius_m = 20.0
+forest_cover = 0.2
+
+# Villages along the rivers and farmsteads in the fields.
+[habitat.settlements]
+towns_per_valley = 1
+town_radius_m = 60.0
+farms_per_valley = 1
+
+# Where the visit begins: on a band of land, along and across it from its middle.
+[start]
+band = 1
+along_m = 0.0
+across_m = 0.0
+heading_deg = 0.0
+
+# Where the habitat is and when the visit begins (UTC).
+# Locations: earth_moon_l4, earth_moon_l5, sun_earth_l4, sun_earth_l5, sun_mars_l4, sun_mars_l5
+[sky]
+location = "earth_moon_l5"
+start = "2045-06-15T09:00:00Z"
+utc_offset_hours = 0.0
+
+# The mirrors' daily swing (local time): 90 degrees at sunrise and sunset.
+[day]
+enabled = true
+day_length_hours = 14.0
+sunrise_hour = 6.0
+noon_angle_deg = 45.0
+night_angle_deg = 105.0
+
+# Weather: a low deck of cloud in this small cylinder.
+[climate]
+cloud_base_m = 95.0
+cloud_top_m = 150.0
+cloudiness = 0.4
+raininess = 0.3
+wind_speed_ms = 2.0
+mistiness = 0.5
+year_days = 40.0
+season_swing_hours = 1.5
+season_at_epoch = 0.153  # so the preset starts in early summer

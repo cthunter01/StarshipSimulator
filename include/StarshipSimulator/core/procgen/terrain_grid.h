@@ -76,6 +76,14 @@ struct TerrainGrid
     [[nodiscard]] double groundHeight(double z, double theta) const;
     /// The water's surface on a row, measured like the heights (kWaterLevelM on a level floor).
     [[nodiscard]] double waterLevelAtRow(std::uint32_t row) const;
+    /// How far the floor on a row has risen from the land's middle line (nothing where it is
+    /// level): HabitatGeometry::floorRiseAt.
+    [[nodiscard]] double floorRiseAtRow(std::uint32_t row) const
+    {
+        return kWaterLevelM - waterLevelAtRow(row);
+    }
+    /// How far from the axis the floor is at z, without the land on it.
+    [[nodiscard]] double floorRadius(double z) const;
 };
 
 /// Samples heights (and land cover) over the whole surface on all cores. Deterministic.

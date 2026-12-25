@@ -1,8 +1,9 @@
 # StarshipSimulator habitat scenario
 format_version = 1
-generator_version = 7
+generator_version = 9
+
 title = "Stanford Torus"
-description = "A wheel 1.8 km across turning once a minute, the NASA-Stanford design for ten thousand people (1975). The land runs 5.6 km round the bottom of a tube 130 m across and climbs its sides on either hand; the windows are in the ceiling, facing the hub, and six spokes lead up to it."
+description = "A wheel 1.8 km across turning once a minute, the NASA-Stanford design for ten thousand people (1975), in its spring. The land runs 5.6 km round the bottom of a tube 130 m across and climbs its sides on either hand, a town on its terraces above the Long Water, and rises ahead until the ceiling hides it; the windows are in the ceiling, facing the hub, and six spokes lead up to it."
 
 # The axis points at the ecliptic's pole, so the wheel never has to be turned to follow the Sun: a
 # mirror over the hub, turned once a year, sends the light down the axis onto a ring of mirrors round
@@ -24,16 +25,20 @@ ceiling_window_share = 0.333
 sections = 6
 shield_m = 1.7
 
-# The day schedule sets how far the louvres open: 45 degrees is full day, 90 dusk.
+# The day schedule sets how far the louvres open: 45 degrees is full day, 90 dusk. The ceiling's glass
+# scatters some of the light, and is the sky; looked at squarely it is thin enough to see the hub
+# through, and the far side of the wheel.
 [habitat.mirrors]
 opening_angle_deg = 50.0
 reflectivity = 0.9
+sky_glass = 0.9
 
 # Half an atmosphere, as the study chose: oxygen at nearly its sea-level pressure, less nitrogen,
 # so a lighter hull holds it in.
 [habitat.atmosphere]
 surface_pressure_kpa = 51.5
 temperature_k = 293.0
+aerosol_per_km = 0.06
 
 [habitat.terrain]
 seed = 1975
@@ -43,26 +48,148 @@ feature_size_m = 60.0
 river_width_m = 0.0
 lakes_per_valley = 2
 lake_radius_m = 12.0
-forest_cover = 0.25
+forest_cover = 0.3
+lake_depth_m = 2.6
+floodplain_m = 9.0
 
-# Villages beside the feet of the spokes, and farms between them, all the way round. No river:
-# the spokes come down on the bottom of the tube, the only place water could lie.
+# Shapes are strokes [x0, y0, r0, x1, y1, r1]: capsules, x across the land and y along it. The water lies
+# level, so where the floor climbs away from the middle of the tube the lakes are dug into it.
+# The Long Water, winding between the town and the railway.
+[[habitat.terrain.lakes]]
+along_m = 450.0
+across_m = -4.0
+water = [[10, -94, 14, 4, -60, 20], [4, -60, 20, -2, -10, 21], [-2, -10, 21, -14, 48, 16], [-14, 48, 16, -13, 100, 12], [-13, 100, 12, 3, 148, 14]]
+islands = []
+
+# The Stepping Stones: five islets in a row down the middle of a pool, seen up the curve of the ring.
+[[habitat.terrain.lakes]]
+along_m = 1130.0
+across_m = 0.0
+water = [[2, -66, 20, -2, 0, 24], [-2, 0, 24, 2, 66, 20]]
+islands = [[-5, -58, 4.2, -5, -57, 4.2], [5, -29, 4.2, 5, -28, 4.2], [-4, 0, 4.2, -4, 1, 4.2], [6, 29, 4.2, 6, 30, 4.2], [-3, 58, 4.2, -3, 59, 4.2]]
+
+[[habitat.terrain.lakes]]
+along_m = -1420.0
+across_m = 4.0
+water = [[-5, -26, 11, 5, 22, 14]]
+islands = []
+
+[[habitat.terrain.lakes]]
+along_m = 2300.0
+across_m = -3.0
+water = [[-5, -26, 11, 5, 22, 14]]
+islands = []
+
+# Ground kept open: about the first view, and between the water and the town.
+[[habitat.terrain.glades]]
+along_m = 326.0
+across_m = -13.0
+radius_m = 14.0
+
+[[habitat.terrain.glades]]
+along_m = 464.0
+across_m = 8.0
+radius_m = 14.0
+
+[[habitat.terrain.glades]]
+along_m = 350.0
+across_m = 26.0
+radius_m = 18.0
+
+[[habitat.terrain.glades]]
+along_m = 380.0
+across_m = -24.0
+radius_m = 14.0
+
+[[habitat.terrain.glades]]
+along_m = 1232.0
+across_m = 6.0
+radius_m = 12.0
+
+# Trees that frame the first view.
+[[habitat.terrain.trees]]
+along_m = 339.0
+across_m = -22.0
+species = "birch"
+height_m = 11.0
+turn_deg = 70.0
+
+[[habitat.terrain.trees]]
+along_m = 339.0
+across_m = 25.0
+species = "willow"
+height_m = 7.0
+turn_deg = 120.0
+
+# Towns on the terraces, and farmsteads between them.
 [habitat.settlements]
-towns_per_valley = 3
-town_radius_m = 90.0
-farms_per_valley = 6
+towns_per_valley = 0
+town_radius_m = 80.0
+farms_per_valley = 8
 
-# Where the visit begins: on the land, along it (round the axis) and across it.
+[[habitat.settlements.towns]]
+along_m = 524.0
+across_m = 21.0
+heading_deg = 0.0
+half_length_m = 78.0
+half_width_m = 26.0
+landing_along_m = 488.0
+landing_across_m = 6.0
+
+[[habitat.settlements.towns]]
+along_m = 1012.0
+across_m = 20.0
+heading_deg = 0.0
+half_length_m = 54.0
+half_width_m = 25.0
+
+[[habitat.settlements.towns]]
+along_m = 1310.0
+across_m = 20.0
+heading_deg = 0.0
+half_length_m = 50.0
+half_width_m = 25.0
+
+[[habitat.settlements.towns]]
+along_m = -420.0
+across_m = -21.0
+heading_deg = 0.0
+half_length_m = 70.0
+half_width_m = 25.0
+
+[[habitat.settlements.towns]]
+along_m = -1420.0
+across_m = -21.0
+heading_deg = 0.0
+half_length_m = 60.0
+half_width_m = 25.0
+
+[[habitat.settlements.towns]]
+along_m = 2140.0
+across_m = -21.0
+heading_deg = 0.0
+half_length_m = 70.0
+half_width_m = 25.0
+
+# A railway once round, along the foot of the terraces, changing sides over the Long Water on arches.
+[habitat.railway]
+route = [[30, -2600], [30, -1900], [31, -1200], [30, -600], [30, 0], [30, 220], [29, 322], [0, 408], [-31, 494], [-32, 580], [-31, 760], [-31, 1000], [-32, 1130], [-31, 1300], [-20, 1420], [16, 1560], [30, 1660], [30, 2000], [30, 2600]]
+train_passes_at_s = 9.0
+show_along_m = 408.0
+cars_per_train = 2
+tightest_curve_m = 95.0
+
 [start]
 band = 0
-along_m = 0.0
-across_m = 10.0
+along_m = 326.0
+across_m = -13.0
 heading_deg = 0.0
 
 # Where the habitat is and when the visit begins (UTC).
+# Locations: earth_moon_l4, earth_moon_l5, sun_earth_l4, sun_earth_l5, sun_mars_l4, sun_mars_l5
 [sky]
 location = "earth_moon_l5"
-start = "2045-06-15T09:00:00Z"
+start = "2045-06-15T11:00:00Z"
 utc_offset_hours = 0.0
 
 # The louvres' daily swing (local time): 90 degrees at sunrise and sunset.
@@ -73,7 +200,7 @@ sunrise_hour = 6.0
 noon_angle_deg = 45.0
 night_angle_deg = 105.0
 
-# Weather: no cloud forms under a ceiling 130 m up; only a morning mist over the water.
+# Weather: no cloud forms under a ceiling 130 m up; only a morning mist over the water. Spring.
 [climate]
 cloud_base_m = 50.0
 cloud_top_m = 102.0
@@ -83,4 +210,75 @@ wind_speed_ms = 1.0
 mistiness = 0.4
 year_days = 40.0
 season_swing_hours = 1.5
-season_at_epoch = 0.153
+season_at_epoch = 0.971
+
+# The views worth coming back to: the number keys, or --view NAME.
+[[bookmarks]]
+name = "shore"
+caption = "The Long Water, in spring. The land goes on up ahead: follow it with your eyes."
+along_m = 326.0
+across_m = -13.0
+heading_deg = 10.0
+pitch_deg = 8.0
+fov_deg = 62.0
+local_hour = 11.0
+weather = "clear"
+visit_s = 4.0
+
+[[bookmarks]]
+name = "reveal"
+caption = "The same place, looking up the ring: the Stepping Stones, on the slope of the sky. You can go there."
+along_m = 326.0
+across_m = -13.0
+heading_deg = 1.1
+pitch_deg = 22.5
+fov_deg = 34.0
+local_hour = 11.0
+weather = "clear"
+visit_s = 18.0
+
+[[bookmarks]]
+name = "other_shore"
+caption = "Beyond the Stepping Stones, looking back round the ring at where you started."
+along_m = 1232.0
+across_m = 6.0
+heading_deg = -179.2
+pitch_deg = 21.9
+fov_deg = 36.0
+local_hour = 11.0
+weather = "clear"
+visit_s = 60.0
+
+[[bookmarks]]
+name = "crossing"
+caption = "Under the ceiling, half way: the land falls away behind as it rises ahead."
+along_m = 690.0
+across_m = 0.0
+above_m = 88.0
+heading_deg = 0.0
+pitch_deg = 2.0
+fov_deg = 80.0
+local_hour = 11.0
+weather = "clear"
+visit_s = 36.0
+
+[[bookmarks]]
+name = "blue_hour"
+caption = "The same shore as the light goes, and the lamps come on up the ring."
+along_m = 326.0
+across_m = -13.0
+heading_deg = 10.0
+pitch_deg = 11.0
+fov_deg = 64.0
+local_hour = 20.3
+weather = "clear"
+visit_s = 4.0
+
+# The crossing on the J key.
+[journey]
+from = "shore"
+to = "other_shore"
+from_landmark_along_m = 450.0
+from_landmark_across_m = -4.0
+to_landmark_along_m = 1130.0
+to_landmark_across_m = 0.0

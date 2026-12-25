@@ -60,6 +60,7 @@ struct Lake
     Vec2d  plan{0.0};          // its centre on the band's plan (drawn, or on a band running round)
     // A lake drawn in the habitat's file: its shape, instead of the ellipse.
     std::optional<LakeSpec> drawn;
+    double                  scale = 1.0;  // how a drawn one compares with the big ones
 };
 
 /// Signed distance (m) from a point on a drawn lake's own plan to its shore, negative in the water.

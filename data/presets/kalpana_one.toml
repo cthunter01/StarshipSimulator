@@ -1,11 +1,12 @@
 # StarshipSimulator habitat scenario
 format_version = 1
-generator_version = 5
-title = "Kalpana One"
-description = "A short cylinder 500 m across and 325 m long, turning at 1.9 rpm (Globus and others, 2007). It has no windows along its sides: sunlight comes in through the glass at both ends, and the land runs once round inside, a loop of fields, woods and three villages 1.6 km long."
+generator_version = 9
 
-# Kalpana One's axis points at the ecliptic pole, not the Sun: mirrors outside each glass end cap
-# throw the sunlight in, and shutters close them at night. Gravity comes from spin: omega^2 * radius.
+title = "Kalpana One"
+description = "A short cylinder 500 m across and 325 m long, turning at 1.9 rpm (Globus and others, 2007). It has no windows along its sides: sunlight comes in through the glass at both ends, and the land runs once round inside, a loop 1.6 km long with a town on a hill and two small lakes, the Crescent and, right overhead, the Ring."
+
+# Kalpana One's axis points at the ecliptic pole, not the Sun: mirrors outside the glass ends throw the
+# sunlight in, and shutters close them at night. Gravity comes from spin: omega^2 * radius.
 [habitat]
 type = "kalpana_cylinder"
 radius_m = 250.0
@@ -13,10 +14,14 @@ length_m = 325.0
 surface_gravity_g = 1.0
 population_density_per_km2 = 5900.0
 
-# The day schedule sets how far the shutters open: 45 degrees is full day, 90 dusk.
+# The day schedule sets how far the shutters open: 45 degrees is full day, 90 dusk. Most of the light
+# comes through the +Z end, so the shadows fall one way; the glass scatters some of it, and is the sky.
 [habitat.mirrors]
 opening_angle_deg = 50.0
 reflectivity = 0.9
+far_end_share = 0.12
+highest_sun_deg = 58.0
+sky_glass = 1.0
 
 [habitat.partner]
 enabled = false
@@ -25,6 +30,7 @@ separation_m = 80000.0
 [habitat.atmosphere]
 surface_pressure_kpa = 101.325
 temperature_k = 293.0
+aerosol_per_km = 0.05
 
 [habitat.terrain]
 seed = 11
@@ -34,20 +40,123 @@ feature_size_m = 60.0
 river_width_m = 7.0
 lakes_per_valley = 2
 lake_radius_m = 28.0
-forest_cover = 0.25
+forest_cover = 0.3
+lake_depth_m = 3.0
+floodplain_m = 16.0
+rim_height_m = 24.0
+rim_width_m = 62.0
 
-# Villages along the river and farmsteads in the fields, all the way round.
-[habitat.settlements]
-towns_per_valley = 3
-town_radius_m = 75.0
-farms_per_valley = 6
-
-# Where the visit begins: on the band of land, along it (round the axis) and across it.
-[start]
-band = 0
+# Shapes are strokes [x0, y0, r0, x1, y1, r1]: capsules, x across the land and y along it.
+# The Crescent: a bow of water, open toward the start of the visit.
+[[habitat.terrain.lakes]]
 along_m = 0.0
 across_m = 0.0
+water = [[57.1, -52.5, 8.5, 55.6, -11.5, 16], [55.6, -11.5, 16, 31.8, 16.9, 23], [31.8, 16.9, 23, 0.0, 26.0, 26], [0.0, 26.0, 26, -31.8, 16.9, 23], [-31.8, 16.9, 23, -55.6, -11.5, 16], [-55.6, -11.5, 16, -57.1, -52.5, 8.5]]
+islands = []
+
+# The Ring, half way round: round water about a round island, five hundred metres overhead.
+[[habitat.terrain.lakes]]
+along_m = -765.0
+across_m = -22.0
+water = [[0, -3, 47, 0, 3, 47]]
+islands = [[-1, -1, 19, 1, 1, 19]]
+
+# The hill the town climbs, and one behind the Ring.
+[[habitat.terrain.hills]]
+along_m = 78.0
+across_m = 112.0
+half_along_m = 120.0
+half_across_m = 74.0
+height_m = 22.0
+
+[[habitat.terrain.hills]]
+along_m = -742.0
+across_m = 104.0
+half_along_m = 105.0
+half_across_m = 70.0
+height_m = 16.0
+
+# Ground kept open: about the first view, and between the water and the town.
+[[habitat.terrain.glades]]
+along_m = -66.0
+across_m = 16.0
+radius_m = 20.0
+
+[[habitat.terrain.glades]]
+along_m = -30.0
+across_m = 12.0
+radius_m = 30.0
+
+[[habitat.terrain.glades]]
+along_m = 20.0
+across_m = 55.0
+radius_m = 34.0
+
+[[habitat.terrain.glades]]
+along_m = -698.0
+across_m = -14.0
+radius_m = 16.0
+
+# Trees that frame the first view.
+[[habitat.terrain.trees]]
+along_m = -53.0
+across_m = 5.5
+species = "birch"
+height_m = 12.0
+turn_deg = 70.0
+
+[[habitat.terrain.trees]]
+along_m = -49.5
+across_m = 3.2
+species = "birch"
+height_m = 9.5
+turn_deg = 200.0
+
+[[habitat.terrain.trees]]
+along_m = -51.0
+across_m = 32.0
+species = "willow"
+height_m = 7.5
+turn_deg = 120.0
+
+# Two towns drawn, a village where there is room, and farmsteads in the fields.
+[habitat.settlements]
+towns_per_valley = 3
+town_radius_m = 62.0
+farms_per_valley = 7
+
+[[habitat.settlements.towns]]
+along_m = 58.0
+across_m = 86.0
 heading_deg = 0.0
+half_length_m = 88.0
+half_width_m = 46.0
+landing_along_m = 22.0
+landing_across_m = 50.0
+
+[[habitat.settlements.towns]]
+along_m = -742.0
+across_m = 62.0
+heading_deg = 0.0
+half_length_m = 62.0
+half_width_m = 36.0
+landing_along_m = -750.0
+landing_across_m = 24.0
+
+# A light railway once round, over the Crescent on arches. It runs slowly: with the spin or against
+# it, anything faster would change what everyone aboard weighs.
+[habitat.railway]
+route = [[28, -330], [14, -170], [4, -60], [2, 26], [12, 80], [34, 150], [48, 260], [44, 420], [38, 560], [30, 700], [34, -760], [38, -640], [40, -480]]
+train_passes_at_s = 9.0
+show_along_m = 20.0
+cars_per_train = 2
+tightest_curve_m = 90.0
+
+[start]
+band = 0
+along_m = -66.0
+across_m = 16.0
+heading_deg = 8.0
 
 # Where the habitat is and when the visit begins (UTC).
 # Locations: earth_moon_l4, earth_moon_l5, sun_earth_l4, sun_earth_l5, sun_mars_l4, sun_mars_l5
@@ -64,14 +173,115 @@ sunrise_hour = 6.0
 noon_angle_deg = 45.0
 night_angle_deg = 105.0
 
-# Weather: a low deck of cloud, as in any cylinder this small.
+# Weather: a low deck of small clouds, as in any cylinder this small.
 [climate]
 cloud_base_m = 95.0
 cloud_top_m = 150.0
-cloudiness = 0.35
+cloudiness = 0.32
 raininess = 0.3
 wind_speed_ms = 2.0
 mistiness = 0.5
 year_days = 40.0
 season_swing_hours = 1.5
 season_at_epoch = 0.153  # so the preset starts in early summer
+cloud_wind_ms = 1.6
+
+# Clouds put where they do something: open air between the two lakes, and heaps beside it.
+[[climate.clouds]]
+along_m = -85.0
+across_m = 0.0
+half_along_m = 185.0
+half_across_m = 90.0
+amount = -1.0
+
+[[climate.clouds]]
+along_m = -745.0
+across_m = -10.0
+half_along_m = 185.0
+half_across_m = 90.0
+amount = -1.0
+
+[[climate.clouds]]
+along_m = 190.0
+across_m = 40.0
+half_along_m = 70.0
+half_across_m = 70.0
+amount = 0.5
+
+[[climate.clouds]]
+along_m = -420.0
+across_m = 40.0
+half_along_m = 80.0
+half_across_m = 70.0
+amount = 0.5
+
+# The views worth coming back to: the number keys, or --view NAME.
+[[bookmarks]]
+name = "shore"
+caption = "The Crescent, at nine in the morning. Now look up."
+along_m = -66.0
+across_m = 16.0
+heading_deg = 9.0
+pitch_deg = 6.0
+fov_deg = 60.0
+local_hour = 9.0
+weather = "fair"
+visit_s = 4.0
+
+[[bookmarks]]
+name = "reveal"
+caption = "The same place, looking up: the Ring, five hundred metres overhead. You can go there."
+along_m = -66.0
+across_m = 16.0
+heading_deg = -155.8
+pitch_deg = 76.1
+fov_deg = 52.0
+local_hour = 9.0
+weather = "fair"
+visit_s = 18.0
+
+[[bookmarks]]
+name = "other_shore"
+caption = "The shore of the Ring, looking back at where you started."
+along_m = -698.0
+across_m = -14.0
+heading_deg = 10.4
+pitch_deg = 78.0
+fov_deg = 44.0
+local_hour = 9.0
+weather = "fair"
+visit_s = 60.0
+
+[[bookmarks]]
+name = "crossing"
+caption = "By the axis, where nothing weighs anything: the whole of the land, once round."
+along_m = -390.0
+across_m = 120.0
+above_m = 215.0
+heading_deg = -90.0
+pitch_deg = 0.0
+fov_deg = 80.0
+local_hour = 9.0
+weather = "fair"
+visit_s = 36.0
+
+[[bookmarks]]
+name = "blue_hour"
+caption = "The same shore as the light goes, and the lamps come on all the way round."
+along_m = -66.0
+across_m = 16.0
+heading_deg = 12.0
+pitch_deg = 14.0
+fov_deg = 64.0
+local_hour = 20.9
+weather = "fair"
+visit_s = 4.0
+
+# The crossing on the J key.
+[journey]
+from = "shore"
+to = "other_shore"
+from_landmark_along_m = 18.0
+from_landmark_across_m = 0.0
+to_landmark_along_m = -765.0
+to_landmark_across_m = -22.0

@@ -46,7 +46,8 @@ void main()
     for (int k = 0; k < 72 && t < 0.98 * distance; ++k)
     {
         vec3 q = p + toward * t;
-        if (q.z <= landscape.extent.x || q.z >= landscape.extent.y || (torusTube() && !inTube(q)))
+        if (q.z <= landscape.extent.x || q.z >= landscape.extent.y || (torusTube() && !inTube(q)) ||
+            pastAxis(q, toward))
         {
             break;
         }

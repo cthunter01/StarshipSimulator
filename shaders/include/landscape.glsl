@@ -49,6 +49,10 @@ float terrainShadow(sampler2D heightMap, sampler2D profileMap, sampler2D arcMap,
         {
             break;  // out through an end of the habitat
         }
+        if (pastAxis(q, towardSun))
+        {
+            break;
+        }
         if (torusTube() && !inTube(q))
         {
             break;  // up through a torus's ceiling (which shades it or not: beamAperture)

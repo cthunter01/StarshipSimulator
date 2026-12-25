@@ -158,6 +158,14 @@ double TerrainGrid::waterLevelAtRow(std::uint32_t row) const
     return kWaterLevelM + (static_cast<double>(profile[row].y) - waterDatumRadius);
 }
 
+double TerrainGrid::floorRadius(double z) const
+{
+    const double row = std::clamp(cellAt(z, 0.0).y, 0.0, static_cast<double>(layout.cells));
+    const auto   at  = std::min(static_cast<std::size_t>(row), profile.size() - 2);
+    return std::lerp(static_cast<double>(profile[at].y), static_cast<double>(profile[at + 1].y),
+                     row - static_cast<double>(at));
+}
+
 double TerrainGrid::groundHeight(double z, double theta) const
 {
     const Vec2d cell = cellAt(z, theta);

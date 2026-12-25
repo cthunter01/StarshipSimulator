@@ -511,8 +511,8 @@ void readDrawnTowns(TableReader& settlements, SettlementSpec& spec,
 void readRailway(const toml::table& table, RailwaySpec& spec, std::optional<ScenarioError>& error)
 {
     TableReader reader(table, "habitat.railway", error);
-    reader.allowOnly(
-        {"band", "route", "train_passes_at_s", "show_along_m", "show_across_m", "cars_per_train"});
+    reader.allowOnly({"band", "route", "train_passes_at_s", "show_along_m", "show_across_m",
+                      "cars_per_train", "tightest_curve_m"});
     reader.read("band", spec.band);
     for (const std::vector<double>& row : reader.rows("route", 2))
     {
@@ -525,6 +525,7 @@ void readRailway(const toml::table& table, RailwaySpec& spec, std::optional<Scen
         reader.read("show_across_m", spec.showAcrossM.emplace());
     }
     reader.read("cars_per_train", spec.carsPerTrain);
+    reader.read("tightest_curve_m", spec.tightestCurveM);
 }
 
 /// One railway, or a list of them: [habitat.railway] or [[habitat.railway]].
@@ -1153,6 +1154,10 @@ void writeTownsAndRailway(std::string& out, const HabitatSpec& spec)
             spec.railways.size() > 1 ? "[[habitat.railway]]" : "[habitat.railway]",
             bandLine(railway.band), route, number(railway.trainPassesAtS),
             number(railway.showAlongM), railway.carsPerTrain);
+        if (railway.tightestCurveM != RailwaySpec{}.tightestCurveM)
+        {
+            out += std::format("tightest_curve_m = {}\n", number(railway.tightestCurveM));
+        }
         if (railway.showAcrossM)
         {
             out += std::format("show_across_m = {}\n", number(*railway.showAcrossM));

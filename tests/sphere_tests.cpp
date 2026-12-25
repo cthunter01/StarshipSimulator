@@ -40,7 +40,7 @@ constexpr double kRadius = 250.0;
 HabitatSpec islandOne()
 {
     const auto scenario =
-        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_DATA_DIR) / "presets" / "island_one.toml");
+        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_TEST_WORLDS_DIR) / "plain_island_one.toml");
     EXPECT_TRUE(scenario.has_value()) << scenario.error().describe();
     return scenario ? scenario->habitat : HabitatSpec{};
 }

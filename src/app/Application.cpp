@@ -1098,11 +1098,14 @@ void Application::holdWeather(std::string_view name)
 {
     const Weather held        = weatherNamed(name).value_or(Weather{});
     hudSettings_.forceWeather = true;
-    hudSettings_.cloudCover   = static_cast<float>(held.cloudCover);
-    hudSettings_.rain         = static_cast<float>(held.rain);
-    hudSettings_.wetness      = static_cast<float>(held.wetness);
-    hudSettings_.mist         = static_cast<float>(held.mist);
-    hudSettings_.windSpeedMS  = static_cast<float>(held.windAlongMS);
+    // Under a torus's ceiling no cloud forms, whatever the weather is called.
+    const bool cloudless =
+        scenario_.habitat.kind == HabitatKind::STANFORD_TORUS && scenario_.climate.cloudiness <= 0;
+    hudSettings_.cloudCover  = cloudless ? 0.0F : static_cast<float>(held.cloudCover);
+    hudSettings_.rain        = static_cast<float>(held.rain);
+    hudSettings_.wetness     = static_cast<float>(held.wetness);
+    hudSettings_.mist        = static_cast<float>(held.mist);
+    hudSettings_.windSpeedMS = static_cast<float>(held.windAlongMS);
 }
 
 void Application::applyBookmark(const Bookmark& mark)
@@ -2117,8 +2120,14 @@ void Application::startJourney(double seconds)
     };
     touring_.reset();
     applyBookmark(from);  // its hour, its weather
+    std::optional<JourneyTube> tube;
+    if (const auto& torus = geometry_->enclosure().torus())
+    {
+        tube =
+            JourneyTube{.centreRadiusM = torus->centreRadiusM, .tubeRadiusM = torus->tubeRadiusM};
+    }
     journey_.emplace(end(from, scenario_.journey->fromLandmark),
-                     end(to, scenario_.journey->toLandmark));
+                     end(to, scenario_.journey->toLandmark), JourneyPace{}, tube);
     journeySeconds_   = seconds;
     animationSeconds_ = seconds;  // the train is on its way as the journey begins
     stepJourney(0.0);

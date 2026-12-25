@@ -1,8 +1,9 @@
 # StarshipSimulator habitat scenario
 format_version = 1
-generator_version = 6
+generator_version = 9
+
 title = "Island One"
-description = "A sphere 500 m across turning at 1.9 rpm, O'Neill's first design for ten thousand people (1975-76). A belt of land 300 m wide runs round the equator, 1.6 km round, and the ground climbs toward the poles on either hand; the polar caps are glass, and mirrors outside them throw the sunlight in."
+description = "A sphere 500 m across turning at 1.9 rpm, O'Neill's first design for ten thousand people (1975-76), in its autumn. A belt of land 300 m wide runs round the equator, 1.6 km round, with a lake shaped like a swan's neck and one with three islets overhead; the ground climbs toward the poles on either hand, where the caps are glass and mirrors throw the sunlight in."
 
 # The axis points at the Sun. Mirrors outside each polar window fold the light in over the pole, never
 # lower than half the window's latitude, or the valley floor would go dark; shutters close them at night.
@@ -17,14 +18,18 @@ population_density_per_km2 = 22200.0
 land_latitude_deg = 35.0
 window_latitude_deg = 55.0
 
-# The day schedule sets how far the shutters open: 45 degrees is full day, 90 dusk.
+# The day schedule sets how far the shutters open: 45 degrees is full day, 90 dusk. Most of the light
+# comes in over the +Z pole, so the shadows fall one way; the glass scatters some of it, and is the sky.
 [habitat.mirrors]
 opening_angle_deg = 50.0
 reflectivity = 0.9
+far_end_share = 0.3
+sky_glass = 1.0
 
 [habitat.atmosphere]
 surface_pressure_kpa = 101.325
 temperature_k = 293.0
+aerosol_per_km = 0.05
 
 [habitat.terrain]
 seed = 17
@@ -34,26 +39,106 @@ feature_size_m = 60.0
 river_width_m = 7.0
 lakes_per_valley = 2
 lake_radius_m = 25.0
-forest_cover = 0.3
+forest_cover = 0.36
+lake_depth_m = 3.0
+floodplain_m = 18.0
 
-# Villages beside the river on the lower slopes, farms above them, all the way round.
-[habitat.settlements]
-towns_per_valley = 3
-town_radius_m = 70.0
-farms_per_valley = 6
-
-# Where the visit begins: on the equator, along the band (round the axis) and across it.
-[start]
-band = 0
+# Shapes are strokes [x0, y0, r0, x1, y1, r1]: capsules, x across the land and y along it. The water lies
+# level, so where the floor climbs away from the equator the lakes are dug into it.
+# The Swan: a double curve like a neck and a breast.
+[[habitat.terrain.lakes]]
 along_m = 0.0
 across_m = 0.0
+water = [[-24, -80, 12, 12, -62, 18], [12, -62, 18, 24, -32, 20], [24, -32, 20, -2, 2, 24], [-2, 2, 24, -30, 32, 20], [-30, 32, 20, -16, 62, 18], [-16, 62, 18, 18, 78, 11]]
+islands = []
+
+# The Three Islets, half way round and so straight overhead.
+[[habitat.terrain.lakes]]
+along_m = -770.0
+across_m = -4.0
+water = [[6, -42, 31, -6, 42, 33]]
+islands = [[5, -38, 8, 5, -37, 8], [0, 0, 10, 0, 1, 10], [-5, 38, 8, -5, 39, 8]]
+
+# Ground kept open: about the first view, and between the water and the town.
+[[habitat.terrain.glades]]
+along_m = -117.0
+across_m = -29.0
+radius_m = 20.0
+
+[[habitat.terrain.glades]]
+along_m = -95.0
+across_m = 10.0
+radius_m = 18.0
+
+[[habitat.terrain.glades]]
+along_m = 0.0
+across_m = 56.0
+radius_m = 30.0
+
+[[habitat.terrain.glades]]
+along_m = -690.0
+across_m = -30.0
+radius_m = 16.0
+
+# Trees that frame the first view.
+[[habitat.terrain.trees]]
+along_m = -103.0
+across_m = -37.5
+species = "birch"
+height_m = 12.0
+turn_deg = 70.0
+
+[[habitat.terrain.trees]]
+along_m = -98.5
+across_m = -39.0
+species = "birch"
+height_m = 9.5
+turn_deg = 200.0
+
+# Two towns drawn on the slopes, a village where there is room, and farmsteads in the fields.
+[habitat.settlements]
+towns_per_valley = 3
+town_radius_m = 60.0
+farms_per_valley = 6
+
+[[habitat.settlements.towns]]
+along_m = 30.0
+across_m = 78.0
 heading_deg = 0.0
+half_length_m = 86.0
+half_width_m = 48.0
+landing_along_m = -26.0
+landing_across_m = 46.0
+
+[[habitat.settlements.towns]]
+along_m = -700.0
+across_m = 84.0
+heading_deg = 0.0
+half_length_m = 60.0
+half_width_m = 34.0
+landing_along_m = -735.0
+landing_across_m = 24.0
+
+# A light railway once round, over the Swan on arches. It runs slowly: with the spin or against it,
+# anything faster would change what everyone aboard weighs.
+[habitat.railway]
+route = [[-46, -330], [-44, -200], [-46, -90], [-34, -36], [-2, 3], [28, 44], [40, 110], [46, 220], [44, 380], [54, 540], [56, 680], [56, -770], [54, -640], [10, -520], [-34, -430]]
+train_passes_at_s = 9.0
+show_along_m = 0.0
+cars_per_train = 2
+tightest_curve_m = 80.0
+
+[start]
+band = 0
+along_m = -117.0
+across_m = -29.0
+heading_deg = 8.0
 
 # Where the habitat is and when the visit begins (UTC).
 # Locations: earth_moon_l4, earth_moon_l5, sun_earth_l4, sun_earth_l5, sun_mars_l4, sun_mars_l5
 [sky]
 location = "earth_moon_l5"
-start = "2045-06-15T09:00:00Z"
+start = "2045-06-15T15:00:00Z"
 utc_offset_hours = 0.0
 
 # The shutters' daily swing (local time): 90 degrees at sunrise and sunset.
@@ -64,14 +149,115 @@ sunrise_hour = 6.0
 noon_angle_deg = 45.0
 night_angle_deg = 105.0
 
-# Weather: a low deck of cloud, as in any habitat this small.
+# Weather: a low deck of small clouds, as in any habitat this small, and the first days of autumn.
 [climate]
 cloud_base_m = 95.0
 cloud_top_m = 150.0
-cloudiness = 0.35
+cloudiness = 0.12
 raininess = 0.3
 wind_speed_ms = 2.0
 mistiness = 0.5
 year_days = 40.0
 season_swing_hours = 1.5
-season_at_epoch = 0.153  # so the preset starts in early summer
+season_at_epoch = 0.3869
+cloud_wind_ms = 1.4
+
+# Clouds put where they do something: open air between the two lakes, and heaps beside it.
+[[climate.clouds]]
+along_m = -85.0
+across_m = -15.0
+half_along_m = 200.0
+half_across_m = 120.0
+amount = -1.0
+
+[[climate.clouds]]
+along_m = -745.0
+across_m = -5.0
+half_along_m = 190.0
+half_across_m = 120.0
+amount = -1.0
+
+[[climate.clouds]]
+along_m = 150.0
+across_m = 60.0
+half_along_m = 70.0
+half_across_m = 50.0
+amount = 0.5
+
+[[climate.clouds]]
+along_m = -560.0
+across_m = 60.0
+half_along_m = 80.0
+half_across_m = 50.0
+amount = 0.5
+
+# The views worth coming back to: the number keys, or --view NAME.
+[[bookmarks]]
+name = "shore"
+caption = "The Swan, on an autumn afternoon. Now look up."
+along_m = -117.0
+across_m = -29.0
+heading_deg = 25.0
+pitch_deg = 8.0
+fov_deg = 62.0
+local_hour = 15.0
+weather = "fair"
+visit_s = 4.0
+
+[[bookmarks]]
+name = "reveal"
+caption = "The same place, looking up: the Three Islets, on the other side of the world."
+along_m = -117.0
+across_m = -29.0
+heading_deg = 168.8
+pitch_deg = 71.4
+fov_deg = 54.0
+local_hour = 15.0
+weather = "fair"
+visit_s = 18.0
+
+[[bookmarks]]
+name = "other_shore"
+caption = "The shore of the Three Islets, looking back at where you started."
+along_m = -690.0
+across_m = -30.0
+heading_deg = 18.7
+pitch_deg = 76.9
+fov_deg = 46.0
+local_hour = 15.0
+weather = "fair"
+visit_s = 60.0
+
+[[bookmarks]]
+name = "crossing"
+caption = "By the axis, where nothing weighs anything: the belt of land, once round, between two skies."
+along_m = -390.0
+across_m = 125.0
+above_m = 190.0
+heading_deg = -90.0
+pitch_deg = 0.0
+fov_deg = 85.0
+local_hour = 15.0
+weather = "fair"
+visit_s = 36.0
+
+[[bookmarks]]
+name = "blue_hour"
+caption = "The same shore as the light goes, and the lamps come on all the way round."
+along_m = -117.0
+across_m = -29.0
+heading_deg = 25.0
+pitch_deg = 14.0
+fov_deg = 66.0
+local_hour = 20.3
+weather = "fair"
+visit_s = 4.0
+
+# The crossing on the J key.
+[journey]
+from = "shore"
+to = "other_shore"
+from_landmark_along_m = 0.0
+from_landmark_across_m = 0.0
+to_landmark_along_m = -770.0
+to_landmark_across_m = -4.0

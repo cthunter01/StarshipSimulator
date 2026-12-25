@@ -1318,7 +1318,9 @@ private:
         {
             return;  // the shore and the railway keep the ground they have
         }
-        ground_->setHeight(column, row, std::lerp(ground_->height(column, row), height, weight));
+        const double rise = town_.plane.riseOf(static_cast<double>(ground_->profile[row].y));
+        const double was  = ground_->height(column, row) + rise;
+        ground_->setHeight(column, row, std::lerp(was, height, weight) - rise);
     }
 
     void grade(const Pad& pad)
@@ -1807,7 +1809,7 @@ private:
                 const double here = random_->uniform();
                 const double size = random_->uniform();
                 const Vec2d  p    = at(u + du, v + dv);
-                if (meadow(p) < 1.0 || reach(p) < 1.05 || !freeGround(p, 7.0, 3.5))
+                if (meadow(p) < 1.0 || reach(p) < 1.05 || inGlade(p) || !freeGround(p, 7.0, 3.5))
                 {
                     continue;
                 }
@@ -1824,6 +1826,20 @@ private:
                 }
             }
         }
+    }
+
+    /// Whether the habitat's file keeps this spot open, for a view.
+    [[nodiscard]] bool inGlade(const Vec2d& p) const
+    {
+        const LandBand&   band = site_.geometry->band(town_.valley);
+        const SurfaceSpot spot = town_.plane.surface(p);
+        const Vec2d       here = band.toPlan(spot.z, spot.theta);
+        return std::ranges::any_of(
+            site_.geometry->spec().terrain.glades, [&](const GladeSpec& glade) {
+                return glade.band == town_.valley &&
+                       std::hypot(here.x - glade.acrossM, band.alongGap(glade.alongM, here.y)) <
+                           glade.radiusM;
+            });
     }
 
     [[nodiscard]] double treesNear(const Vec2d& p) const
@@ -1936,7 +1952,7 @@ private:
             return;
         }
         const Vec2d  side  = rotate90(toWater_);
-        const double water = kWaterLevelM;
+        const double water = check_.waterLevel();
         const Vec2d  root  = *shore_ - (toWater_ * 1.8);
         const Vec2d  end   = *shore_ + (toWater_ * 17.0);
         plan_.jetties.push_back({.settlement = index_,

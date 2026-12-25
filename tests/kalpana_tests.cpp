@@ -26,7 +26,7 @@ using namespace StarshipSimulator;  // NOLINT(google-build-using-namespace): tes
 HabitatSpec kalpanaOne()
 {
     const auto scenario =
-        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_DATA_DIR) / "presets" / "kalpana_one.toml");
+        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_TEST_WORLDS_DIR) / "plain_kalpana_one.toml");
     EXPECT_TRUE(scenario.has_value()) << scenario.error().describe();
     return scenario ? scenario->habitat : HabitatSpec{};
 }

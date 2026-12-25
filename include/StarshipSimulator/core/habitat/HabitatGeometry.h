@@ -87,6 +87,10 @@ public:
     /// that is kWaterLevelM everywhere; on a sphere (or in a torus's tube) the floor rises away
     /// from the land's middle line and the water lies deeper under it.
     [[nodiscard]] double waterLevelAt(double z) const;
+    /// How far the floor at z has risen toward the axis from the land's middle line (m): nothing on
+    /// a cylinder's level floor. Add it to a height above the floor for one that is level under
+    /// spin gravity.
+    [[nodiscard]] double floorRiseAt(double z) const;
     /// How far the floor may rise above the band's middle line where there is still water (0 on a
     /// level floor): the water's surface can lie that far below the floor datum.
     [[nodiscard]] double maxWaterRiseM() const;
@@ -139,8 +143,14 @@ public:
     /// |a - b| wrapped to [0, pi].
     [[nodiscard]] static double angularDistance(double a, double b);
 
+    /// Whether the habitat's file draws its lakes, rather than leaving the land to chance.
+    [[nodiscard]] bool landIsDrawn() const { return !spec_.terrain.lakes.empty(); }
+    /// The flat walkway beside a valley's windows, and how far the land takes to rise behind it.
+    [[nodiscard]] double windowWalkwayM() const;
+    [[nodiscard]] double windowBlendM() const;
+
 private:
-    /// Whether this is a cylinder whose file raises hills or mountains of its own.
+    /// Whether the file raises hills or mountains of its own.
     [[nodiscard]] bool landIsRaised() const;
     /// The mountains along the glass ends and the hills put in by hand, above the rolling hills.
     [[nodiscard]] double raisedHeight(double z, double theta, double hills) const;

@@ -8,6 +8,7 @@
 #include "habitat.glsl"
 #include "noise.glsl"
 #include "terrain_colors.glsl"
+#include "sky_glass.glsl"
 
 layout(location = 0) in vec3 inNormal;
 layout(location = 1) in vec2 inUv;  // x: arc around the hull (m), y: distance along the profile (m)
@@ -68,6 +69,15 @@ void main()
             lamps       = LAMPS * 0.1;
             glow        = LAMPS * 1.5 * strip;
             outside     = 0.2;
+        }
+        else if (habitat.air.y > 0.0 && sqrt(t * t + p.z * p.z) > habitat.band.w - 0.6)
+        {
+            // The ceiling beside the windows: white enamel, with the same glow led into it from the
+            // glass, fading down toward the land.
+            float down = smoothstep(habitat.shape.w, 0.5 * PI, abs(atan(p.z, -t)));
+            albedo     = mix(albedo, vec3(0.52, 0.58, 0.62), habitat.air.y) *
+                     (1.0 - 0.10 * detail(footprint, 0.4) * gridLines(inUv / vec2(16.0, 8.0), 0.012));
+            glow = skyGlass(p, normalize(inCameraRelative)) * mix(0.62, 0.30, down) * habitat.air.y;
         }
     }
 

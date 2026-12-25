@@ -129,10 +129,11 @@ TEST(Determinism, TheSameHabitatFileAlwaysMakesTheSameWorld)
 
 TEST(Determinism, TheCoriolisPlaygroundAlwaysMakesTheSameWorld)
 {
-    // The second preset, pinned the same way: a small cylinder without rivers, so a change that
+    // The second preset as it was before anything was drawn in it (as are the three below), pinned
+    // the same way: a small cylinder without rivers, so a change that
     // only shows up in one like it is caught too.
-    const auto playground = loadScenario(pathFromUtf8(STARSHIPSIMULATOR_DATA_DIR) / "presets" /
-                                         "coriolis_playground.toml");
+    const auto playground = loadScenario(pathFromUtf8(STARSHIPSIMULATOR_TEST_WORLDS_DIR) /
+                                         "plain_coriolis_playground.toml");
     ASSERT_TRUE(playground.has_value()) << playground.error().describe();
     constexpr std::uint64_t kPlaygroundHash = 0xECB25B5C7F435F98ULL;
     EXPECT_EQ(worldHash(playground->habitat), kPlaygroundHash);
@@ -143,7 +144,7 @@ TEST(Determinism, KalpanaOneAlwaysMakesTheSameWorld)
     // A habitat whose land runs round the axis, pinned the same way: its river, towns, farms and
     // looping tramway are all laid out on a band that closes on itself.
     const auto kalpana =
-        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_DATA_DIR) / "presets" / "kalpana_one.toml");
+        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_TEST_WORLDS_DIR) / "plain_kalpana_one.toml");
     ASSERT_TRUE(kalpana.has_value()) << kalpana.error().describe();
     constexpr std::uint64_t kKalpanaHash = 0x763F0776F282C6B5ULL;
     EXPECT_EQ(worldHash(kalpana->habitat), kKalpanaHash);
@@ -154,7 +155,7 @@ TEST(Determinism, IslandOneAlwaysMakesTheSameWorld)
     // A sphere, pinned the same way: its floor slopes up from the equator, its water lies level at
     // one radius, and its funicular climbs to the window's rim.
     const auto islandOne =
-        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_DATA_DIR) / "presets" / "island_one.toml");
+        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_TEST_WORLDS_DIR) / "plain_island_one.toml");
     ASSERT_TRUE(islandOne.has_value()) << islandOne.error().describe();
     constexpr std::uint64_t kSphereHash = 0xBEC708DA0F7D0D45ULL;
     EXPECT_EQ(worldHash(islandOne->habitat), kSphereHash);
@@ -166,7 +167,7 @@ TEST(Determinism, TheStanfordTorusAlwaysMakesTheSameWorld)
     // walls, its towns stand in their sections beside the feet of the spokes, and a lift climbs
     // each spoke.
     const auto torus =
-        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_DATA_DIR) / "presets" / "stanford_torus.toml");
+        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_TEST_WORLDS_DIR) / "plain_stanford_torus.toml");
     ASSERT_TRUE(torus.has_value()) << torus.error().describe();
     constexpr std::uint64_t kTorusHash = 0x323F6EF4CC126331ULL;
     EXPECT_EQ(worldHash(torus->habitat), kTorusHash);

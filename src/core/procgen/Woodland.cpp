@@ -153,7 +153,7 @@ std::optional<Woodland::Growth> Woodland::growthAt(double column, double row,
     if (site.ground.height < site.ground.water + kDryM || site.ground.slope > kSteepest ||
         site.ground.z < geometry_->floorZMin() || site.ground.z > geometry_->floorZMax() ||
         geometry_->distanceToWindow(site.ground.z, site.ground.theta, geometry_->radius()) <
-            kFromGlassM ||
+            std::min(kFromGlassM, geometry_->windowWalkwayM() - 1.0) ||
         inGlade(site.ground.position))
     {
         return std::nullopt;

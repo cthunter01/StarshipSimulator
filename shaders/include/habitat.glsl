@@ -51,18 +51,42 @@ bool hubLight() { return habitat.light.x > 1.5; }
 // glow leave out).
 bool torusTube() { return habitat.band.w > 0.0; }
 
-// Whether p is inside a torus's tube.
+// How far below the tube's own round floor the land of a torus may be dug, for lakes and cuttings.
+const float TUBE_DIG = 14.0;
+
+// Whether p is inside a torus's tube, or in what is dug out of its floor.
 bool inTube(vec3 p)
 {
-    float t = length(p.xy) - habitat.light.z;
-    return t * t + p.z * p.z < habitat.band.w * habitat.band.w;
+    float t     = length(p.xy) - habitat.light.z;
+    float reach = habitat.band.w + (t > 0.0 ? TUBE_DIG : 0.0);
+    return t * t + p.z * p.z < reach * reach;
 }
 
 // A spherical hull (a Bernal sphere), whose light comes in only through the windows at its poles.
 bool sphericalHull() { return habitat.light.w > 0.0; }
 
+// How steeply (rise over run) a curved floor leans at p by itself: up a sphere toward its poles, or
+// up the sides of a torus's tube. 0 on a cylinder.
+float floorLean(vec3 p)
+{
+    float round = torusTube() ? habitat.band.w : habitat.light.w;
+    if (round <= 0.0)
+    {
+        return 0.0;
+    }
+    float s = min(abs(p.z) / round, 0.9);
+    return s / sqrt(1.0 - s * s);
+}
+
 // How many sun images light the habitat: one per window strip, or one per glass end cap.
 int beamCount() { return pointImages() || hubLight() ? int(habitat.light.y + 0.5) : stripCount(); }
+
+// Whether a ray toward the sun has come past the axis to the far side of a cylinder with windows
+// along it, where it only leaves again through the glass: no ground there stands in its way.
+bool pastAxis(vec3 q, vec3 towardSun)
+{
+    return habitat.strips.y > 0.5 && dot(q.xy, towardSun.xy) > 0.0;
+}
 
 // Up (toward the spin axis) at a position.
 vec3 localUp(vec3 p)
@@ -106,6 +130,14 @@ float distanceToWindow(vec3 p)
     float phase = mod(atan(p.y, p.x) + habitat.shape.w, habitat.strips.x);  // window: [0, 2 hw)
     float edge  = min(phase - 2.0 * habitat.shape.w, habitat.strips.x - phase);
     return max(edge, 0.0) * habitat.shape.x;
+}
+
+// How wide the paved walk along a window is: 22 m, or a twentieth of half the valley where that is
+// less. The grass starts a metre behind it.
+float promenadeWidth()
+{
+    float half_ = (0.5 * habitat.strips.x - habitat.shape.w) * habitat.shape.x;
+    return habitat.strips.y < 0.5 ? 22.0 : min(22.0, 0.05 * half_);
 }
 
 // ---- Air ---------------------------------------------------------------------------------------
@@ -289,7 +321,7 @@ bool hubLightEntry(vec3 p, vec3 towardSun, out float travelled, out float entry)
     float disc = b * b - c;
     travelled  = 0.0;
     entry      = 0.0;
-    if (c > 0.0 || disc < 0.0)
+    if (!inTube(p) || disc < 0.0)
     {
         return false;
     }
@@ -374,7 +406,13 @@ float beamPathLength(vec3 p, vec3 towardSun)
         float glass = towardSun.z > 0.0 ? habitat.strips.w : habitat.strips.z;
         return clamp((glass - p.z) / max(abs(towardSun.z), 1e-3) * sign(towardSun.z), 0.0, 6000.0);
     }
-    return 6000.0;
+    // To where it came in through the window on the far side, a few hundred metres off in a small
+    // cylinder (there is no air beyond it, whatever airDensity says of places so far out).
+    float a    = max(dot(towardSun.xy, towardSun.xy), 1e-6);
+    float b    = dot(p.xy, towardSun.xy);
+    float c    = dot(p.xy, p.xy) - habitat.shape.x * habitat.shape.x;
+    float disc = max(b * b - a * c, 0.0);
+    return clamp((-b + sqrt(disc)) / a, 0.0, 6000.0);
 }
 
 // Direct sunlight from beam i arriving at p with normal n, before terrain shadows (zero where the

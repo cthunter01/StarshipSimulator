@@ -39,10 +39,11 @@ Person standing(const Settlement& place, const TerrainGrid& grid, const Vec2d& a
                 const Vec2d& facing)
 {
     Person            person;
-    const SurfaceSpot spot   = place.plane.surface(at);
-    const double      theta  = spot.theta;
-    const double      height = grid.groundHeight(spot.z, theta);
-    person.position          = place.plane.point(at, height);
+    const SurfaceSpot spot  = place.plane.surface(at);
+    const double      theta = spot.theta;
+    const double      height =
+        grid.groundHeight(spot.z, theta) + place.plane.riseOf(grid.floorRadius(spot.z));
+    person.position = place.plane.point(at, height);
     const Vec2d aim = glm::length(facing) > 1e-9 ? glm::normalize(facing) : Vec2d(0.0, 1.0);
     if (place.plane.axis == BandAxis::AROUND)
     {

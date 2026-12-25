@@ -19,7 +19,14 @@ float skyLowness(vec3 at)
 {
     if (pointImages())
     {
-        return smoothstep(0.35, 1.02, clamp(length(at.xy) / habitat.shape.x, 0.0, 1.0));
+        return smoothstep(0.35, 1.02, clamp(length(at.xy) / habitat.light.z, 0.0, 1.0));
+    }
+    if (torusTube())
+    {
+        // The ceiling runs on overhead until the curve of the ring brings it down to the land: low
+        // is far off, along it.
+        vec3 view = normalize(at - frame.cameraPosition.xyz);
+        return 1.0 - smoothstep(0.02, 0.75, abs(dot(view, localUp(at))));
     }
     float across = 1.0 + (windowEdge(at) / (habitat.shape.w * habitat.shape.x));  // 0: the middle
     return smoothstep(0.10, 1.25, across);
@@ -29,6 +36,13 @@ float skyLowness(vec3 at)
 float skyGlassOpacity()
 {
     return habitat.air.y * max(smoothstep(0.0, 0.22, habitat.atmosphere.w), 0.94 * afterglow());
+}
+
+// The same for a torus's ceiling, close overhead: looked at squarely the layer is thin enough to see
+// the hub and the far side of the wheel through, and the more so the more slantwise it is seen.
+float skyCeilingOpacity(float squarely)
+{
+    return skyGlassOpacity() * (1.0 - exp(-0.62 / max(squarely, 0.05)));
 }
 
 // Radiance of the scattering glass where a line of sight along `view` meets it at `at`.

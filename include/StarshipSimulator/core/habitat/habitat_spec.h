@@ -200,6 +200,9 @@ struct RailwaySpec
     double                showAlongM     = 0.0;   // visit starts (negative: whenever it is due)
     std::optional<double> showAcrossM{};  // which side, for a ring that comes by there twice
     int                   carsPerTrain = 1;
+    // The sharpest curve it is laid with: corners drawn tighter are eased to this radius. A little
+    // mountain line makes do with 45 m, slowly.
+    double tightestCurveM = 120.0;
 };
 
 /// Towns and farms: villages of houses along the rivers, farmsteads out in the fields.

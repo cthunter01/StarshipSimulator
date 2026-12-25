@@ -37,9 +37,21 @@ struct FloorPlane
     double   u0     = 0.0;  // AROUND: the floor profile's arc length at z0
     std::shared_ptr<const MeridianProfile> profile =
         nullptr;  // AROUND: the floor, to walk along it
+    // AROUND, where the floor curves up across the band (a sphere, a torus's tube): the plan is a
+    // level sheet through the origin instead of the floor itself. x is metres along the axis, and
+    // heights are measured from that sheet, so what is built to one height is level.
+    bool level = false;
 
     /// A plan centred on (z, theta), laid out like `band`.
     [[nodiscard]] static FloorPlane onBand(const LandBand& band, double z, double theta);
+    /// The same, but level where the band's floor is not.
+    [[nodiscard]] static FloorPlane levelOnBand(const LandBand& band, double z, double theta);
+    /// How far a floor this far from the axis lies above the plan's own level (nothing unless the
+    /// plan is a level sheet over a curving floor).
+    [[nodiscard]] double riseOf(double floorRadius) const
+    {
+        return level ? radius - floorRadius : 0.0;
+    }
     /// Where the plan's point (x, y) lies on the floor.
     [[nodiscard]] SurfaceSpot surface(const Vec2d& p) const;
     /// The point on the plan at (x, y), `height` above the floor (toward the axis).

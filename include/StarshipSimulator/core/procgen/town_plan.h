@@ -24,11 +24,12 @@
 namespace StarshipSimulator::planning
 {
 
-inline constexpr double kWaterMarginM      = 8.5;   // buildings keep off the river front path
-inline constexpr double kWalkwayMarginM    = 60.0;  // and from the windows
-inline constexpr double kBandEdgeMarginM   = 25.0;  // or from the end walls of a band running round
-inline constexpr double kTubeEdgeMarginM   = 10.0;  // or the steep walls of a torus's tube
-inline constexpr double kMaxFootprintRiseM = 3.0;   // most height difference under a building
+inline constexpr double kWaterMarginM    = 8.5;     // buildings keep off the river front path
+inline constexpr double kWalkwayMarginM  = 60.0;    // and from the windows
+inline constexpr double kBandEdgeMarginM = 25.0;    // or from the end walls of a band running round
+inline constexpr double kTubeEdgeMarginM = 10.0;    // or the steep walls of a torus's tube
+inline constexpr double kTerraceFootMarginM = 3.0;  // less where towns are built on slopes
+inline constexpr double kMaxFootprintRiseM  = 3.0;  // most height difference under a building
 
 inline Vec2d rotate90(const Vec2d& v)
 {
@@ -171,15 +172,26 @@ struct GroundCheck
     {
         if (site.geometry->kind() == HabitatKind::STANFORD_TORUS)
         {
-            return kTubeEdgeMarginM;
+            // The towns of a drawn world climb the slope to the foot of the terraces.
+            return site.geometry->landIsDrawn() ? kTerraceFootMarginM : kTubeEdgeMarginM;
         }
-        return plane.axis == BandAxis::AROUND ? kBandEdgeMarginM : kWalkwayMarginM;
+        // Twice the paved walk along the glass, which is narrower in a narrow drawn valley.
+        return plane.axis == BandAxis::AROUND
+                   ? kBandEdgeMarginM
+                   : std::min(kWalkwayMarginM, 2.0 * site.geometry->windowWalkwayM());
     }
 
     [[nodiscard]] double height(const Vec2d& p) const
     {
         const SurfaceSpot spot = plane.surface(p);
-        return site.grid->groundHeight(spot.z, spot.theta);
+        return site.grid->groundHeight(spot.z, spot.theta) +
+               plane.riseOf(plane.level ? site.geometry->floorRadiusAt(spot.z) : 0.0);
+    }
+
+    /// The water's surface, measured like the heights.
+    [[nodiscard]] double waterLevel() const
+    {
+        return kWaterLevelM + plane.riseOf(site.geometry->band(valley).radiusM);
     }
 
     /// The ground at p, `h` above the floor there, as high as it stands above the floor's datum
@@ -187,7 +199,7 @@ struct GroundCheck
     /// same as h where the floor is level; on a sphere's sloping, curving floor, higher uphill.
     [[nodiscard]] double heightFrom(const Vec2d& centre, const Vec2d& p, double h) const
     {
-        if (site.geometry->kind() != HabitatKind::BERNAL_SPHERE)
+        if (plane.level || site.geometry->kind() != HabitatKind::BERNAL_SPHERE)
         {
             return h;
         }

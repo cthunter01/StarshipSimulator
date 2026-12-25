@@ -1470,7 +1470,9 @@ std::optional<Settlement> planFarm(const Site& site, int valley, std::size_t ind
         const SurfaceSpot spot  = farmSpot(geometry, band, random);
         const double      z     = spot.z;
         const double      theta = spot.theta;
-        const FloorPlane  plane = FloorPlane::onBand(band, z, theta);
+        const FloorPlane  plane = geometry.spec().settlements.towns.empty()
+                                      ? FloorPlane::onBand(band, z, theta)
+                                      : FloorPlane::levelOnBand(band, z, theta);
         const GroundCheck check{.site = site, .plane = plane, .valley = valley};
         const Vec3d       here    = plane.point(Vec2d(0.0), 0.0);
         const bool        crowded = std::ranges::any_of(others, [&](const Settlement& other) {
@@ -1635,12 +1637,14 @@ std::optional<HillTownSite> findVillage(const Site& site, int valley, const Vec2
                                         const KeepClear& keepClear, const Settlements& so,
                                         SplitMix64& random)
 {
-    const LandBand&             band  = site.geometry->band(valley);
-    const double                size  = site.geometry->spec().settlements.townRadiusM;
-    const double                longM = size * random.uniform(0.55, 1.0);
-    const double                wideM = longM * random.uniform(0.5, 0.68);
-    const double                landM = band.halfWidthM - kBandEdgeMarginM - (0.8 * wideM);
-    double                      best  = 0.0;
+    const LandBand& band  = site.geometry->band(valley);
+    const double    size  = site.geometry->spec().settlements.townRadiusM;
+    const double    longM = size * random.uniform(0.55, 1.0);
+    const double    wideM = longM * random.uniform(0.5, 0.68);
+    const double    landM = band.halfWidthM - kBandEdgeMarginM - (0.8 * wideM);
+    // Open country between one village and the next, less of it in a small world.
+    const double                apartM = 420.0 * std::min(1.0, site.geometry->radius() / 2000.0);
+    double                      best   = 0.0;
     std::optional<HillTownSite> found;
     for (int attempt = 0; attempt < 60; ++attempt)
     {
@@ -1648,16 +1652,23 @@ std::optional<HillTownSite> findVillage(const Site& site, int valley, const Vec2
         const double      y     = random.uniform(alongRange.x, alongRange.y);
         const double      taste = random.uniform(0.0, 0.25);
         const SurfaceSpot spot  = band.toSurface(Vec2d(x, y));
-        const FloorPlane  plane = FloorPlane::onBand(band, spot.z, spot.theta);
+        const FloorPlane  plane = FloorPlane::levelOnBand(band, spot.z, spot.theta);
         const GroundCheck check{.site = site, .plane = plane, .valley = valley};
         const Vec3d       here    = plane.point(Vec2d(0.0), 0.0);
         const bool        crowded = std::ranges::any_of(so.places, [&](const Settlement& other) {
             return glm::distance(other.plane.point(Vec2d(0.0), 0.0), here) <
-                   other.radiusM + longM + 420.0;
+                   other.radiusM + longM + apartM;
         });
         const bool railway = railwayDistance(site.geometry->spec(), band, Vec2d(x, y)) < 45.0 ||
                              (keepClear && keepClear(spot.z, spot.theta, 45.0));
-        if (crowded || railway || !check.dry(Vec2d(0.0), 40.0))
+        // Nor on ground the habitat's file keeps open for a view.
+        const bool glade =
+            std::ranges::any_of(site.geometry->spec().terrain.glades, [&](const GladeSpec& kept) {
+                return kept.band == valley &&
+                       std::hypot(x - kept.acrossM, band.alongGap(kept.alongM, y)) <
+                           kept.radiusM + (0.8 * longM);
+            });
+        if (crowded || railway || glade || !check.dry(Vec2d(0.0), 40.0))
         {
             continue;
         }
@@ -1729,7 +1740,7 @@ Settlements planDrawnWorld(const Site& site, const KeepClear& keepClear)
         const LandBand&   band    = geometry.band(drawn.band);
         const SurfaceSpot spot    = band.toSurface(Vec2d(drawn.acrossM, drawn.alongM));
         const double      heading = glm::radians(drawn.headingDeg);
-        HillTownSite      where{.plane       = FloorPlane::onBand(band, spot.z, spot.theta),
+        HillTownSite      where{.plane       = FloorPlane::levelOnBand(band, spot.z, spot.theta),
                                 .valley      = drawn.band,
                                 .along       = Vec2d(std::sin(heading), std::cos(heading)),
                                 .halfLengthM = drawn.halfLengthM,
@@ -1826,8 +1837,27 @@ FloorPlane FloorPlane::onBand(const LandBand& band, double z, double theta)
             .profile = band.profile};
 }
 
+FloorPlane FloorPlane::levelOnBand(const LandBand& band, double z, double theta)
+{
+    FloorPlane plane = onBand(band, z, theta);
+    if (band.axis == BandAxis::AROUND)
+    {
+        // Level already wherever the floor is a cylinder.
+        const double low  = band.profile->radiusAt(band.toSurface(Vec2d(-band.halfWidthM, 0.0)).z)
+                                .value_or(band.radiusM);
+        const double high = band.profile->radiusAt(band.toSurface(Vec2d(band.halfWidthM, 0.0)).z)
+                                .value_or(band.radiusM);
+        plane.level       = std::min(low, high) < band.radiusM - 0.5;
+    }
+    return plane;
+}
+
 SurfaceSpot FloorPlane::surface(const Vec2d& p) const
 {
+    if (level)
+    {
+        return {.z = z0 - p.x, .theta = theta0 + (p.y / radius)};
+    }
     if (axis == BandAxis::ALONG_Z)
     {
         return {.z = z0 + p.y, .theta = theta0 + (p.x / radius)};
@@ -1837,6 +1867,12 @@ SurfaceSpot FloorPlane::surface(const Vec2d& p) const
 
 Vec3d FloorPlane::point(const Vec2d& p, double height) const
 {
+    if (level)
+    {
+        const double t = theta0 + (p.y / radius);
+        const double r = radius - height;
+        return {r * std::cos(t), r * std::sin(t), z0 - p.x};
+    }
     if (axis == BandAxis::ALONG_Z)
     {
         const double t = theta0 + (p.x / radius);
@@ -1856,7 +1892,7 @@ Vec2d FloorPlane::toPlan(double z, double theta) const
     {
         return {around, z - z0};
     }
-    return {u0 - profile->arcAt(z), around};
+    return {level ? z0 - z : u0 - profile->arcAt(z), around};
 }
 
 Vec3d FloorPlane::alongDirection(const Vec2d& p) const

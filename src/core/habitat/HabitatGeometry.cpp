@@ -27,6 +27,9 @@ namespace
 
 constexpr double kWindowMarginM = 30.0;   // flat walkway beside the glass
 constexpr double kWindowBlendM  = 200.0;  // terrain fades in over this distance
+constexpr double kWalkwayShare  = 0.075;  // both are less in a narrow valley with drawn lakes:
+constexpr double kBlendShare    = 0.30;   // these shares of half its width
+constexpr double kFullRimM      = 700.0;  // mountains narrower than this are smaller in every way
 // A Kalpana cylinder is a few hundred metres long: a narrower walkway along the foot of each glass
 // end wall, and the land rising from it sooner.
 constexpr double kEndWalkwayM      = 12.0;
@@ -297,7 +300,25 @@ double HabitatGeometry::slopeArcM() const
 
 double HabitatGeometry::maxWaterRiseM() const
 {
-    return floorCurves() ? kMaxWaterRiseM : 0.0;
+    if (!floorCurves())
+    {
+        return 0.0;
+    }
+    // Lakes placed by chance keep to the bottom of the band; those drawn by hand lie where they
+    // were drawn, and are dug as deep under the rising floor as it takes.
+    double rise = kMaxWaterRiseM;
+    for (const LakeSpec& lake : spec_.terrain.lakes)
+    {
+        for (const PlanStroke& s : lake.water)
+        {
+            for (const double x : {s.x0 - s.r0, s.x0 + s.r0, s.x1 - s.r1, s.x1 + s.r1})
+            {
+                const SurfaceSpot spot = bands_.front().toSurface(Vec2d(lake.acrossM + x, 0.0));
+                rise                   = std::max(rise, floorRiseAt(spot.z) + 0.5);
+            }
+        }
+    }
+    return rise;
 }
 
 std::optional<double> HabitatGeometry::waterReachAcrossM() const
@@ -339,7 +360,12 @@ double HabitatGeometry::waterLevelAt(double z) const
     {
         return kWaterLevelM;
     }
-    return kWaterLevelM + (floorRadiusAt(z) - bands_.front().radiusM);
+    return kWaterLevelM - floorRiseAt(z);
+}
+
+double HabitatGeometry::floorRiseAt(double z) const
+{
+    return floorCurves() ? bands_.front().radiusM - floorRadiusAt(z) : 0.0;
 }
 
 double HabitatGeometry::terrainHeight(double z, double theta) const
@@ -357,8 +383,8 @@ double HabitatGeometry::naturalHeight(double z, double theta) const
     }
     const double radius = *baseRadius;
     const bool   oneill = spec_.kind == HabitatKind::ONEILL_CYLINDER;
-    const double margin = oneill ? kWindowMarginM : kEndWalkwayM;
-    const double blend  = oneill ? kWindowBlendM : kEndBlendM;
+    const double margin = oneill ? windowWalkwayM() : kEndWalkwayM;
+    const double blend  = oneill ? windowBlendM() : kEndBlendM;
     const double windowMask =
         glm::smoothstep(margin, margin + blend, distanceToWindow(z, theta, radius));
     const double hubRadius =
@@ -381,7 +407,8 @@ double HabitatGeometry::naturalHeight(double z, double theta) const
 
     if (spec_.kind == HabitatKind::STANFORD_TORUS)
     {
-        return (mask * hills) + terraceHeight(z);
+        const double relief = (mask * hills) + terraceHeight(z);
+        return landIsRaised() ? relief + (mask * raisedHeight(z, theta, hills)) : relief;
     }
 
     const double beyondFloor = std::max({0.0, floorZMin_ - z, z - floorZMax_});
@@ -402,9 +429,7 @@ double HabitatGeometry::naturalHeight(double z, double theta) const
 
 bool HabitatGeometry::landIsRaised() const
 {
-    return (spec_.kind == HabitatKind::KALPANA_CYLINDER ||
-            spec_.kind == HabitatKind::ONEILL_CYLINDER) &&
-           (spec_.terrain.rimHeightM > 0.0 || !spec_.terrain.hills.empty());
+    return spec_.terrain.rimHeightM > 0.0 || !spec_.terrain.hills.empty();
 }
 
 double HabitatGeometry::raisedHeight(double z, double theta, double hills) const
@@ -418,18 +443,19 @@ double HabitatGeometry::raisedHeight(double z, double theta, double hills) const
         // valley, its crest stands back from the glass, and it falls to the walkway along the edge
         // of it. The crest and the foothills wander, so the valley floor is not a strip with ruled
         // edges.
-        const double wander = 260.0 * hills_.fbm(surface / 1500.0, 3);
+        const double scale  = std::min(1.0, terrain.rimWidthM / kFullRimM);
+        const double wander = 260.0 * scale * hills_.fbm(surface / (1500.0 * scale), 3);
         const double away   = distanceToWindow(z, theta, spec_.radiusM);
         const double walkway =
-            spec_.kind == HabitatKind::ONEILL_CYLINDER ? kWindowMarginM : kEndWalkwayM;
+            spec_.kind == HabitatKind::ONEILL_CYLINDER ? windowWalkwayM() : kEndWalkwayM;
         const double crest = 0.42 * terrain.rimWidthM;
         const double weight =
             glm::smoothstep(walkway, crest, away) *
-            (1.0 - glm::smoothstep(crest, terrain.rimWidthM, away + wander - 60.0));
+            (1.0 - glm::smoothstep(crest, terrain.rimWidthM, away + wander - (60.0 * scale)));
         if (weight > 0.0)
         {
-            const double ridges = ridges_.ridged(surface / 780.0, kRidgeOctaves);
-            const double broad  = 0.5 + (0.5 * hills_.fbm(surface / 1900.0, 2));
+            const double ridges = ridges_.ridged(surface / (780.0 * scale), kRidgeOctaves);
+            const double broad  = 0.5 + (0.5 * hills_.fbm(surface / (1900.0 * scale), 2));
             height += terrain.rimHeightM * weight * ((0.35 * broad) + (0.65 * ridges));
         }
     }
@@ -465,6 +491,18 @@ double HabitatGeometry::highestGroundM() const
     return height;
 }
 
+double HabitatGeometry::windowWalkwayM() const
+{
+    return landIsDrawn() ? std::min(kWindowMarginM, kWalkwayShare * landHalfAngle() * spec_.radiusM)
+                         : kWindowMarginM;
+}
+
+double HabitatGeometry::windowBlendM() const
+{
+    return landIsDrawn() ? std::min(kWindowBlendM, kBlendShare * landHalfAngle() * spec_.radiusM)
+                         : kWindowBlendM;
+}
+
 double HabitatGeometry::terraceHeight(double z) const
 {
     // A torus's walls are terraced: shelves at one radius, level under spin gravity, each a riser
@@ -496,7 +534,8 @@ double HabitatGeometry::forestDensity(double z, double theta) const
     const double radius = *baseRadius;
     // Not on the walkways beside the windows, nor in or right beside the water (meadows there).
     const bool   oneill  = spec_.kind == HabitatKind::ONEILL_CYLINDER;
-    const double walkway = oneill ? glm::smoothstep(kWindowMarginM + 20.0, kWindowMarginM + 120.0,
+    const double walkway = oneill ? glm::smoothstep(windowWalkwayM() + (0.1 * windowBlendM()),
+                                                    windowWalkwayM() + (0.6 * windowBlendM()),
                                                     distanceToWindow(z, theta, radius))
                                   : glm::smoothstep(kEndWalkwayM + 8.0, kEndWalkwayM + 30.0,
                                                     distanceToWindow(z, theta, radius));

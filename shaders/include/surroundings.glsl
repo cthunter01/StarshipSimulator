@@ -2,11 +2,51 @@
 // the bright ends. Cheap enough for water and puddles. Include frame, habitat, landscape, noise,
 // terrain_colors, clouds and sky_glass first.
 
+// The same inside a torus's tube: the land rising ahead along the ring, the ceiling's windows, and its
+// panels to either side of them.
+vec3 tubeSurroundings(sampler2D coverMap, sampler2D arcMap, vec3 p, vec3 dir, float blur)
+{
+    // Marched: no step is longer than the room there is to the wall.
+    float a = habitat.band.w;
+    float s = 0.0;
+    for (int i = 0; i < 18; ++i)
+    {
+        vec3  at   = p + dir * s;
+        float t    = length(at.xy) - habitat.light.z;
+        float room = a - sqrt(t * t + at.z * at.z);
+        if (room < 0.4 && i > 0)
+        {
+            break;
+        }
+        s += max(room, 0.5);
+    }
+    vec3  q      = p + dir * s;
+    float t      = length(q.xy) - habitat.light.z;
+    float psi    = abs(atan(q.z, -t));  // round the tube from its innermost line
+    vec3  sky    = skyGlass(q, dir);
+    float soft   = max(blur, 0.02) + 0.02;
+    float window = 1.0 - smoothstep(habitat.shape.w - soft, habitat.shape.w + soft, psi);
+    vec3  panel  = 0.6 * sky + 0.4 * habitat.ambientUp.rgb;
+    float u      = textureLod(arcMap, vec2((q.z - landscape.extent.x) / (landscape.extent.y - landscape.extent.x), 0.5), 0.0).r;
+    vec2  uv     = heightUv(vec2(atan(q.y, q.x) / landscape.grid.w, u / landscape.grid.z));
+    float cover  = textureLod(coverMap, uv, 3.0).r;
+    vec3  up     = localUp(q);
+    vec3  land   = mix(vec3(0.080, 0.110, 0.040), FOREST * 0.9, smoothstep(0.25, 0.75, cover)) *
+                (sunlight(q, up) + ambientLight(q, up));
+    vec3  light  = mix(mix(panel, sky, window), land, smoothstep(1.45, 1.75, psi));
+    Haze  haze   = aerialPerspective(p, q);
+    return light * haze.transmittance + haze.inscatter;
+}
+
 // Radiance arriving at p along dir from the habitat itself (no clouds, trees or houses: what is
 // near is reflected in screen space). blur: the reflection's spread (radians).
 vec3 surroundings(sampler2D coverMap, sampler2D shoreMap, sampler2D arcMap, sampler2D cloudMap,
                   vec3 p, vec3 dir, float blur)
 {
+    if (torusTube())
+    {
+        return tubeSurroundings(coverMap, arcMap, p, dir, blur);
+    }
     float R = habitat.shape.x;
     float a = dot(dir.xy, dir.xy);
     float b = dot(p.xy, dir.xy);
@@ -18,6 +58,15 @@ vec3 surroundings(sampler2D coverMap, sampler2D shoreMap, sampler2D arcMap, samp
     // How much of the (blurred) reflection goes out through the end rather than onto the land.
     float outside = out_ > 0.0 ? smoothstep(-1.0, 1.0, (t - out_) / (max(blur, 0.02) * min(t, out_) + 1.0)) : 0.0;
     vec3  light   = vec3(0.0);
+    if (sphericalHull())
+    {
+        // Out of a sphere there is one way, and it is a window where it lies beyond the rim.
+        float along  = dot(p, dir);
+        t            = max(-along + sqrt(max(along * along - dot(p, p) + R * R, 0.0)), 1.0);
+        float beyond = abs(p.z + dir.z * t) - habitat.strips.w;
+        outside      = smoothstep(-1.0, 1.0, beyond / (max(blur, 0.02) * t + 1.0));
+        out_         = t;
+    }
     vec3  q       = p + dir * min(t, out_ > 0.0 ? out_ : t);
     bool  sky     = habitat.air.y > 0.0;
     if (sky && !pointImages())

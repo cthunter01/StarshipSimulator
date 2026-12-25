@@ -101,28 +101,30 @@ vec3 valleyAlbedo(vec2 uv, vec3 p, float woods, float wetness)
     color        = mix(color, FOREST * canopy, forest);
 
     // A stone promenade along the windows, where the terrain is flat.
-    return weathered(mix(STONE, color, smoothstep(22.0, 32.0, distanceToWindow(p))));
+    return weathered(mix(STONE, color, smoothstep(promenadeWidth(), 1.4545 * promenadeWidth(), distanceToWindow(p))));
 }
 
 vec3 endcapAlbedo(vec3 p, vec3 n, float woods)
 {
+    // The patterns are drawn for hulls kilometres across: finer ones where a drawn world is small.
+    float scale     = habitat.air.z > 0.5 ? clamp(habitat.shape.x / 2000.0, 0.22, 1.0) : 1.0;
     float footprint = length(fwidth(p));
     float slope     = 1.0 - dot(n, localUp(p));  // 0 flat, 1 vertical
-    float broad     = valueNoise3(p / 430.0);
-    vec3  grass     = mix(MEADOW, SPROUTS, valueNoise3(p / 120.0));
+    float broad     = valueNoise3(p / (430.0 * scale));
+    vec3  grass     = mix(MEADOW, SPROUTS, valueNoise3(p / (120.0 * scale)));
     // Woods climb the gentler slopes in broad tongues and thin out where it gets steep.
-    float tongue    = smoothstep(0.42, 0.60, broad + 0.25 * (valueNoise3(p / 90.0) - 0.5));
+    float tongue    = smoothstep(0.42, 0.60, broad + 0.25 * (valueNoise3(p / (90.0 * scale)) - 0.5));
     woods           = max(woods, tongue * (1.0 - smoothstep(0.55, 0.85, slope)));
-    vec3  color     = mix(grass, FOREST * (0.8 + 0.4 * valueNoise3(p / 28.0)), smoothstep(0.3, 0.7, woods));
-    // Terraced gardens on the slopes: alternate green and stone bands every 40 m of height.
-    float terrace   = detail(footprint, 40.0) * smoothstep(0.35, 0.65, fract(length(p.xy) / 40.0));
+    vec3  color     = mix(grass, FOREST * (0.8 + 0.4 * valueNoise3(p / (28.0 * scale))), smoothstep(0.3, 0.7, woods));
+    // Terraced gardens on the slopes: alternate green and stone bands every 40 m (or less) of height.
+    float terrace   = detail(footprint, 40.0 * scale) * smoothstep(0.35, 0.65, fract(length(p.xy) / (40.0 * scale)));
     color           = mix(color, color * 0.75 + STONE * 0.1, terrace * 0.5 * (1.0 - woods));
     // Crags: the steeper the more, coming out along whole shoulders of the mountain rather than on
     // every hump; from far off their edges run together.
-    float bare      = slope + 0.45 * (0.5 - broad) + 0.10 * (valueNoise3(p / 60.0) - 0.5);
+    float bare      = slope + 0.45 * (0.5 - broad) + 0.10 * (valueNoise3(p / (60.0 * scale)) - 0.5);
     float edge      = 0.07 + clamp(footprint / 160.0, 0.0, 0.25);
     float rockMask  = smoothstep(0.46 - edge, 0.46 + edge, bare);
-    float grain     = mix(0.5, valueNoise3(p / 15.0), detail(footprint, 15.0));
+    float grain     = mix(0.5, valueNoise3(p / (15.0 * scale)), detail(footprint, 15.0 * scale));
     return weathered(mix(color, ROCK * (0.72 + 0.4 * grain), rockMask));
 }
 
@@ -140,10 +142,21 @@ vec3 tubeWallAlbedo(vec3 p, vec3 n, float woods)
     garden        = mix(garden, FOREST * (0.8 + 0.4 * valueNoise3(p / 9.0)), smoothstep(0.3, 0.7, woods));
     // The retaining walls, mostly hidden under what hangs down over them from the terrace above.
     float riser   = smoothstep(0.35, 0.6, 1.0 - dot(n, localUp(p)));
-    float hanging = smoothstep(0.35, 0.55, valueNoise3(p / vec3(4.0, 4.0, 1.5)) + 0.25 * valueNoise3(p / 0.7));
-    vec3  stone   = mix(STONE * (0.75 + 0.25 * valueNoise3(p / 1.5)),
-                        mix(HEDGE, LUSH, valueNoise3(p / 3.0)) * 1.3, hanging);
-    return weathered(mix(garden, stone, riser));
+    // Pilasters stand between the lengths of wall, and a coping runs along every storey of it.
+    float along   = atan(p.y, p.x) * habitat.shape.x;
+    float inward  = habitat.shape.x - length(p.xy);
+    float metre   = max(length(fwidth(vec2(along, inward))), 1e-3);
+    float seam    = abs(along) > 3.0 * habitat.shape.x ? 1e3 : metre;  // where the angle wraps
+    float bay     = abs(fract(along / 24.0) - 0.5) * 24.0;
+    float storey  = abs(fract(inward / 9.0) - 0.5) * 9.0;
+    float rib     = clamp((bay - 10.9) / seam + 0.5, 0.0, 1.0) * min(1.0, 2.2 / seam);
+    float coping  = clamp((storey - 4.1) / metre + 0.5, 0.0, 1.0) * min(1.0, 0.8 / metre);
+    float streak  = valueNoise3(vec3(p.xy / 2.3, p.z / 2.3)) * 0.5 + valueNoise3(vec3(along / 1.9, inward / 11.0, 3.0)) * 0.7;
+    float hanging = smoothstep(0.18, 0.44, streak) * (1.0 - 0.55 * max(rib, coping));
+    vec3  leaves  = mix(HEDGE, LUSH, mix(0.5, valueNoise3(p / 1.7), detail(metre, 1.7))) *
+                   (0.9 + 0.5 * valueNoise3(vec3(along / 60.0, inward / 14.0, 9.0)));
+    vec3  stone   = STONE * (0.66 + 0.16 * valueNoise3(p / 1.5) + 0.20 * max(rib, coping));
+    return weathered(mix(garden, mix(stone, leaves, hanging), riser));
 }
 
 // Shores and river beds: sand at the waterline, silt deeper down. depth: below the water level (m).

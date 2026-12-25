@@ -157,9 +157,7 @@ HabitatUniforms makeHabitatUniforms(const HabitatGeometry& geometry, double open
     // How far the cloud deck fades in from the land's ends (it thins toward the endcaps): 400 m in
     // a cylinder kilometres long, less where the land is only a few hundred metres across.
     habitat.band.z = static_cast<float>(
-        geometry.kind() == HabitatKind::ONEILL_CYLINDER
-            ? kCloudFadeM
-            : std::min(kCloudFadeM, 0.25 * (geometry.floorZMax() - geometry.floorZMin())));
+        std::min(kCloudFadeM, 0.25 * (geometry.floorZMax() - geometry.floorZMin())));
     if (geometry.kind() != HabitatKind::ONEILL_CYLINDER)
     {
         habitat.strips.y = 0.0F;  // no window strips along the hull

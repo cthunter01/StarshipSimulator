@@ -125,11 +125,35 @@ void validateRailways(const HabitatSpec& spec, std::vector<std::string>& problem
             problems.emplace_back(
                 "a railway has 1..8 cars to a train and at least 3 points on a route");
         }
+        if (railway.tightestCurveM < 40.0 || railway.tightestCurveM > 1000.0)
+        {
+            problems.emplace_back("a railway's tightest curve has a radius of 40..1000 m");
+        }
         if (railwayOn(spec, railway.band) != &railway)
         {
             problems.emplace_back("a band of land has one railway at most");
         }
     }
+}
+
+/// How wide a band of land is: from one end wall to the other, across a valley from window to
+/// window, or over the bottom of a sphere's or a tube's curve.
+double widthOfLand(const HabitatSpec& spec)
+{
+    switch (spec.kind)
+    {
+        case HabitatKind::ONEILL_CYLINDER:
+            return 2.0 * kPi * spec.radiusM * (1.0 - spec.windowFraction) /
+                   std::max(spec.stripPairs, 1);
+        case HabitatKind::BERNAL_SPHERE:
+            return 2.0 * spec.radiusM * degreesToRadians(spec.sphere.landLatitudeDeg);
+        case HabitatKind::STANFORD_TORUS:
+            return 2.0 * spec.torus.tubeRadiusM * degreesToRadians(spec.torus.landHalfAngleDeg);
+        case HabitatKind::KALPANA_CYLINDER:
+        case HabitatKind::BISHOP_RING:
+            break;
+    }
+    return spec.lengthM;
 }
 
 /// What a file draws by hand.
@@ -142,23 +166,21 @@ void validateDrawnLand(const HabitatSpec& spec, std::vector<std::string>& proble
     }
     // What the mountains along the glass have to fit in: from one end wall to the other, or across
     // a valley from window to window.
-    const double between =
-        spec.kind == HabitatKind::ONEILL_CYLINDER
-            ? 2.0 * kPi * spec.radiusM * (1.0 - spec.windowFraction) / std::max(spec.stripPairs, 1)
-            : spec.lengthM;
-    if (terrain.lakeDepthM < 1.1 || terrain.lakeDepthM > 40.0 || terrain.floodplainM < 20.0 ||
+    const double between  = widthOfLand(spec);
+    const double thinnest = std::min(100.0, 0.1 * between);
+    if (terrain.lakeDepthM < 1.1 || terrain.lakeDepthM > 40.0 || terrain.floodplainM < 5.0 ||
         terrain.floodplainM > 220.0)
     {
-        problems.emplace_back("lakes are 1.1..40 m deep and floodplains 20..220 m wide");
+        problems.emplace_back("lakes are 1.1..40 m deep and floodplains 5..220 m wide");
     }
     // How wide the mountains are matters only where there are some.
     if (terrain.rimHeightM < 0.0 || terrain.rimHeightM > 0.25 * spec.radiusM ||
         (terrain.rimHeightM > 0.0 &&
-         (terrain.rimWidthM < 100.0 || terrain.rimWidthM > 0.4 * between)))
+         (terrain.rimWidthM < thinnest || terrain.rimWidthM > 0.4 * between)))
     {
         problems.emplace_back(
-            "mountains along the glass are at most a quarter of the radius high, and 100 m to 0.4 "
-            "of the land wide");
+            "mountains along the glass are at most a quarter of the radius high, and 100 m (or a "
+            "tenth of the land) to 0.4 of the land wide");
     }
     const auto drawn = [](const PlanStroke& s) { return s.r0 > 0.0 && s.r1 > 0.0; };
     for (const LakeSpec& lake : terrain.lakes)
@@ -187,10 +209,11 @@ void validateDrawnLand(const HabitatSpec& spec, std::vector<std::string>& proble
     }
     for (const TownSite& town : spec.settlements.towns)
     {
-        if (town.halfLengthM < 40.0 || town.halfLengthM > 800.0 || town.halfWidthM < 40.0 ||
+        if (town.halfLengthM < 40.0 || town.halfLengthM > 800.0 || town.halfWidthM < 20.0 ||
             town.halfWidthM > 800.0)
         {
-            problems.emplace_back("a town reaches 40..800 m each way");
+            problems.emplace_back(
+                "a town reaches 40..800 m along its main street and 20..800 m to each side");
         }
     }
     validateRailways(spec, problems);
@@ -327,6 +350,7 @@ void validateTorus(const HabitatSpec& spec, std::vector<std::string>& problems)
     }
     validateAirAndLight(spec, problems);
     validateLand(spec, problems);
+    validateDrawnLand(spec, problems);
 }
 
 void validateSphere(const HabitatSpec& spec, std::vector<std::string>& problems)
@@ -346,6 +370,7 @@ void validateSphere(const HabitatSpec& spec, std::vector<std::string>& problems)
     }
     validateAirAndLight(spec, problems);
     validateLand(spec, problems);
+    validateDrawnLand(spec, problems);
 }
 
 void validateRing(const HabitatSpec& spec, std::vector<std::string>& problems)

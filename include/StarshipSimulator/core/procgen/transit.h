@@ -100,10 +100,11 @@ struct TramLine
     double   radiusM = 1.0;  // of the floor it runs on, for arc lengths
     std::vector<TrackPoint> track;  // evenly spaced along the line
     std::vector<TramStop>   stops;
-    double                  lengthM  = 0.0;
-    double                  topSpeed = 16.0;  // m/s between stops
-    int                     trams    = 3;     // sharing the line, spread over the timetable
-    double                  journeyS = 0.0;   // one end to the other, stops included
+    double                  lengthM     = 0.0;
+    double                  topSpeed    = 16.0;  // m/s between stops
+    double                  lineSpeedMS = 19.0;  // a drawn railway: what it was laid out for
+    int                     trams       = 3;     // sharing the line, spread over the timetable
+    double                  journeyS    = 0.0;   // one end to the other, stops included
     // A funicular's stations: at the foot, and at the top.
     std::string footName   = "the valley";
     std::string summitName = "the hub";

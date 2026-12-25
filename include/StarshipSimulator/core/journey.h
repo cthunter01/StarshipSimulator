@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include "StarshipSimulator/core/math.h"
@@ -19,7 +20,14 @@ struct JourneyEnd
     Vec3d landmark{0.0};           // a point on the ground (or the water)
 };
 
-/// How long each part takes (s).
+/// The tube of a torus, where there is no way across the middle.
+struct JourneyTube
+{
+    double centreRadiusM = 0.0;  // of its middle line, round the axis
+    double tubeRadiusM   = 0.0;
+};
+
+/// How long each part takes (s); a short crossing takes a little less than its time here.
 struct JourneyPace
 {
     double lookS     = 11.0;  // on the first shore, looking along it
@@ -41,7 +49,9 @@ struct JourneyPose
 class Journey
 {
 public:
-    Journey(const JourneyEnd& from, const JourneyEnd& to, const JourneyPace& pace = {});
+    /// With a tube the way goes along inside it instead of over the axis.
+    Journey(const JourneyEnd& from, const JourneyEnd& to, const JourneyPace& pace = {},
+            const std::optional<JourneyTube>& tube = {});
 
     [[nodiscard]] double      lengthS() const;
     [[nodiscard]] JourneyPose at(double seconds) const;

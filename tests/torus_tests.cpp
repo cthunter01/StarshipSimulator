@@ -48,7 +48,7 @@ constexpr double kCentre = kFloor - kTube;
 HabitatSpec stanfordTorus()
 {
     const auto scenario =
-        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_DATA_DIR) / "presets" / "stanford_torus.toml");
+        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_TEST_WORLDS_DIR) / "plain_stanford_torus.toml");
     EXPECT_TRUE(scenario.has_value()) << scenario.error().describe();
     return scenario ? scenario->habitat : HabitatSpec{};
 }

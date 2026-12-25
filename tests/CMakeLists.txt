@@ -10,6 +10,7 @@ add_executable(StarshipSimulator_tests
     cloud_deck_tests.cpp
     clouds_tests.cpp
     determinism_tests.cpp
+    drawn_worlds_tests.cpp
     EnclosureTests.cpp
     habitat_mesher_tests.cpp
     habitat_tests.cpp
@@ -48,6 +49,8 @@ add_dependencies(StarshipSimulator_tests StarshipSimulator_shaders)
 target_compile_definitions(StarshipSimulator_tests PRIVATE
     STARSHIPSIMULATOR_SHADER_DIR="${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/shaders"
     STARSHIPSIMULATOR_DATA_DIR="${PROJECT_SOURCE_DIR}/data"
+    # Habitats with nothing drawn in them, as the presets once were and saved ones still are.
+    STARSHIPSIMULATOR_TEST_WORLDS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/worlds"
     # Downloaded star catalog and sky maps; the tests that use them skip when they are missing.
     STARSHIPSIMULATOR_SKY_DATA_DIR="${STARSHIPSIMULATOR_SKY_DATA_DIR}")
 StarshipSimulator_configure_target(StarshipSimulator_tests)

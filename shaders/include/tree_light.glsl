@@ -51,7 +51,8 @@ float hillShadow(sampler2D heightMap, sampler2D profileMap, sampler2D arcMap, ve
     for (int k = 0; k < 9; ++k)
     {
         vec3 q = foot + localUp(foot) * 6.0 + toward * t;
-        if (q.z <= landscape.extent.x || q.z >= landscape.extent.y || (torusTube() && !inTube(q)))
+        if (q.z <= landscape.extent.x || q.z >= landscape.extent.y || (torusTube() && !inTube(q)) ||
+            pastAxis(q, toward))
         {
             break;
         }

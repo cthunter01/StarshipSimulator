@@ -1,8 +1,9 @@
 # StarshipSimulator habitat scenario
 format_version = 1
-generator_version = 4
+generator_version = 9
+
 title = "Coriolis Playground"
-description = "A small 250 m radius cylinder spinning at almost 2 rpm. Same floor gravity as Earth, but Coriolis forces are 14 times stronger than in Island Three: throws curve and jumps drift visibly."
+description = "A small cylinder of 250 m radius turning at almost 2 rpm. Its floor has the Earth's gravity, but Coriolis forces are 14 times stronger than in Island Three: throws curve and jumps drift visibly. Its lakes are drawn after that: the Hook is the path of a thrown ball as those who live here see it, with the ball at the end of it; in the next valley round lies the Eye, and in the third the Drop."
 
 # Spin axis +Z points at the Sun. Gravity comes from spin: omega^2 * radius.
 [habitat]
@@ -20,10 +21,12 @@ shape = "hemisphere"
 [habitat.antisunward_endcap]
 shape = "hemisphere"
 
-# 45 degrees puts the sun overhead; 90 is sunset.
+# 45 degrees puts the sun overhead; 90 is sunset. The windows' glass scatters some of the light, and
+# is the sky.
 [habitat.mirrors]
 opening_angle_deg = 50.0
 reflectivity = 0.9
+sky_glass = 0.85
 
 # The counter-rotating partner cylinder, alongside (axis to axis).
 [habitat.partner]
@@ -33,35 +36,202 @@ separation_m = 80000.0
 [habitat.atmosphere]
 surface_pressure_kpa = 101.325
 temperature_k = 293.0
+aerosol_per_km = 0.05
 
 [habitat.terrain]
 seed = 7
 hill_height_m = 3.0
-mountain_height_m = 6.0
+mountain_height_m = 30.0
 feature_size_m = 60.0
 river_width_m = 0.0
 lakes_per_valley = 1
 lake_radius_m = 20.0
-forest_cover = 0.2
+forest_cover = 0.34
+lake_depth_m = 3.0
+floodplain_m = 14.0
+rim_height_m = 20.0
+rim_width_m = 60.0
 
-# Villages along the rivers and farmsteads in the fields.
+# Shapes are strokes [x0, y0, r0, x1, y1, r1]: capsules, x across the land and y along it.
+# The Hook: what a ball thrown straight does, in a world that turns.
+[[habitat.terrain.lakes]]
+band = 1
+along_m = -90.0
+across_m = -4.0
+water = [[54, -92, 13, 24, -96, 19], [24, -96, 19, -10, -80, 25], [-10, -80, 25, -34, -44, 30], [-34, -44, 30, -36, 0, 32], [-36, 0, 32, -14, 38, 30], [-14, 38, 30, 24, 54, 24], [24, 54, 24, 54, 40, 16], [54, 40, 16, 64, 16, 10]]
+islands = []
+
+# And the ball.
+[[habitat.terrain.lakes]]
+band = 1
+along_m = 176.0
+across_m = -22.0
+water = [[-2, -2, 31, 2, 2, 31]]
+islands = []
+
+# The Eye, in the next valley round: two lids and a pupil.
+[[habitat.terrain.lakes]]
+band = 0
+along_m = -120.0
+across_m = 0.0
+water = [[-80, -4, 8, -42, 2, 30], [-42, 2, 30, 0, 4, 45], [0, 4, 45, 42, 2, 30], [42, 2, 30, 80, -4, 8]]
+islands = [[-1, 3, 19, 1, 3, 19]]
+
+# The Drop, in the third.
+[[habitat.terrain.lakes]]
+band = 2
+along_m = -40.0
+across_m = 0.0
+water = [[0, -56, 48, 0, 14, 32], [0, 14, 32, 0, 92, 8]]
+islands = []
+
+# The hills the towns climb.
+[[habitat.terrain.hills]]
+band = 1
+along_m = -20.0
+across_m = 130.0
+half_along_m = 130.0
+half_across_m = 72.0
+height_m = 22.0
+
+[[habitat.terrain.hills]]
+band = 0
+along_m = 20.0
+across_m = -100.0
+half_along_m = 100.0
+half_across_m = 62.0
+height_m = 15.0
+
+[[habitat.terrain.hills]]
+band = 2
+along_m = 196.0
+across_m = 108.0
+half_along_m = 120.0
+half_across_m = 74.0
+height_m = 18.0
+
+# Ground kept open: about the first view, and between the water and the town.
+[[habitat.terrain.glades]]
+band = 1
+along_m = -236.0
+across_m = 27.0
+radius_m = 22.0
+
+[[habitat.terrain.glades]]
+band = 1
+along_m = -200.0
+across_m = 16.0
+radius_m = 24.0
+
+[[habitat.terrain.glades]]
+band = 1
+along_m = -120.0
+across_m = 14.0
+radius_m = 30.0
+
+[[habitat.terrain.glades]]
+band = 1
+along_m = -90.0
+across_m = 66.0
+radius_m = 30.0
+
+[[habitat.terrain.glades]]
+band = 0
+along_m = -174.0
+across_m = -50.0
+radius_m = 18.0
+
+# Trees that frame the first view.
+[[habitat.terrain.trees]]
+band = 1
+along_m = -223.0
+across_m = 15.0
+species = "birch"
+height_m = 12.0
+turn_deg = 70.0
+
+[[habitat.terrain.trees]]
+band = 1
+along_m = -219.0
+across_m = 12.5
+species = "birch"
+height_m = 9.5
+turn_deg = 200.0
+
+[[habitat.terrain.trees]]
+band = 1
+along_m = -218.0
+across_m = 61.0
+species = "willow"
+height_m = 7.0
+turn_deg = 120.0
+
+# A town drawn in each valley, a village where there is room, and farmsteads in the fields.
 [habitat.settlements]
-towns_per_valley = 1
-town_radius_m = 60.0
-farms_per_valley = 1
+towns_per_valley = 2
+town_radius_m = 62.0
+farms_per_valley = 5
 
-# Where the visit begins: on a band of land, along and across it from its middle.
+[[habitat.settlements.towns]]
+band = 1
+along_m = -10.0
+across_m = 90.0
+heading_deg = 0.0
+half_length_m = 80.0
+half_width_m = 44.0
+landing_along_m = -42.0
+landing_across_m = 60.0
+
+[[habitat.settlements.towns]]
+band = 0
+along_m = 6.0
+across_m = -62.0
+heading_deg = 0.0
+half_length_m = 64.0
+half_width_m = 38.0
+landing_along_m = -76.0
+landing_across_m = -30.0
+
+[[habitat.settlements.towns]]
+band = 2
+along_m = 196.0
+across_m = 62.0
+heading_deg = 0.0
+half_length_m = 62.0
+half_width_m = 38.0
+
+# A light railway round each valley: over the Hook on arches.
+[[habitat.railway]]
+band = 1
+route = [[0, -368], [58, -346], [96, -292], [100, -226], [80, -160], [36, -112], [-16, -80], [-62, -72], [-98, -104], [-106, -170], [-104, -250], [-92, -310], [-52, -356]]
+train_passes_at_s = 9.0
+show_along_m = -84.0
+show_across_m = -10.0
+cars_per_train = 2
+tightest_curve_m = 42.0
+
+[[habitat.railway]]
+route = [[96, -330], [110, -160], [108, 10], [92, 150], [36, 214], [-40, 206], [-98, 150], [-113, 20], [-113, -150], [-98, -310], [-40, -368], [46, -370]]
+cars_per_train = 2
+tightest_curve_m = 42.0
+
+[[habitat.railway]]
+band = 2
+route = [[100, -290], [110, -70], [98, 24], [52, 90], [8, 132], [-6, 200], [-24, 280], [-68, 318], [-102, 250], [-110, -20], [-100, -290], [-44, -362], [44, -362]]
+cars_per_train = 2
+tightest_curve_m = 42.0
+
 [start]
 band = 1
-along_m = 0.0
-across_m = 0.0
+along_m = -236.0
+across_m = 27.0
 heading_deg = 0.0
 
 # Where the habitat is and when the visit begins (UTC).
 # Locations: earth_moon_l4, earth_moon_l5, sun_earth_l4, sun_earth_l5, sun_mars_l4, sun_mars_l5
 [sky]
 location = "earth_moon_l5"
-start = "2045-06-15T09:00:00Z"
+start = "2045-06-15T13:00:00Z"
 utc_offset_hours = 0.0
 
 # The mirrors' daily swing (local time): 90 degrees at sunrise and sunset.
@@ -76,10 +246,144 @@ night_angle_deg = 105.0
 [climate]
 cloud_base_m = 95.0
 cloud_top_m = 150.0
-cloudiness = 0.4
+cloudiness = 0.3
 raininess = 0.3
 wind_speed_ms = 2.0
 mistiness = 0.5
 year_days = 40.0
 season_swing_hours = 1.5
-season_at_epoch = 0.153  # so the preset starts in early summer
+season_at_epoch = 0.189  # so the preset starts in summer
+cloud_wind_ms = 1.4
+
+# Clouds put where they do something: open air between the valleys of the Hook and the Eye.
+[[climate.clouds]]
+band = 1
+along_m = -190.0
+across_m = 0.0
+half_along_m = 230.0
+half_across_m = 170.0
+amount = -0.8
+
+[[climate.clouds]]
+band = 0
+along_m = -130.0
+across_m = 0.0
+half_along_m = 200.0
+half_across_m = 170.0
+amount = -0.8
+
+[[climate.clouds]]
+band = 1
+along_m = 60.0
+across_m = 262.0
+half_along_m = 150.0
+half_across_m = 90.0
+amount = 0.6
+
+[[climate.clouds]]
+band = 1
+along_m = -60.0
+across_m = -262.0
+half_along_m = 130.0
+half_across_m = 90.0
+amount = 0.6
+
+[[climate.clouds]]
+band = 0
+along_m = 190.0
+across_m = 0.0
+half_along_m = 120.0
+half_across_m = 110.0
+amount = 0.6
+
+[[climate.clouds]]
+band = 2
+along_m = -60.0
+across_m = 20.0
+half_along_m = 150.0
+half_across_m = 120.0
+amount = 0.6
+
+[[climate.clouds]]
+band = 1
+along_m = 240.0
+across_m = 0.0
+half_along_m = 110.0
+half_across_m = 120.0
+amount = 0.5
+
+# The views worth coming back to: the number keys, or --view NAME.
+[[bookmarks]]
+name = "shore"
+caption = "The Hook, at midday: the path of a thrown ball, as you would see it here. Now look up."
+band = 1
+along_m = -236.0
+across_m = 27.0
+heading_deg = -2.0
+pitch_deg = 8.0
+fov_deg = 64.0
+local_hour = 13.0
+weather = "fair"
+visit_s = 4.0
+
+[[bookmarks]]
+name = "reveal"
+caption = "The same place, looking up: the Eye looks back. You can go there."
+band = 1
+along_m = -236.0
+across_m = 27.0
+heading_deg = -60.1
+pitch_deg = 56.6
+fov_deg = 52.0
+local_hour = 13.0
+weather = "fair"
+visit_s = 18.0
+
+[[bookmarks]]
+name = "other_shore"
+caption = "The shore of the Eye, looking back at where you started."
+band = 0
+along_m = -174.0
+across_m = -50.0
+heading_deg = 66.1
+pitch_deg = 60.2
+fov_deg = 48.0
+local_hour = 13.0
+weather = "fair"
+visit_s = 60.0
+
+[[bookmarks]]
+name = "crossing"
+caption = "By the axis, where nothing weighs anything: three valleys and three windows."
+band = 1
+along_m = -330.0
+across_m = 0.0
+above_m = 225.0
+heading_deg = 0.0
+pitch_deg = 0.0
+fov_deg = 85.0
+local_hour = 13.0
+weather = "fair"
+visit_s = 36.0
+
+[[bookmarks]]
+name = "blue_hour"
+caption = "The same shore as the light goes, and the lamps come on all the way round."
+band = 1
+along_m = -236.0
+across_m = 27.0
+heading_deg = -2.0
+pitch_deg = 14.0
+fov_deg = 66.0
+local_hour = 21.0
+weather = "fair"
+visit_s = 4.0
+
+# The crossing on the J key.
+[journey]
+from = "shore"
+to = "other_shore"
+from_landmark_along_m = -90.0
+from_landmark_across_m = -4.0
+to_landmark_along_m = -120.0
+to_landmark_across_m = 0.0
