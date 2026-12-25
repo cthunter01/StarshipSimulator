@@ -1246,6 +1246,8 @@ void drawPhotoLens(const HudModel& model, HudSettings& settings)
 /// How large and how carefully the picture is taken, and taking it.
 void drawPhotoPicture(const HudModel& model, HudSettings& settings, HudActions& actions)
 {
+    // Nothing about a picture changes while it is being taken.
+    ImGui::BeginDisabled(model.photoOf > 0);
     if (ImGui::Checkbox("Long exposure (L)", &settings.trails))
     {
         settings.trailsReset = true;
@@ -1287,6 +1289,7 @@ void drawPhotoPicture(const HudModel& model, HudSettings& settings, HudActions& 
             "of them draw leaves, wires and glints smoothly, and take longer.");
         ImGui::EndTooltip();
     }
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
     ui::textMuted(settings.trails
                       ? std::format("{} x {} pixels (an exposure is held at the window's size)",
@@ -1341,7 +1344,7 @@ void drawPhotoMode(const HudModel& model, HudSettings& settings, HudActions& act
     ImGui::EndDisabled();
     drawPhotoPicture(model, settings, actions);
     ImGui::SameLine();
-    if (ImGui::Button("Leave (F2)"))
+    if (ImGui::Button(model.photoOf > 0 ? "Stop (F12)" : "Leave (F2)"))
     {
         actions.leavePhoto = true;
     }

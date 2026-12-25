@@ -332,7 +332,7 @@ void Application::applyPhotoInput(const InputFrame& input, const HudActions& act
 {
     if (photo_->taking)
     {
-        if (input.screenshot || actions.screenshot || input.togglePhoto)
+        if (input.screenshot || actions.screenshot || input.togglePhoto || actions.leavePhoto)
         {
             photo_->taking.reset();
             status_ = "The picture was not taken";
@@ -399,10 +399,12 @@ void Application::takePicture(const std::filesystem::path& path, bool byCapture)
 {
     const int scale =
         byCapture && options_.captureScale ? *options_.captureScale : hudSettings_.captureScale;
+    const glm::uvec2 size = windowSize();
     photo_->taking.emplace(
         PictureTaking{.stack     = {},
                       .offsets   = subpixelOffsets(std::clamp(hudSettings_.photoExposures, 1, 256)),
                       .path      = path,
+                      .size      = size,
                       .scale     = std::clamp(scale, 1, 4),
                       .byCapture = byCapture});
 }
@@ -415,7 +417,7 @@ void Application::pictureTaken()
     }
 }
 
-Postcard Application::postcard(int scale, int exposures) const
+Postcard Application::postcard(const glm::uvec2& size, int scale, int exposures) const
 {
     const Camera now = camera();
     Postcard     card;
@@ -447,7 +449,6 @@ Postcard Application::postcard(int scale, int exposures) const
     card.grade            = hudSettings_.grade;
     card.quality          = hudSettings_.lightQuality.level;
     card.cornerShade      = hudSettings_.lightQuality.ambientOcclusion;
-    const glm::uvec2 size = windowSize();
     card.width            = static_cast<int>(size.x);
     card.height           = static_cast<int>(size.y);
     card.scale            = scale;
@@ -497,9 +498,18 @@ Postcard Application::postcard(int scale, int exposures) const
     return card;
 }
 
-void Application::writePostcard(const std::filesystem::path& picture, int scale, int exposures)
+void Application::writePostcard(const std::filesystem::path& picture, const glm::uvec2& size,
+                                int scale, int exposures)
 {
-    Postcard card = postcard(scale, exposures);
+    if (!scenarioIsHere_)
+    {
+        // The habitat in the picture is already on its way out, under the next one's sky and day:
+        // no file would bring that back, and the next one's would lead somewhere else.
+        status_ += ". No postcard: another habitat is taking this one's place";
+        log::info("No postcard for it: another habitat is taking this one's place");
+        return;
+    }
+    Postcard card = postcard(size, scale, exposures);
     if (habitatFile_)
     {
         card.habitatFile = habitatFileName(*habitatFile_);

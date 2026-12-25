@@ -645,9 +645,10 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     {
         throw std::runtime_error("the habitat's terrain was not generated");
     }
-    photo_.reset();  // what it would have put back is gone
-    hudSettings_.photoMode = false;
-    auto gpuWorld          = std::make_unique<GpuWorld>(device_.get(), world.meshes);
+    // Out of photo mode while the world it goes back to is still here: with it go the body on foot,
+    // the height of the eyes, the lens and the look of things as they were.
+    leavePhotoMode();
+    auto gpuWorld = std::make_unique<GpuWorld>(device_.get(), world.meshes);
     auto gpuLandscape =
         std::make_unique<GpuLandscape>(device_.get(), *world.terrain, std::move(*world.lod));
     gpuLandscape->setViaducts(device_.get(), gpu::imageViaducts(world.tramLines));
@@ -724,6 +725,7 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     {
         player_.teleport(eye);  // the next step keeps it inside the new habitat
     }
+    scenarioIsHere_ = true;
 }
 
 void Application::startGeneration(const HabitatSpec& spec, bool placeAtStartPoint)
@@ -770,8 +772,9 @@ void Application::loadScenarioFile(const std::filesystem::path& path)
         status_ = loaded.error().describe();
         return;
     }
-    scenario_    = std::move(*loaded);
-    habitatFile_ = path;
+    scenario_       = std::move(*loaded);
+    habitatFile_    = path;
+    scenarioIsHere_ = false;
     loadDraft(editor_, scenario_);
     hudSettings_.mirrorAngleDeg = static_cast<float>(scenario_.habitat.mirrors.openingAngleDeg);
     hudSettings_.followSchedule = scenario_.day.enabled;
@@ -810,7 +813,8 @@ void Application::buildDraft()
 {
     const astro::SimTime wasStarting = scenario_.sky.start;
     const std::string    title(editor_.saveName.data());
-    scenario_ = editor_.draft;
+    scenario_       = editor_.draft;
+    scenarioIsHere_ = false;
     habitatFile_.reset();
     scenario_.title             = title.empty() ? editor_.draft.title : title;
     scenario_.description       = std::string(editor_.description.data());
@@ -2259,6 +2263,11 @@ void Application::stepTour(double realSeconds)
 
 glm::uvec2 Application::windowSize() const
 {
+    if (photo_ && photo_->taking)
+    {
+        // However the window is pulled about meanwhile, every exposure has the size of the first.
+        return photo_->taking->size;
+    }
     // Captures and benchmarks come out at the size asked for, whatever the compositor made of the
     // window. (The HUD is laid out for the window, so a picture with the HUD keeps its size.)
     if ((options_.capturePath || options_.benchmark) && options_.windowSize && !options_.captureUi)
@@ -2388,7 +2397,7 @@ Camera Application::camera() const
         {
             // Each exposure looks through another part of every pixel.
             const PictureTaking& taking = *photo_->taking;
-            const Vec2d          size   = Vec2d(windowSize() * static_cast<unsigned>(taking.scale));
+            const Vec2d          size   = Vec2d(taking.size * static_cast<unsigned>(taking.scale));
             camera.lensShift = taking.offsets.at(taking.next) * 2.0 / glm::max(size, Vec2d(1.0));
         }
     }
@@ -2836,8 +2845,10 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         takePicture(*frameOptions.screenshot, captureNow);
         frameOptions.screenshot.reset();
     }
-    // Photo mode holds a long exposure and takes the picture larger than the window.
-    frameOptions.trails      = hudSettings_.photoMode && hudSettings_.trails;
+    const bool ofTaking = photo_ && photo_->taking;
+    // Photo mode holds a long exposure and takes the picture larger than the window. Never both at
+    // once: exposures laid over each other must each be the scene, not the brightest it has been.
+    frameOptions.trails      = hudSettings_.photoMode && hudSettings_.trails && !ofTaking;
     frameOptions.trailsReset = hudSettings_.trailsReset;
     if (frameOptions.trails && photo_)
     {
@@ -2856,9 +2867,9 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
     {
         frameOptions.captureScale = static_cast<std::uint32_t>(*options_.captureScale);
     }
-    const bool ofTaking  = photo_ && photo_->taking;
-    const bool byCapture = captureNow || (ofTaking && photo_->taking->byCapture);
-    int        exposures = 1;
+    const bool       byCapture   = captureNow || (ofTaking && photo_->taking->byCapture);
+    const glm::uvec2 pictureSize = windowSize();
+    int              exposures   = 1;
     if (ofTaking)
     {
         PictureTaking& taking     = *photo_->taking;
@@ -2870,10 +2881,11 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
             frameOptions.screenshot = taking.path;
         }
     }
-    if ((options_.capturePath || options_.benchmark) && options_.windowSize && !options_.captureUi)
+    if (ofTaking || ((options_.capturePath || options_.benchmark) && options_.windowSize &&
+                     !options_.captureUi))
     {
-        frameOptions.sceneWidth  = windowSize().x;
-        frameOptions.sceneHeight = windowSize().y;
+        frameOptions.sceneWidth  = pictureSize.x;
+        frameOptions.sceneHeight = pictureSize.y;
     }
 
     gpu::LightingSettings lighting;
@@ -2983,8 +2995,8 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         // Every photograph can be gone back to; a plain --capture is only a picture.
         if (photo_ || !byCapture)
         {
-            writePostcard(result.screenshot->value(), static_cast<int>(frameOptions.captureScale),
-                          exposures);
+            writePostcard(result.screenshot->value(), pictureSize,
+                          static_cast<int>(frameOptions.captureScale), exposures);
         }
     }
     else
@@ -3113,6 +3125,8 @@ int Application::run()
         imgui_.beginFrame();
         const HudActions actions = drawUi();
         ImDrawData*      ui      = imgui_.endFrame();
+        // The press that stops a picture half way must not begin the next one.
+        const bool shutterWasOpen = photo_ && photo_->taking;
         applyInput(input, actions);
         simulate(benchmark_ || route_ ? MoveIntent{} : input.move, realSeconds);
         advanceClock(realSeconds);
@@ -3130,7 +3144,8 @@ int Application::run()
         stepTour(realSeconds);
         stepJourney(realSeconds);
 
-        if (const auto exitCode = render(frame, input.screenshot || actions.screenshot, ui))
+        const bool wanted = (input.screenshot || actions.screenshot) && !shutterWasOpen;
+        if (const auto exitCode = render(frame, wanted, ui))
         {
             return *exitCode;
         }

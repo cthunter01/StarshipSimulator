@@ -238,8 +238,9 @@ private:
     void                   shiftMoment(double seconds);
     void                   takePicture(const std::filesystem::path& path, bool byCapture);
     void                   pictureTaken();  // one of its exposures, that is
-    [[nodiscard]] Postcard postcard(int scale, int exposures) const;
-    void writePostcard(const std::filesystem::path& picture, int scale, int exposures);
+    [[nodiscard]] Postcard postcard(const glm::uvec2& size, int scale, int exposures) const;
+    void writePostcard(const std::filesystem::path& picture, const glm::uvec2& size, int scale,
+                       int exposures);
     void applyPostcard(const Postcard& card);
     [[nodiscard]] double     pictureAspect() const;
     [[nodiscard]] glm::uvec2 windowSize() const;  // of the picture before it is enlarged
@@ -276,8 +277,11 @@ private:
     Renderer                                   renderer_;
     SdlInput                                   input_;
 
-    Scenario                               scenario_;
-    std::optional<std::filesystem::path>   habitatFile_;  // it was read from; none: made here
+    Scenario                             scenario_;
+    std::optional<std::filesystem::path> habitatFile_;  // it was read from; none: made here
+    // Whether scenario_ is the world around you: not while it is being generated, nor when that
+    // came to nothing.
+    bool                                   scenarioIsHere_ = false;
     std::shared_ptr<const HabitatGeometry> geometry_;
     std::unique_ptr<GpuWorld>              world_;
     std::unique_ptr<GpuLandscape>          landscape_;

@@ -52,6 +52,7 @@ struct PictureTaking
     std::vector<Vec2d>    offsets;  // where in a pixel each looks
     std::size_t           next = 0;
     std::filesystem::path path;
+    glm::uvec2            size{0U};  // of the window when it began
     int                   scale = 1;
     bool byCapture              = false;  // asked for on the command line: then the program ends
 };
