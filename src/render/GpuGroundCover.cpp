@@ -18,6 +18,7 @@
 #include "StarshipSimulator/core/procgen/cover_meshes.h"
 #include "StarshipSimulator/core/procgen/ground_cover.h"
 #include "StarshipSimulator/core/procgen/mesh.h"
+#include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/render/DynamicBuffer.h"
 #include "StarshipSimulator/render/upload.h"
 
@@ -27,11 +28,9 @@ namespace StarshipSimulator
 namespace
 {
 
-constexpr std::uint32_t kMostTiles  = 32768;
-constexpr std::uint32_t kMostPlaced = 200000;   // instances in view at once: about 80000 on a shore
-constexpr std::uint32_t kMostListed = 3000000;  // room in the lists, for all that might be there
-constexpr std::uint32_t kKindDraws  = GpuGroundCover::kMostVariants * GpuGroundCover::kDetails;
-constexpr std::uint32_t kDraws      = 1 + (kCoverKindCount * (kKindDraws + 1));
+constexpr std::uint32_t kMostTiles = 32768;
+constexpr std::uint32_t kKindDraws = GpuGroundCover::kMostVariants * GpuGroundCover::kDetails;
+constexpr std::uint32_t kDraws     = 1 + (kCoverKindCount * (kKindDraws + 1));
 
 GpuBuffer createWritable(SDL_GPUDevice* device, std::uint32_t bytes)
 {
@@ -62,15 +61,15 @@ std::uint32_t GpuGroundCover::contactSlot(CoverKind kind)
 }
 
 GpuGroundCover::GpuGroundCover(SDL_GPUDevice* device, GroundCover cover)
-  : cover_(std::move(cover)),
+  : device_(device),
+    cover_(std::move(cover)),
     emptyDraws_(kDraws),
-    instances_(createWritable(device, kMostPlaced * static_cast<std::uint32_t>(kInstanceBytes))),
-    lists_(createWritable(device, kMostListed * static_cast<std::uint32_t>(sizeof(std::uint32_t)))),
     tiles_(device, SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ,
            static_cast<std::uint32_t>(kMostTiles * sizeof(Vec4f))),
     arguments_(device, SDL_GPU_BUFFERUSAGE_INDIRECT | SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE,
                static_cast<std::uint32_t>(kDraws * sizeof(SDL_GPUIndexedIndirectDrawCommand)))
 {
+    makeRoom(QualityLevel::STANDARD);
     std::vector<PlantVertex>   plants;
     std::vector<Vertex>        stones;
     std::vector<std::uint32_t> indices;
@@ -130,27 +129,39 @@ GpuGroundCover::GpuGroundCover(SDL_GPUDevice* device, GroundCover cover)
         createBufferWithData(device, SDL_GPU_BUFFERUSAGE_INDEX, std::as_bytes(std::span(indices)));
 }
 
+void GpuGroundCover::makeRoom(QualityLevel level)
+{
+    const CoverRoom wanted = coverRoom(level);
+    if (wanted.placed == room_.placed && wanted.listed == room_.listed)
+    {
+        return;
+    }
+    instances_ =
+        createWritable(device_, wanted.placed * static_cast<std::uint32_t>(kInstanceBytes));
+    lists_ =
+        createWritable(device_, wanted.listed * static_cast<std::uint32_t>(sizeof(std::uint32_t)));
+    room_ = wanted;
+}
+
 void GpuGroundCover::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frustum& frustum,
                              const CoverSettings& settings)
 {
     settings_ = settings;
+    makeRoom(settings.level);
     cover_.select(camera, frustum, settings, selection_);
 
     // Room in the lists for every instance looked at, whichever detail it turns out to need. More
     // than there is room for does not happen; if it did, the last batches would go without.
     std::array<std::uint32_t, kCoverKindCount> candidates{};
-    std::uint32_t                              room = kMostListed;
+    std::uint32_t                              room = room_.listed;
     std::erase_if(selection_.batches, [&](const CoverBatch& batch) {
-        const std::uint32_t variants = coverRecipe(batch.kind).variants;
-        const std::uint32_t each =
-            batch.tileCount * ((batch.instancesPerTile + variants - 1) / variants);
-        const std::uint32_t needed = each * ((variants * kDetails) + variants);
+        const std::uint32_t needed = coverListed(batch);
         if (batch.firstTile + batch.tileCount > kMostTiles || needed > room)
         {
             return true;
         }
         room -= needed;
-        candidates.at(static_cast<std::size_t>(batch.kind)) += each;
+        candidates.at(static_cast<std::size_t>(batch.kind)) += coverCandidates(batch);
         return false;
     });
     draws_              = emptyDraws_;

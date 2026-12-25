@@ -8,11 +8,13 @@
 namespace StarshipSimulator
 {
 
-/// How much work goes into the picture. What each level turns on is up to the renderer (see
-/// LightQuality::forLevel); the shaders read it as a number, frame.time.z.
+/// How much work goes into the picture. What each level turns on: the light and the picture's size,
+/// LightQuality::forLevel; how far the small things of the track reach, trackReach; the grass and
+/// all that lies about, coverRecipe; and in the shaders, wherever lighterDetail and highDetail
+/// (frame.glsl, from frame.time.z) are asked.
 enum class QualityLevel : std::uint8_t
 {
-    LIGHTER  = 0,  // for a slower machine: fewer pixels, coarser shadows, plainer light
+    LIGHTER  = 0,  // for a slower machine: fewer pixels, and without what is least missed
     STANDARD = 1,
     HIGH     = 2,  // for a faster one, or for a photograph
 };
@@ -24,7 +26,8 @@ inline constexpr std::array<QualityLevel, 3> kQualityLevels{
 [[nodiscard]] std::string_view qualityLevelKey(QualityLevel level);
 /// The level with that key, or nothing.
 [[nodiscard]] std::optional<QualityLevel> qualityLevelNamed(std::string_view key);
-/// What the HUD calls it, and what it means in a few words.
+/// What the HUD calls it, and what it does in a sentence.
 [[nodiscard]] std::string_view qualityLevelName(QualityLevel level);
+[[nodiscard]] std::string_view qualityLevelMeaning(QualityLevel level);
 
 }  // namespace StarshipSimulator

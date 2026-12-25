@@ -499,8 +499,11 @@ Options:
                            frames to the display, as it does by itself
   --mute                   No sound (captures and benchmarks are always silent)
   --quality LEVEL          lighter (for slower machines: under half the pixels, enlarged to the
-                           window, with coarser shadows and plainer light), standard, or high
-                           (finer shadows and more detail close by)
+                           window, coarser shadows, no shade in corners, thinner grass far out,
+                           simpler reflections, loose stones and rail clips only close by),
+                           standard, or high (for a fast desktop: finer shadows and shade in
+                           corners, half as far again to the grass, flowers and pebbles, twice as
+                           far to the track's stones, clips and bogies, finer reflections)
   --lighter                The same as --quality lighter
   --gpu-debug              SDL_GPU debug mode and Vulkan validation (default in Debug builds)
   --no-gpu-debug           Disable it

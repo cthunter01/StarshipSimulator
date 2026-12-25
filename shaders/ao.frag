@@ -28,8 +28,6 @@ occlusion;
 
 layout(location = 0) out vec4 outColor;
 
-const int   SLICES   = 2;
-const int   STEPS    = 6;
 const float MOST_PX  = 110.0;  // the farthest a search goes across the (half-size) screen
 
 // The distances were kept as 16-bit floats: neighbours can differ by this part of themselves and
@@ -92,6 +90,8 @@ void main()
     float turn  = float(((cell.x ^ cell.y) << 2) | (cell.x & 3)) / 16.0 + 0.5 / 16.0;
     float along = float(((cell.y & 1) << 1 | (cell.x & 1)) ^ ((cell.x >> 1) * 3)) / 4.0 + 0.125;
 
+    int   slices = highDetail() ? 4 : 2;
+    int   steps  = highDetail() ? 10 : 6;
     float reach  = occlusion.params.y;
     float focal  = 0.5 * size.y * length(vec3(frame.viewProjection[0][1], frame.viewProjection[1][1],
                                               frame.viewProjection[2][1]));
@@ -100,9 +100,9 @@ void main()
     vec3  ey     = normalize(viewRay(vec2(0.5, 0.0)) - viewRay(vec2(0.5, 1.0)));
 
     float visible = 0.0;
-    for (int s = 0; s < SLICES; ++s)
+    for (int s = 0; s < slices; ++s)
     {
-        float phi  = (float(s) + turn) * PI / float(SLICES);
+        float phi  = (float(s) + turn) * PI / float(slices);
         vec2  way  = vec2(cos(phi), sin(phi));
         vec3  dir  = way.x * ex + way.y * ey;
         vec3  flatDir = dir - v * dot(dir, v);
@@ -115,9 +115,9 @@ void main()
         float low0  = cos(angleN + 0.5 * PI);
         float low1  = cos(angleN - 0.5 * PI);
         vec2  horizon = vec2(low0, low1);
-        for (int k = 0; k < STEPS; ++k)
+        for (int k = 0; k < steps; ++k)
         {
-            float f      = (float(k) + along) / float(STEPS);
+            float f      = (float(k) + along) / float(steps);
             float offset = max(across * f * f * f, float(k) + 1.0 + along);
             vec2  step   = vec2(way.x, -way.y) * offset * pixel;
             vec2  there  = vec2(distanceAt(inUv + step), distanceAt(inUv - step));
@@ -136,7 +136,7 @@ void main()
                     (cosN + 2.0 * h1 * sin(angleN) - cos(2.0 * h1 - angleN));
         visible += nLength * arc * 0.25;
     }
-    visible = clamp(visible / float(SLICES), 0.0, 1.0);
+    visible = clamp(visible / float(slices), 0.0, 1.0);
     // What closes a corner in also reflects some light into it (the same paper's fit, for surfaces
     // that return 0.3), so no corner goes quite black.
     visible = max(visible, ((visible * 0.280 - 0.797) * visible + 1.517) * visible);

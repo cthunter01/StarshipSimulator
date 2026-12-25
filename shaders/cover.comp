@@ -28,9 +28,9 @@ layout(std430, set = 1, binding = 2) writeonly buffer CoverLists { uint listed[]
 const uint ARGUMENTS = 5u;
 const uint INSTANCES = 1u;
 const uint FIRST     = 4u;
-// Must match kMostPlaced in GpuGroundCover. (Asking the buffer for its length would need an extra
+// Must match StarshipSimulator::coverRoom. (Asking the buffer for its length would need an extra
 // buffer of sizes on Metal, which SDL_GPU does not bind.)
-const uint MOST_PLACED = 200000u;
+const uint MOST_PLACED = 200000u, MOST_PLACED_HIGH = 400000u;
 
 void enlist(uint slot, uint instance)
 {
@@ -394,7 +394,7 @@ void main()
     it.air.zw   = packFour(vec4(light.inscatter, far));
 
     uint instance = atomicAdd(arguments[INSTANCES], 1u);
-    if (instance >= MOST_PLACED)
+    if (instance >= (highDetail() ? MOST_PLACED_HIGH : MOST_PLACED))
     {
         return;  // full: go without
     }

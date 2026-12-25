@@ -21,6 +21,11 @@ const uint CAR_WHITE_LAMPS = 4u, CAR_RED_LAMPS = 8u, CAR_DRIVING = 16u;
 const float SLEEPER_STEP = 0.65;  // kSleeperStepM
 const float LAMP_STEP    = 14.0;  // kPlatformLampM
 const float RAIL_LENGTH  = 18.2;  // kRailSleepers of them
+// The track's uv.x is short of its way along the line by so many of these (an instance's tint), so
+// that it has digits to spare for a stone. The sleepers, the joints and the relief all fit into one
+// a whole number of times; what does not is worked out from trackPlace.
+const float TRACK_REPEAT = 145.6, REPEAT_SLEEPERS = 224.0;  // kTrackRepeatM, kRepeatSleepers
+vec2 trackPlace(vec2 uv, uint repeats) { return vec2(uv.x + TRACK_REPEAT * float(repeats), uv.y); }
 // Must match track_details.h.
 const float STONE_TILE = 1.6, STONE_RELIEF = 0.050, STONE_PIXELS = 1024.0;
 const float BED_TOE = 2.16, BED_END = 2.42;  // measured over the shoulder
@@ -501,28 +506,45 @@ const vec3 TRACKSIDE_SOIL = vec3(0.105, 0.088, 0.062);
 
 // Crushed stone from its relief: near the eye the line of sight is followed down between the stones
 // (parallax), each lies in the shade of its neighbours, and all of it fades into its own average.
-// `along` and `across` are the ways uv runs, `rel` the point from the camera.
-void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
+// `along` and `over_` are the ways uv runs, `rel` the point from the camera.
+void ballast(vec2 uv, uint repeats, vec3 rel, vec3 p, inout Surface s)
 {
+    vec2  place = trackPlace(uv, repeats);
     vec2  dx    = dFdx(uv);
     vec2  dy    = dFdy(uv);
     vec3  px    = dFdx(rel);
     vec3  py    = dFdy(rel);
-    float turn  = sign(dx.x * dy.y - dx.y * dy.x);
-    vec3  along = normalize((px * dy.y - py * dx.y) * turn);
-    vec3  over_ = normalize((py * dx.x - px * dy.x) * turn);
+    // Ahead is the way along which uv.y stays the same, and it grows to the left of that: so there is
+    // no need of uv.x, which has few digits left for a pixel.
+    vec3  face  = cross(px, py);
+    float turn  = dot(face, s.normal) < 0.0 ? -1.0 : 1.0;
+    vec3  along = (px * dy.y - py * dx.y) * turn;
+    if (min(dot(face, face), dot(along, along)) > 1e-30)
+    {
+        face  = normalize(face * turn);
+        along = normalize(along);
+    }
+    else
+    {
+        // Two pixels at one place: any way over the bed will do.
+        face  = s.normal;
+        along = normalize(cross(face, abs(face.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)));
+    }
+    vec3  over_ = cross(face, along);
     float minor = min(length(dx), length(dy));  // a pixel's smaller extent (m)
     vec3  view  = normalize(rel);
 
     // The relief repeats, so every sleeper's bay starts somewhere else in it. The joins lie under
     // the sleepers, and beyond their ends they wander.
     float wander = smoothstep(0.90, 1.05, abs(uv.y)) * 0.30 * (valueNoise(vec2(uv.y * 11.0, 3.0)) - 0.5);
-    float bay    = floor((uv.x + wander) / SLEEPER_STEP);
+    float bay    = floor((uv.x + wander) / SLEEPER_STEP) + REPEAT_SLEEPERS * float(repeats);
     vec2  at     = uv / STONE_TILE + vec2(hash12(vec2(bay, 1.0)), hash12(vec2(bay, 2.0)));
     vec2  gx     = dx / STONE_TILE;
     vec2  gy     = dy / STONE_TILE;
 
-    float deep  = 1.0 - smoothstep(0.004, 0.011, minor);
+    // The way down between them is left out where a pixel is as wide as they are deep.
+    float fine  = highDetail() ? 1.6 : (lighterDetail() ? 0.75 : 1.0);
+    float deep  = 1.0 - smoothstep(0.004 * fine, 0.011 * fine, minor);
     // A little blurred, or the upright sides of the stones would come out in rags.
     float level = max(log2(minor / STONE_TILE * STONE_PIXELS), 0.0) + 0.7;
     float steep = max(-dot(view, s.normal), 0.16);
@@ -530,7 +552,8 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
     if (deep > 0.0)
     {
         // Fewer steps where the line of sight falls steeply through it, or little is left of it.
-        int   steps = int(ceil(mix(4.0, 14.0, sqrt(deep) * (1.0 - 0.65 * saturate(-dot(view, s.normal))))));
+        float most  = highDetail() ? 26.0 : (lighterDetail() ? 8.0 : 14.0);
+        int   steps = int(ceil(mix(4.0, most, sqrt(deep) * (1.0 - 0.65 * saturate(-dot(view, s.normal))))));
         vec2  fall  = vec2(dot(view, along), dot(view, over_)) / steep * (STONE_RELIEF / STONE_TILE * deep / float(steps));
         float layer = 1.0;
         float is    = textureLod(stoneMap, at, level).b;
@@ -592,20 +615,20 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
     float dusty  = saturate(dot(normal, s.normal)) * smoothstep(0.35, 0.95, height);
     c            = mix(c, vec3(0.135, 0.118, 0.098), 0.30 * dusty * (1.0 - smoothstep(1.0, 1.7, abs(uv.y))));
     // Patches tipped at different times, and streaks where water has run or oil has dripped.
-    c           *= 0.78 + 0.44 * fbm2(uv * vec2(0.9, 1.7));
+    c           *= 0.78 + 0.44 * fbm2(place * vec2(0.9, 1.7));
     // Stones too small to tell apart still make a rough grey, not a smooth one.
     float wide   = max(length(dx), length(dy));
-    c           *= 1.0 + (1.0 - apart) * (0.80 * (valueNoise(uv * 13.0) - 0.5) * (1.0 - smoothstep(0.03, 0.10, wide)) +
-                                          0.34 * (valueNoise(uv * 5.7 + 5.0) - 0.5) * (1.0 - smoothstep(0.07, 0.22, wide)));
+    c           *= 1.0 + (1.0 - apart) * (0.80 * (valueNoise(place * 13.0) - 0.5) * (1.0 - smoothstep(0.03, 0.10, wide)) +
+                                          0.34 * (valueNoise(place * 5.7 + 5.0) - 0.5) * (1.0 - smoothstep(0.07, 0.22, wide)));
     // Out at the toe they thin out: what lies between the last of them is the ground's own, and a
     // little soil at their feet.
-    float thin = smoothstep(BED_TOE - 0.04, BED_END, abs(uv.y) + 0.24 * (fbm2(uv * 3.1) - 0.5));
+    float thin = smoothstep(BED_TOE - 0.04, BED_END, abs(uv.y) + 0.24 * (fbm2(place * 3.1) - 0.5));
     if (thin > 0.0 && height < mix(0.22, 1.02, thin) - 0.5 * (1.0 - apart) * (1.0 - thin))
     {
         discard;
     }
     float foot = smoothstep(BED_TOE - 0.35, BED_TOE + 0.20, abs(uv.y));
-    c          = mix(c, TRACKSIDE_SOIL * (0.7 + 0.6 * fbm2(uv * 9.0)),
+    c          = mix(c, TRACKSIDE_SOIL * (0.7 + 0.6 * fbm2(place * 9.0)),
                      foot * mix(0.45, 0.9 - 0.9 * smoothstep(0.30, 0.72, height), apart));
 
     s.normal = normalize(mix(s.normal, normal, mix(0.55, 1.0, apart)));
@@ -617,9 +640,10 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
         vec3  way  = vec3(dot(sun_, along), dot(sun_, over_), max(dot(sun_, s.normal), 0.12));
         vec2  rise = way.xy / way.z * (STONE_RELIEF / STONE_TILE);
         float over = 0.0;
-        for (int k = 1; k <= 3; ++k)
+        int   looks = highDetail() ? 6 : 3;
+        for (int k = 1; k <= looks; ++k)
         {
-            float up = 0.17 * float(k);
+            float up = 0.51 * float(k) / float(looks);
             over     = max(over, textureLod(stoneMap, at + rise * up, level).b - height - up);
         }
         s.sunny = 1.0 - deep * smoothstep(0.0, 0.14, over);
@@ -630,7 +654,8 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
     s.round_ = 30.0;
 }
 
-// A stone lying loose on the rest: uv.x its number, uv.y how far above the bed.
+// A stone lying loose on the rest: uv.x its number, uv.y how far above the bed. away: how far off it
+// is, of as far as such stones are drawn.
 void looseStone(vec2 uv, vec3 local, vec3 up, float away, inout Surface s)
 {
     vec3 c   = 1.12 * ballastColour(local.x) * brokenStone(uv.x);
@@ -642,7 +667,7 @@ void looseStone(vec2 uv, vec3 local, vec3 up, float away, inout Surface s)
     s.open      = mix(s.open, 1.15, alone);
     s.normal    = normalize(s.normal + 0.45 * alone * up);
     // Going under (transit.vert) they take on the bed's own shade, so that none is left as a dot.
-    float under = smoothstep(6.0, 12.5, away);
+    float under = smoothstep(0.40, 0.83, away);
     s.normal    = normalize(mix(s.normal, up, 0.75 * under));
     s.open      = mix(s.open, 0.72, under * (1.0 - alone));
     s.sunny     = mix(s.sunny, 0.80, under * (1.0 - alone));
@@ -661,7 +686,9 @@ void sleeper(vec2 uv, float number, inout Surface s)
     float minor = min(length(dFdx(uv)), length(dFdy(uv)));
     float x     = abs(uv.x);
     vec3  c     = sleeperColour(number);
-    vec2  at    = uv + vec2(number * 3.7, 0.0);
+    // Each its own patch of concrete; not from its whole number, or the grain of those far along the
+    // line would come out in blocks for want of digits.
+    vec2  at    = uv + vec2(mod(number, 128.0) * 3.7, 0.0);
     c          *= 0.80 + 0.40 * fbm2(at * vec2(7.0, 11.0));
     // The stone in it shows where the skin has weathered away, with little holes between.
     float fine  = 1.0 - smoothstep(0.0012, 0.0045, minor);
@@ -696,17 +723,18 @@ float railGap(float u, float aa)
 
 // The top of a rail: uv.y across it, outward from its middle. The wheels keep a band of it bright;
 // to either side it is the brown of old steel.
-void railHead(vec2 uv, vec3 along, inout Surface s)
+void railHead(vec2 uv, uint repeats, vec3 along, inout Surface s)
 {
+    float x     = trackPlace(uv, repeats).x;
     float aa    = max(length(fwidth(uv.yy)), 5e-4);
-    float edge  = 0.0025 * (valueNoise(vec2(uv.x * 2.3, 1.0)) - 0.5) + 0.0015 * (valueNoise(vec2(uv.x * 37.0, 2.0)) - 0.5);
+    float edge  = 0.0025 * (valueNoise(vec2(x * 2.3, 1.0)) - 0.5) + 0.0015 * (valueNoise(vec2(x * 37.0, 2.0)) - 0.5);
     float band  = smoothstep(-0.021 - aa, -0.017 + aa, uv.y + edge) * (1.0 - smoothstep(0.013 - aa, 0.018 + aa, uv.y + edge));
     // Seen from farther off than its width can be, it is all one brightness.
     band        = mix(band, 0.52, saturate(aa / 0.030 - 0.5));
-    vec3  old   = vec3(0.080, 0.058, 0.045) * (0.75 + 0.5 * valueNoise(uv * vec2(9.0, 300.0)));
+    vec3  old   = vec3(0.080, 0.058, 0.045) * (0.75 + 0.5 * valueNoise(vec2(x * 9.0, uv.y * 300.0)));
     // Fine scratches along it, and here and there where a wheel has slipped.
     float fine  = 1.0 - smoothstep(0.0006, 0.0025, aa);
-    float line  = valueNoise(vec2(uv.x * 3.0, uv.y * 1400.0)) - 0.5;
+    float line  = valueNoise(vec2(x * 3.0, uv.y * 1400.0)) - 0.5;
     s.normal    = normalize(s.normal + cross(along, s.normal) * (0.07 * line * fine * band));
     s.albedo    = mix(old, vec3(0.115, 0.113, 0.110) * (1.0 + 0.5 * line * fine), band);
     s.gloss     = mix(0.25 + 0.4 * wetness(), 1.0, band);
@@ -719,14 +747,15 @@ void railHead(vec2 uv, vec3 along, inout Surface s)
 }
 
 // Its sides: rust, dark under the head, and dust on the foot. uv.y the height from the rail head.
-void railSide(vec2 uv, inout Surface s)
+void railSide(vec2 uv, uint repeats, inout Surface s)
 {
-    vec3  c     = mix(vec3(0.040, 0.030, 0.023), vec3(0.058, 0.041, 0.030), fbm2(uv * vec2(6.0, 60.0)));
-    float flake = valueNoise(uv * vec2(90.0, 160.0));
+    vec2  place = trackPlace(uv, repeats);
+    vec3  c     = mix(vec3(0.040, 0.030, 0.023), vec3(0.058, 0.041, 0.030), fbm2(place * vec2(6.0, 60.0)));
+    float flake = valueNoise(place * vec2(90.0, 160.0));
     float minor = min(length(dFdx(uv)), length(dFdy(uv)));
     c          *= 1.0 + 0.5 * (flake - 0.5) * (1.0 - smoothstep(0.002, 0.008, minor));
     c           = mix(c, vec3(0.076, 0.065, 0.052), 0.55 * smoothstep(-0.115, -0.138, uv.y));
-    c          *= 0.80 + 0.4 * valueNoise(vec2(uv.x * 0.8, 4.0));
+    c          *= 0.80 + 0.4 * valueNoise(vec2(place.x * 0.8, 4.0));
     s.open      = mix(0.45, 1.0, smoothstep(0.0, 0.04, abs(uv.y + 0.062)));
     float gap   = railGap(uv.x, max(fwidth(uv.x), 5e-4));
     s.albedo    = c * (1.0 - 0.9 * gap);
@@ -748,12 +777,12 @@ void fastening(vec3 local, inout Surface s)
 }
 
 // The track drawn on its bed, for when its sleepers are a few pixels apart or less.
-void trackBed(vec2 uv, inout Surface s)
+void trackBed(vec2 uv, uint repeats, inout Surface s)
 {
     vec2  aa    = max(fwidth(uv), vec2(1e-3));
-    vec3  c     = ballastColour(uv.y) * 0.97 * (0.78 + 0.44 * fbm2(uv * vec2(0.9, 1.7)));
+    vec3  c     = ballastColour(uv.y) * 0.97 * (0.78 + 0.44 * fbm2(trackPlace(uv, repeats) * vec2(0.9, 1.7)));
     float under = strokes(uv.x, SLEEPER_STEP, 0.10, aa.x) * stroke(uv.y, 0.94, aa.y);
-    c           = mix(c * 0.75, sleeperColour(floor(uv.x / SLEEPER_STEP + 0.5)), under * 0.92);
+    c           = mix(c * 0.75, sleeperColour(floor(uv.x / SLEEPER_STEP + 0.5) + REPEAT_SLEEPERS * float(repeats)), under * 0.92);
     s.albedo    = c * mix(1.0, 0.60, wetness());
     s.gloss     = 0.25 * wetness();
     s.round_    = 60.0;
@@ -1302,16 +1331,16 @@ Surface railwaySurface(uint material, vec2 uv, vec3 n, vec3 p, vec3 local, vec3 
     float   wet    = wetness();
     switch (material)
     {
-        case STONES: ballast(uv, rel, p, s); break;
-        case LOOSE_STONE: looseStone(uv, local, up, length(rel), s); break;
+        case STONES: ballast(uv, tint, rel, p, s); break;
+        case LOOSE_STONE: looseStone(uv, local, up, length(rel) / float(tint & 255u), s); break;
         case FASTENING: fastening(local, s); break;
         case SLEEPER: sleeper(uv, float(tint >> 8u), s); break;
-        case TRACK_BED: trackBed(uv, s); break;
+        case TRACK_BED: trackBed(uv, tint, s); break;
         case TRACK_FAR: trackFar(uv, s); break;
         case RAIL_HEAD:
-            railHead(uv, normalize(dFdx(rel) * dFdy(uv.y) - dFdy(rel) * dFdx(uv.y)), s);
+            railHead(uv, tint, normalize(dFdx(rel) * dFdy(uv.y) - dFdy(rel) * dFdx(uv.y)), s);
             break;
-        case RAIL_SIDE: railSide(uv, s); break;
+        case RAIL_SIDE: railSide(uv, tint, s); break;
         case MASONRY: masonry(uv, up, p, s); break;
         case VOUSSOIR: voussoirs(uv, s); break;
         case ARCH_SOFFIT: archSoffit(uv, s); break;

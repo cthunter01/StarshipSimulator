@@ -13,11 +13,12 @@ struct LightQuality
     float               ambientOcclusion = 0.72F;  // strength; 0 leaves its passes out
     // The scene's size for the window's, each way: drawn smaller, it is enlarged to fill it.
     float pictureShare = 1.0F;
-    // The level these settings belong to. A pass that has a plainer or a finer way to draw
-    // something chooses by it: HabitatFrame::quality here, frame.time.z in the shaders.
+    // The level these settings belong to. What is drawn in a plainer or a finer way, or not so far
+    // or farther out, goes by it (QualityLevel says where).
     QualityLevel level = QualityLevel::STANDARD;
 
-    /// For slower machines: coarser shadow maps, no ambient occlusion, and under half the pixels.
+    /// For slower machines: coarser shadow maps, no ambient occlusion, and under half the pixels;
+    /// and what is least missed is left out.
     [[nodiscard]] static LightQuality lighter()
     {
         return {.shadows          = {.resolution = 1536},
@@ -26,7 +27,7 @@ struct LightQuality
                 .level            = QualityLevel::LIGHTER};
     }
 
-    /// For faster ones: finer shadow maps, and whatever the passes keep for this level.
+    /// For faster ones: finer shadow maps, and more of everything small, farther off.
     [[nodiscard]] static LightQuality high()
     {
         return {.shadows = {.resolution = 4096}, .level = QualityLevel::HIGH};

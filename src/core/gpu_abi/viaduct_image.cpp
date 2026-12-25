@@ -21,6 +21,22 @@ namespace
 
 /// A viaduct farther off than this from the camera is not worth a reflection (m).
 constexpr double kFarthestM = 700.0;
+/// The run-on ends where the track has turned this far from the chord (a cosine).
+constexpr double kStillForward = 0.65;
+
+/// How far past an abutment the samples run: `way` is 1 beyond the last pier, -1 before the first.
+double runOn(const TramLine& line, double abutmentM, double way, const Vec3d& chord)
+{
+    constexpr double kStepM = 1.0;
+    double           out    = kViaductRunOnM;
+    while (out + kStepM <= kViaductLongestRunOnM &&
+           glm::dot(railFrameAt(line, abutmentM + (way * (out + kStepM))).ahead, chord) >
+               kStillForward)
+    {
+        out += kStepM;
+    }
+    return out;
+}
 
 /// The point of the track that is `x` metres along the chord, found by halving: along a gentle
 /// curve that only ever goes forward.
@@ -65,8 +81,8 @@ ViaductImage imageViaducts(const std::vector<TramLine>& lines)
             const Vec3d  above  = HabitatGeometry::localUp(origin);
             const Vec3d  y      = glm::normalize(above - (x * glm::dot(above, x)));
             const Vec3d  z      = glm::cross(x, y);
-            const double low    = bridge.fromM - kViaductRunOnM;
-            const double high   = bridge.toM + kViaductRunOnM;
+            const double low    = bridge.fromM - runOn(line, bridge.fromM, -1.0, x);
+            const double high   = bridge.toM + runOn(line, bridge.toM, 1.0, x);
             // As far as the track goes on forward to both sides.
             const double half  = std::min(glm::dot(railFrameAt(line, high).position - origin, x),
                                           glm::dot(origin - railFrameAt(line, low).position, x));

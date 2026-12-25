@@ -15,6 +15,7 @@
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
+#include "StarshipSimulator/core/quality_level.h"
 
 namespace StarshipSimulator
 {
@@ -28,7 +29,9 @@ constexpr double      kTallestM    = 2.8;  // of what stands on a tile, for cull
 constexpr double      kStepRatio   = 0.75;
 constexpr std::size_t kMostFacts   = 60000;  // tiles remembered before starting afresh
 
-constexpr std::array<CoverRecipe, kCoverKindCount> kRecipes{{
+using Recipes = std::array<CoverRecipe, kCoverKindCount>;
+
+constexpr Recipes kRecipes{{
     // Grass, in tufts of ten blades.
     {.perM2      = 170.0,
      .fullOutToM = 6.0,
@@ -102,6 +105,68 @@ constexpr std::array<CoverRecipe, kCoverKindCount> kRecipes{{
      .detailEndM = {24.0, 24.0},
      .variants   = 1},
 }};
+
+/// The same with its distances so many times as long, in the same proportions.
+constexpr CoverRecipe stretched(CoverRecipe recipe, double by)
+{
+    recipe.fullOutToM *= by;
+    recipe.reachM *= by;
+    recipe.detailEndM[0] *= by;
+    recipe.detailEndM[1] *= by;
+    return recipe;
+}
+
+/// What stands out from afar, reeds and boulders and driftwood, keeps its reach at every level.
+constexpr Recipes lighterRecipes()
+{
+    Recipes recipes = kRecipes;
+    for (CoverRecipe& recipe : recipes)
+    {
+        const double reachM = recipe.reachM;
+        recipe              = stretched(recipe, 0.7);
+        recipe.reachM       = recipe.coarse ? reachM : recipe.reachM;
+    }
+    // The ground is painted to match the blades that stand on it as far as they do: coverGrassM in
+    // landscape.frag has the same three distances.
+    CoverRecipe& grass = recipes.at(static_cast<std::size_t>(CoverKind::GRASS));
+    grass.fullOutToM   = 5.0;
+    grass.thinPower    = 1.85;
+    grass.reachM       = 75.0;
+    return recipes;
+}
+
+constexpr Recipes highRecipes()
+{
+    Recipes recipes = kRecipes;
+    for (CoverRecipe& recipe : recipes)
+    {
+        const double reachM = recipe.reachM;
+        recipe              = stretched(recipe, 1.5);
+        recipe.reachM       = recipe.coarse ? reachM : recipe.reachM;
+    }
+    // More blades are added to those there are already, which stay where they stand.
+    CoverRecipe& grass = recipes.at(static_cast<std::size_t>(CoverKind::GRASS));
+    grass.perM2        = 220.0;
+    grass.reachM       = 180.0;
+    return recipes;
+}
+
+constexpr Recipes kLighterRecipes = lighterRecipes();
+constexpr Recipes kHighRecipes    = highRecipes();
+
+const Recipes& recipesAt(QualityLevel level)
+{
+    switch (level)
+    {
+        case QualityLevel::LIGHTER:
+            return kLighterRecipes;
+        case QualityLevel::STANDARD:
+            return kRecipes;
+        case QualityLevel::HIGH:
+            return kHighRecipes;
+    }
+    return kRecipes;
+}
 
 CoverTiling makeTiling(double circumferenceM, double lengthM, double tileM)
 {
@@ -198,9 +263,9 @@ TrackAcross unpackTrack(float packed, const CoverTiling& tiling)
         .offsetM = ((2.0 * step / (kTrackSteps - 1.0)) - 1.0) * (tiling.roundM + tiling.alongM)};
 }
 
-const CoverRecipe& coverRecipe(CoverKind kind)
+const CoverRecipe& coverRecipe(CoverKind kind, QualityLevel level)
 {
-    return kRecipes.at(static_cast<std::size_t>(kind));
+    return recipesAt(level).at(static_cast<std::size_t>(kind));
 }
 
 bool isStone(CoverKind kind)
@@ -209,15 +274,33 @@ bool isStone(CoverKind kind)
            kind == CoverKind::DRIFTWOOD;
 }
 
-std::uint32_t coverDetails(CoverKind kind)
+std::uint32_t coverDetails(CoverKind kind, QualityLevel level)
 {
-    const CoverRecipe& recipe = coverRecipe(kind);
+    const CoverRecipe& recipe = coverRecipe(kind, level);
     // How near a stone's meshes change depends on its size.
     if (isStone(kind) || recipe.detailEndM[1] < recipe.reachM)
     {
-        return 3;
+        return kCoverDetails;
     }
     return recipe.detailEndM[0] < recipe.reachM ? 2 : 1;
+}
+
+CoverRoom coverRoom(QualityLevel level)
+{
+    // At the standard about 80000 are in view on a shore.
+    return level == QualityLevel::HIGH ? CoverRoom{.placed = 400000, .listed = 6000000}
+                                       : CoverRoom{.placed = 200000, .listed = 3000000};
+}
+
+std::uint32_t coverCandidates(const CoverBatch& batch)
+{
+    const std::uint32_t variants = coverRecipe(batch.kind).variants;
+    return batch.tileCount * ((batch.instancesPerTile + variants - 1) / variants);
+}
+
+std::uint32_t coverListed(const CoverBatch& batch)
+{
+    return coverCandidates(batch) * coverRecipe(batch.kind).variants * (kCoverDetails + 1);
 }
 
 double coverStepShare(std::size_t step)
@@ -237,9 +320,9 @@ GroundCover::GroundCover(std::shared_ptr<const HabitatGeometry> geometry,
                                      [](const Lake& lake) { return lake.drawn.has_value(); });
 }
 
-std::uint32_t GroundCover::fullTile(CoverKind kind) const
+std::uint32_t GroundCover::fullTile(CoverKind kind, QualityLevel level) const
 {
-    const CoverRecipe& recipe = coverRecipe(kind);
+    const CoverRecipe& recipe = coverRecipe(kind, level);
     const CoverTiling& tiles  = tiling(recipe.coarse);
     return std::max(
         1U, static_cast<std::uint32_t>(std::lround(recipe.perM2 * tiles.roundM * tiles.alongM)));
@@ -378,8 +461,9 @@ bool GroundCover::likes(CoverKind kind, const Facts& facts, bool shorePath)
 void GroundCover::selectFrom(bool coarse, const Vec3d& camera, const Frustum& frustum,
                              const CoverSettings& settings)
 {
-    double reach = 0.0;
-    for (const CoverRecipe& recipe : kRecipes)
+    const Recipes& recipes = recipesAt(settings.level);
+    double         reach   = 0.0;
+    for (const CoverRecipe& recipe : recipes)
     {
         reach = recipe.coarse == coarse ? std::max(reach, recipe.reachM) : reach;
     }
@@ -434,7 +518,7 @@ void GroundCover::selectFrom(bool coarse, const Vec3d& camera, const Frustum& fr
                                     static_cast<double>(j), static_cast<double>(facts.barred)));
             for (std::size_t k = 0; k < kCoverKindCount; ++k)
             {
-                const CoverRecipe& recipe = kRecipes.at(k);
+                const CoverRecipe& recipe = recipes.at(k);
                 if (recipe.coarse != coarse || nearest >= recipe.reachM ||
                     !likes(static_cast<CoverKind>(k), facts, shorePath_))
                 {
@@ -482,7 +566,7 @@ void GroundCover::select(const Vec3d& camera, const Frustum& frustum, const Cove
     for (std::size_t k = 0; k < kCoverKindCount; ++k)
     {
         const auto          kind = static_cast<CoverKind>(k);
-        const std::uint32_t full = fullTile(kind);
+        const std::uint32_t full = fullTile(kind, settings.level);
         for (std::size_t step = 0; step < kSteps; ++step)
         {
             const std::vector<Vec4f>& bucket = buckets_.at(k).at(step);

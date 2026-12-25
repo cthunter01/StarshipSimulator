@@ -12,6 +12,7 @@
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
+#include "StarshipSimulator/core/quality_level.h"
 
 // What covers the ground within a stone's throw of the eye and is smaller than a bush: grass,
 // reeds, flowers, ferns, stones and driftwood. There are hundreds of millions of blades of grass in
@@ -50,18 +51,25 @@ struct CoverRecipe
     std::array<double, 2> detailEndM{8.0, 22.0};
     std::uint32_t         variants = 1;  // meshes that share the instances (cover_meshes.h)
 };
-[[nodiscard]] const CoverRecipe& coverRecipe(CoverKind kind);
+/// The lighter recipes let the small and the many go sooner; the high ones keep everything as it is
+/// at the camera's feet out to farther off, with more blades to the grass.
+[[nodiscard]] const CoverRecipe& coverRecipe(CoverKind    kind,
+                                             QualityLevel level = QualityLevel::STANDARD);
 
 /// Stones of any size, and driftwood: lying on the ground, not growing out of it.
 [[nodiscard]] bool isStone(CoverKind kind);
 
 /// How many of a kind's detail levels are ever drawn: not those that would begin past its reach.
-[[nodiscard]] std::uint32_t coverDetails(CoverKind kind);
+[[nodiscard]] std::uint32_t    coverDetails(CoverKind    kind,
+                                            QualityLevel level = QualityLevel::STANDARD);
+inline constexpr std::uint32_t kCoverDetails = 3;  // of each mesh, 0 the finest
 
 struct CoverSettings
 {
     double density = 1.0;  // 0 none .. 1 all of it
     double windMS  = 4.0;
+    // Which recipes: the renderer's own level of detail.
+    QualityLevel level = QualityLevel::STANDARD;
 };
 
 /// A run of tiles thinned out alike: `tileCount` of them from `firstTile` in CoverSelection::tiles,
@@ -73,6 +81,20 @@ struct CoverBatch
     std::uint32_t tileCount        = 0;
     std::uint32_t instancesPerTile = 0;
 };
+
+/// Room for what covers the ground: instances placed in view at once, and entries in the lists of
+/// them, for every one that might be there in every mesh it might be drawn with. Must match
+/// MOST_PLACED in shaders/cover.comp.
+struct CoverRoom
+{
+    std::uint32_t placed = 0;
+    std::uint32_t listed = 0;
+};
+[[nodiscard]] CoverRoom coverRoom(QualityLevel level);
+/// How many instances of a batch each of its kind's meshes might have to draw.
+[[nodiscard]] std::uint32_t coverCandidates(const CoverBatch& batch);
+/// What a batch takes of the lists' room: for each mesh in each detail, and the stones' shade.
+[[nodiscard]] std::uint32_t coverListed(const CoverBatch& batch);
 
 /// What to draw this frame. A tile is: how far round the axis its corner lies from the camera (m at
 /// the floor's radius), its number round the axis, its number along the profile, and which of its
@@ -122,7 +144,8 @@ public:
 
     [[nodiscard]] const CoverTiling& tiling(bool coarse) const { return coarse ? coarse_ : fine_; }
     /// How many instances of a kind a full tile has.
-    [[nodiscard]] std::uint32_t fullTile(CoverKind kind) const;
+    [[nodiscard]] std::uint32_t fullTile(CoverKind    kind,
+                                         QualityLevel level = QualityLevel::STANDARD) const;
     /// Whether the habitat's file draws lakes of its own, which have a gravel path round them.
     [[nodiscard]] bool hasShorePath() const { return shorePath_; }
 

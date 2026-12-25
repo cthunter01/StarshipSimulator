@@ -35,7 +35,7 @@ layout(set = 2, binding = 6) uniform sampler2D cloudMap;   // the cloud deck's c
 layout(set = 2, binding = 7) uniform sampler2D shoreMap;   // distance to the nearest shore
 
 // How far out blades of grass are drawn (m; coverRecipe in core/procgen/ground_cover.cpp).
-const float COVER_GRASS_M = 130.0;
+float coverGrassM() { return lighterDetail() ? 75.0 : (highDetail() ? 180.0 : 130.0); }
 // Bare rock is drawn ledge by ledge until a pixel covers this much of it (m).
 const float ROCK_LOST_M = 0.75;
 
@@ -122,11 +122,12 @@ void main()
     // As far out as blades stand on it, what shows between them is old thatch in their shade. (Right
     // underfoot landGround and townAlbedo draw it.)
     float away = length(inCameraRelative);
-    if (onFloor && away < COVER_GRASS_M)
+    float grassM = coverGrassM();
+    if (onFloor && away < grassM)
     {
         float green  = smoothstep(1.06, 1.24, ground.albedo.g / max(ground.albedo.r, 1e-3)) *
                       smoothstep(1.3, 1.7, ground.albedo.g / max(ground.albedo.b, 1e-3));
-        float stands = green * (1.0 - detail(metres, 0.055)) * (1.0 - smoothstep(0.5 * COVER_GRASS_M, 0.95 * COVER_GRASS_M, away));
+        float stands = green * (1.0 - detail(metres, 0.055)) * (1.0 - smoothstep(0.5 * grassM, 0.95 * grassM, away));
         ground.albedo *= mix(vec3(1.0), vec3(0.95, 0.80, 0.76), stands);
         ground.shade *= 1.0 - 0.34 * stands;
     }

@@ -17,6 +17,7 @@
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/train_mesh.h"
 #include "StarshipSimulator/core/procgen/transit.h"
+#include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/core/scenario/scenario.h"
 #include "StarshipSimulator/core/utf8_path.h"
 
@@ -201,6 +202,83 @@ TEST(TrackDetails, ARailwaysSleepersAreEvenlySpacedAllTheWayRound)
         }
     }
     EXPECT_NEAR(joints, static_cast<double>(laid.size()) / kRailSleepers, 6.0);
+}
+
+TEST(TrackDetails, KilometresAlongTheLineThereAreStillDigitsForAStone)
+{
+    // Everything that is laid out in whole steps along the track starts over with each repeat.
+    EXPECT_NEAR(std::remainder(kTrackRepeatM, kStoneTileM), 0.0, 1e-9);
+    EXPECT_EQ(kRepeatSleepers % kRailSleepers, 0);
+
+    const Scenario scenario =
+        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_DATA_DIR) / "presets" / "after_rain.toml")
+            .value();
+    const HabitatGeometry       geometry(scenario.habitat);
+    const TerrainGrid           grid  = sampleTerrain(geometry, 6.0);
+    const std::vector<TramLine> lines = planTramLines(geometry, grid);
+    const auto                  drawn = std::ranges::find_if(lines, &TramLine::drawn);
+    ASSERT_NE(drawn, lines.end());
+    ASSERT_GT(drawn->lengthM, 10000.0);
+
+    double farthest = 0.0;
+    for (const TrackChunk& chunk : buildTrackMeshes({*drawn}))
+    {
+        if (chunk.sleepers.empty())
+        {
+            continue;
+        }
+        ASSERT_LT(chunk.repeats, 256U) << "the shader's share of an instance's tint";
+        const double from = static_cast<double>(chunk.sleepers.front().number) * kSleeperStepM;
+        const double to   = static_cast<double>(chunk.sleepers.back().number) * kSleeperStepM;
+        for (const Vertex& vertex : chunk.mesh.vertices)
+        {
+            if (vertex.material != transit_material::kStones)
+            {
+                continue;
+            }
+            // Less than a tenth of a millimetre from one float to the next, and with the repeats
+            // put back it is where the sleepers are.
+            ASSERT_LT(std::nextafter(vertex.uv.x, 1.0e6F) - vertex.uv.x, 1.0e-4F);
+            const double along = static_cast<double>(vertex.uv.x) + (chunk.repeats * kTrackRepeatM);
+            ASSERT_GT(along, from - 8.0);
+            ASSERT_LT(along, to + 8.0);
+            farthest = std::max(farthest, along);
+        }
+    }
+    EXPECT_NEAR(farthest, drawn->lengthM, 130.0);
+}
+
+TEST(TrackDetails, SleepersAreDrawnWhereverTheirTrackIs)
+{
+    // The close level of a stretch, the middle one that takes over from it, and its wires.
+    constexpr double kRange = 6000.0;
+    EXPECT_TRUE(trackShows(0.0, 260.0, 60.0, false, 300.0, kRange)) << "part of it is nearer";
+    EXPECT_FALSE(trackShows(0.0, 260.0, 60.0, false, 330.0, kRange));
+    EXPECT_FALSE(trackShows(260.0, 1300.0, 60.0, false, 250.0, kRange));
+    EXPECT_TRUE(trackShows(260.0, 1300.0, 60.0, false, 300.0, kRange));
+    EXPECT_FALSE(trackShows(260.0, 1300.0, 60.0, false, 1310.0, kRange));
+    EXPECT_FALSE(trackShows(0.0, 420.0, 60.0, true, 430.0, kRange));
+    EXPECT_FALSE(trackShows(0.0, 1.0e9, 60.0, false, 6100.0, kRange));
+}
+
+TEST(TrackDetails, ReachesAsFarAsTheLevelOfDetailSays)
+{
+    const TrackReach lighter  = trackReach(QualityLevel::LIGHTER);
+    const TrackReach standard = trackReach(QualityLevel::STANDARD);
+    const TrackReach high     = trackReach(QualityLevel::HIGH);
+    EXPECT_EQ(standard.looseStonesM, 15.0);
+    EXPECT_EQ(standard.fasteningsM, 24.0);
+    EXPECT_EQ(standard.sleeperShapeM, 45.0);
+    EXPECT_EQ(standard.trueBogiesM, 75.0);
+    for (const auto reach : {&TrackReach::looseStonesM, &TrackReach::fasteningsM,
+                             &TrackReach::sleeperShapeM, &TrackReach::trueBogiesM})
+    {
+        EXPECT_LT(lighter.*reach, standard.*reach);
+        EXPECT_LT(standard.*reach, high.*reach);
+        // Whole metres in eight bits, as the vertex shader is told how far things sink.
+        EXPECT_EQ(high.*reach, std::floor(high.*reach));
+        EXPECT_LT(high.*reach, 256.0);
+    }
 }
 
 }  // namespace

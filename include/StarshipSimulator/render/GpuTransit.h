@@ -8,7 +8,9 @@
 
 #include "StarshipSimulator/core/Frustum.h"
 #include "StarshipSimulator/core/math.h"
+#include "StarshipSimulator/core/procgen/track_details.h"
 #include "StarshipSimulator/core/procgen/transit.h"
+#include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/render/DynamicBuffer.h"
 #include "StarshipSimulator/render/GpuHandle.h"
 
@@ -18,8 +20,11 @@ namespace StarshipSimulator
 /// One track chunk or tram as the GPU draws it (32 bytes); must match shaders/transit.vert.
 struct TransitInstance
 {
-    Vec3f         position{0.0F};  // relative to the camera
-    std::uint32_t tint = 0;  // a car: its livery, lamps and number; wires: how far they show (m)
+    Vec3f position{0.0F};  // relative to the camera
+    // A car: its livery, lamps and number; wires: how far they show (m); track:
+    // TrackChunk::repeats; a sleeper: its number, above the lowest eight bits. In those, for the
+    // loose stones and the fastenings round it: how far they show (m).
+    std::uint32_t tint = 0;
     Vec4f         rotation{0.0F, 0.0F, 0.0F, 1.0F};  // quaternion (x, y, z, w)
 };
 static_assert(sizeof(TransitInstance) == 32);
@@ -54,9 +59,10 @@ class GpuTransit
 public:
     GpuTransit(SDL_GPUDevice* device, const std::vector<TrackChunk>& track);
 
-    /// Picks the track in view and places the trams; call in a copy pass before drawing.
+    /// Picks the track in view and places the trams; call in a copy pass before drawing. `quality`:
+    /// how far off its small parts still show (trackReach).
     void prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frustum& frustum,
-                 std::span<const Tram> trams, double range);
+                 std::span<const Tram> trams, double range, QualityLevel quality);
 
     /// What is in view and solid.
     [[nodiscard]] std::span<const TransitDraw> draws() const { return draws_; }
@@ -87,6 +93,7 @@ private:
         std::uint32_t firstIndex   = 0;
         std::uint32_t indexCount   = 0;
         std::int32_t  vertexOffset = 0;
+        std::uint32_t repeats      = 0;  // TrackChunk::repeats
 
         std::vector<TrackSpot> sleepers;  // relative to the origin
     };
@@ -104,9 +111,10 @@ private:
                      std::uint32_t count = 1);
     /// The sleepers of the chunks near the camera, with the loose stones and the fastenings round
     /// the nearest.
-    void addSleepers(const Vec3d& camera, const Frustum& frustum);
+    void addSleepers(const Vec3d& camera, const Frustum& frustum, double range);
     void addTrainCar(const Tram& car, const Vec3d& camera, const Frustum& frustum);
 
+    TrackReach                   reach_;  // this frame's
     GpuBuffer                    vertices_;
     GpuBuffer                    indices_;
     std::vector<Chunk>           chunks_;

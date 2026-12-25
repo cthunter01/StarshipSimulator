@@ -175,6 +175,7 @@ TEST(AppOptions, QualityHasThreeNamedLevels)
         EXPECT_EQ(StarshipSimulator::qualityLevelNamed(key), level);
         EXPECT_EQ(parse({"--quality", key})->quality, level);
         EXPECT_FALSE(StarshipSimulator::qualityLevelName(level).empty());
+        EXPECT_FALSE(StarshipSimulator::qualityLevelMeaning(level).empty());
     }
     EXPECT_NE(parse({"--quality", "ultra"}).error().find("lighter, standard or high"),
               std::string::npos);

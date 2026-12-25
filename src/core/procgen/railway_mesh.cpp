@@ -99,8 +99,10 @@ struct Way
     }
 };
 
-/// The stations of points `from` to `to` (inclusive), every `every`th and the last.
-std::vector<Station> pathOver(const Way& way, std::size_t from, std::size_t to, std::size_t every)
+/// The stations of points `from` to `to` (inclusive), every `every`th and the last. Their way along
+/// the line is counted from `zeroM`.
+std::vector<Station> pathOver(const Way& way, std::size_t from, std::size_t to, std::size_t every,
+                              double zeroM)
 {
     std::vector<Station> path;
     for (std::size_t i = from; i <= to; i = i == to ? to + 1 : std::min(i + every, to))
@@ -109,7 +111,7 @@ std::vector<Station> pathOver(const Way& way, std::size_t from, std::size_t to, 
         path.push_back({.position = frame.position,
                         .side     = frame.side,
                         .up       = frame.up,
-                        .along    = way.line.track[i].alongM});
+                        .along    = way.line.track[i].alongM - zeroM});
     }
     return path;
 }
@@ -197,8 +199,10 @@ void addBed(std::vector<Strip>& profile, bool heaped, std::uint32_t material)
 
 /// The shoulders of a heaped bed, which round over and run down into the ground. Close by, no two
 /// sleepers' worth of them were tipped alike; and what has rolled off onto the level ground is a
-/// strip of its own, `rolled`, where the shader leaves only a stone here and there.
-void addShoulders(MeshWriter& mesh, MeshWriter* rolled, const Way& way, double from, double to)
+/// strip of its own, `rolled`, where the shader leaves only a stone here and there. The way along
+/// the line is counted from `zeroM`, as in pathOver.
+void addShoulders(MeshWriter& mesh, MeshWriter* rolled, const Way& way, double from, double to,
+                  double zeroM)
 {
     const bool   closeBy = rolled != nullptr;
     const double step    = closeBy ? kSleeperStepM : 4.0;
@@ -241,7 +245,9 @@ void addShoulders(MeshWriter& mesh, MeshWriter* rolled, const Way& way, double f
             }
             if (k > 0)
             {
-                const double before = std::lerp(from, to, static_cast<double>(k - 1) / pieces);
+                const double before =
+                    std::lerp(from, to, static_cast<double>(k - 1) / pieces) - zeroM;
+                const double now = along - zeroM;
                 for (std::size_t p = 0; p + 1 < points.size(); ++p)
                 {
                     if (p == 2 && !closeBy)
@@ -253,8 +259,8 @@ void addShoulders(MeshWriter& mesh, MeshWriter* rolled, const Way& way, double f
                                      here.at(p + 1), last.at(p + 1)},
                                     {lastNormals.at(p), normals.at(p), normals.at(p + 1),
                                      lastNormals.at(p + 1)},
-                                    {Vec2d(before, lastV.at(p)), Vec2d(along, v.at(p)),
-                                     Vec2d(along, v.at(p + 1)), Vec2d(before, lastV.at(p + 1))},
+                                    {Vec2d(before, lastV.at(p)), Vec2d(now, v.at(p)),
+                                     Vec2d(now, v.at(p + 1)), Vec2d(before, lastV.at(p + 1))},
                                     kStones);
                 }
             }
@@ -373,8 +379,11 @@ void addTrack(std::vector<TrackChunk>& chunks, const Way& way, std::size_t from,
     MeshWriter             far(origin);
     MeshWriter             rolled(origin);
     std::vector<TrackSpot> sleepers;
+    const double           repeats = std::floor(way.line.track[from].alongM / kTrackRepeatM);
+    const double           zeroM   = repeats * kTrackRepeatM;
+    const std::size_t      first   = chunks.size();
     forEachRun(way, from, to, [&](std::size_t a, std::size_t b, Under under) {
-        const std::vector<Station> path = pathOver(way, a, b, 1);
+        const std::vector<Station> path = pathOver(way, a, b, 1, zeroM);
         std::vector<Strip>         fine;
         std::vector<Strip>         plain;
         if (under != Under::GIRDER)
@@ -394,8 +403,8 @@ void addTrack(std::vector<TrackChunk>& chunks, const Way& way, std::size_t from,
                                               : 0U);
         if (under == Under::GROUND)
         {
-            addShoulders(close0, &rolled, way, start, end);
-            addShoulders(middle, nullptr, way, start, end);
+            addShoulders(close0, &rolled, way, start, end, zeroM);
+            addShoulders(middle, nullptr, way, start, end, zeroM);
         }
         if (under == Under::GIRDER)
         {
@@ -407,7 +416,7 @@ void addTrack(std::vector<TrackChunk>& chunks, const Way& way, std::size_t from,
                  kTrackFar),
             flat(Vec2d(-2.0, -0.1), Vec2d(-2.6, -1.4), glm::normalize(Vec2d(-1.0, 0.6)), 2.0, 3.4,
                  kTrackFar)};
-        far.sweep(pathOver(way, a, b, 3), line);
+        far.sweep(pathOver(way, a, b, 3, zeroM), line);
     });
     close(chunks, close0, origin, origin, 0.0, kCloseM);
     chunks.back().sleepers = std::move(sleepers);
@@ -418,6 +427,10 @@ void addTrack(std::vector<TrackChunk>& chunks, const Way& way, std::size_t from,
     }
     close(chunks, middle, origin, origin, kCloseM, kMiddleM);
     close(chunks, far, origin, origin, kMiddleM, kEverywhereM);
+    for (std::size_t k = first; k < chunks.size(); ++k)
+    {
+        chunks[k].repeats = static_cast<std::uint32_t>(repeats);
+    }
 }
 
 // ---- Masonry ------------------------------------------------------------------------------------

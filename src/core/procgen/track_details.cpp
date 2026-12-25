@@ -14,6 +14,7 @@
 #include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/procgen/railway.h"
 #include "StarshipSimulator/core/procgen/transit.h"
+#include "StarshipSimulator/core/quality_level.h"
 
 namespace StarshipSimulator
 {
@@ -224,6 +225,27 @@ void addStud(MeshWriter& mesh, const Vec3d& foot, const Vec3d& up, double radius
 }
 
 }  // namespace
+
+TrackReach trackReach(QualityLevel level)
+{
+    constexpr TrackReach kStandard;
+    const auto           scaled = [&](double by) {
+        return TrackReach{.sleeperShapeM = kStandard.sleeperShapeM * by,
+                          .fasteningsM   = kStandard.fasteningsM * by,
+                          .looseStonesM  = kStandard.looseStonesM * by,
+                          .trueBogiesM   = kStandard.trueBogiesM * by};
+    };
+    switch (level)
+    {
+        case QualityLevel::LIGHTER:
+            return scaled(0.6);
+        case QualityLevel::STANDARD:
+            return kStandard;
+        case QualityLevel::HIGH:
+            return scaled(2.0);
+    }
+    return kStandard;
+}
 
 StoneRelief makeStoneRelief(std::uint32_t size)
 {

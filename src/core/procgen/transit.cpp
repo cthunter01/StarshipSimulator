@@ -1355,6 +1355,12 @@ void liftTower(std::vector<TrackChunk>& chunks, const TramLine& line)
 
 }  // namespace
 
+bool trackShows(double nearM, double farM, double radius, bool wires, double awayM, double rangeM)
+{
+    const bool alone = nearM <= 0.0;
+    return awayM >= nearM && awayM <= std::min(rangeM, farM) + (alone && !wires ? radius : 0.0);
+}
+
 std::vector<TrackChunk> buildTrackMeshes(const std::vector<TramLine>& lines)
 {
     std::vector<TrackChunk> chunks;

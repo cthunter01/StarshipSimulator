@@ -26,10 +26,13 @@ namespace StarshipSimulator::gpu
 {
 
 inline constexpr std::uint32_t kViaductHeader  = 8;
-inline constexpr std::uint32_t kViaductSamples = 64;
+inline constexpr std::uint32_t kViaductSamples = 128;
 inline constexpr std::uint32_t kViaductWidth   = kViaductHeader + (2 * kViaductSamples);
-/// How far the samples run on past the abutments: a train is seen over the bank too.
-inline constexpr double kViaductRunOnM = 45.0;
+/// How far the samples run on past the abutments, for a train is seen over the banks too: at least
+/// so far, and at most so far where the track goes on much the way the bridge does. Where it soon
+/// turns away, on a small cylinder, its place along the chord would no longer tell where it is.
+inline constexpr double kViaductRunOnM        = 45.0;
+inline constexpr double kViaductLongestRunOnM = 130.0;
 
 /// Which bridge a row is.
 struct ViaductRow
