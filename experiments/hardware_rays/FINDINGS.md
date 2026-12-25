@@ -1,7 +1,8 @@
 # Hardware ray tracing: what there is, what stands in the way, and a separate test
 
-**Nothing in the simulator's renderer uses hardware ray tracing.** Its reflections are screen-space, its
-clouds and hill shadows are ray *marching* in ordinary shaders. SDL_GPU 3.4.22 cannot be made to do it
+**Nothing in the simulator's renderer uses hardware ray tracing.** Its reflections search the drawn
+picture first and then maps and shapes of the world; its clouds and hill shadows are ray *marching*. All of
+that is ordinary shader code. SDL_GPU 3.4.22 cannot be made to do it
 through its public interface. What traces rays here is a separate program in this directory, which shares
 the simulator's world but not its renderer.
 
@@ -11,15 +12,17 @@ Looked at on 24 December 2026: SDL 3.4.22, NVIDIA RTX A1000 Laptop GPU, driver 6
 
 | Method | Where |
 |---|---|
-| Rasterisation | everything drawn: `SDL_BeginGPURenderPass` in `src/render/Renderer.cpp:411, 509, 642, 751`, `ShadowMap.cpp:71`, `passes/EyePass.cpp:92`, `passes/light_passes.cpp:165`, `passes/CloudPass.cpp:220, 238, 273, 281` |
-| Compute | one pass, which places the ground cover: `src/render/passes/cover_passes.cpp:163` |
-| Screen space | the lake's reflections, `shaders/water.frag:81` (34 steps through the drawn picture; what is outside it falls back, at line 216, on `surroundings()`, worked out from maps of the land and sky); ambient occlusion, `shaders/ao.frag:103, 118` |
-| Ray marching, in shaders | clouds and rain, `shaders/clouds.frag:188, 311`; light in clouds, `cloud_light.frag:32`; the hills' shade, `hill_shadow.frag:46` and `include/landscape.glsl:40`, through the height map; the far side in reflections, `include/surroundings.glsl:7` |
+| Rasterisation | everything drawn, the shadow maps included: every `SDL_BeginGPURenderPass` in `src/render/Renderer.cpp`, `ShadowMap.cpp`, `passes/EyePass.cpp`, `passes/light_passes.cpp` and `passes/CloudPass.cpp` |
+| Compute | one pass, which places the ground cover: `src/render/passes/cover_passes.cpp` |
+| Screen space | the first search of the lake's reflections, `reflectedInView` in `shaders/water.frag`; ambient occlusion, `shaders/ao.frag` |
+| Ray marching, in shaders | clouds and rain, `shaders/clouds.frag`; light in clouds, `cloud_light.frag`; the hills' shade, `hill_shadow.frag` and `terrainShadow` in `include/landscape.glsl`, through the height map; the banks and woods in reflections, `landMet` in `include/surroundings.glsl`, through the height map too; the shade under a crag's ledges, `rockShadow` in `include/rock_surface.glsl`; the hollows between ballast stones, `include/railway.glsl` |
+| Worked out by formula | the viaduct and the trains near it in reflections, `viaductMet` in `include/viaduct.glsl`: a line against arches and boxes |
+| Maps of the world | whatever else a reflection meets, `surroundings` in `include/surroundings.glsl` |
 | Hardware ray tracing | none |
 
 On the running device: with a stand-in loader between SDL and Vulkan (`probe/vulkan_trace.cpp`), the
 simulator asks `vkCreateDevice` for Vulkan 1.0, three extensions (`VK_KHR_swapchain`, `VK_KHR_maintenance1`,
-`VK_KHR_driver_properties`) and no feature structs at all. None of its 64 built SPIR-V files holds a
+`VK_KHR_driver_properties`) and no feature structs at all. None of its 67 built SPIR-V files holds a
 `RayQuery` or `RayTracing` capability.
 
 ## How far SDL_GPU's own Vulkan options get
@@ -125,8 +128,12 @@ The lake's pass includes the water itself and the shading of what the rays hit. 
 
 ### What it does not show
 
-- The off side is `water.frag`'s method in this program's own shaders, not the simulator's picture. Materials,
-  waves and lake bed are simpler here than the simulator's.
+- The off side is the method `water.frag` had when this was measured, in this program's own shaders, not the
+  simulator's picture. Materials, waves and lake bed are simpler here than the simulator's.
+- **The simulator's own water has since caught up with some of it.** When the train and the viaduct are out of
+  the picture it now finds them by formula, and the banks in the height map, with no rays. So the *off* side is
+  not the best that can be done without them. What the simulator still lacks beside *on* is houses, masts and
+  wires out of the picture, and what the viaduct hides.
 - Trees, reeds, people, wires and clouds are not in the acceleration structure, so they are not mirrored.
   Plants cut out by a texture would need any-hit work, and would cost more than these figures.
 - The times are for this scene and this GPU, and say nothing of a frame of the simulator with rays in it.
