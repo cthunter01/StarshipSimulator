@@ -330,8 +330,10 @@ TEST_P(DrawnWorld, NothingGrowsThroughAPlatform)
             {
                 const double alongM = share * platform.lengthM;
                 EXPECT_LT(edgeAt(alongM, kPlatformEdgeM + 0.1), 0.0) << platform.name;
-                EXPECT_LT(edgeAt(alongM, kFarM - 0.5), 0.0) << platform.name;
-                EXPECT_NEAR(edgeAt(alongM, kFarM + 1.0), 1.0, 0.25) << platform.name;
+                // Right up to its back edge, where grass would still have roots under stones.
+                EXPECT_LT(edgeAt(alongM, kFarM - 0.05), -kRootsUnderBedM) << platform.name;
+                EXPECT_NEAR(edgeAt(alongM, kFarM + 1.0), 1.0 - kRootsUnderBedM, 0.25)
+                    << platform.name;
                 // Across the track there is no platform, only the edge of the stones.
                 EXPECT_NEAR(edgeAt(alongM, -(kBedM + 1.0)), 1.0, 0.25) << platform.name;
             }

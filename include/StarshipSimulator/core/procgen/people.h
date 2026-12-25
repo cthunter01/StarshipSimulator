@@ -30,6 +30,7 @@ struct Person
     double       gait    = 0.0;
     double       speedMS = 0.0;  // 0 when standing or sitting
     double       strideM = 0.0;  // how far a stride carries them, likewise
+    double       grade   = 0.0;  // how steeply the ground rises ahead of them (m per m), likewise
     Activity     doing   = Activity::STANDING;
     double       heightM = 1.75;
     std::uint8_t clothes = 0;  // which of kPersonClothes
@@ -50,6 +51,10 @@ struct CrowdSettings
     double busy       = 1.0;    // 0..1: how many are out (fewer at night and in the rain)
     int    maxPeople  = 500;
 };
+
+/// The animation clock starts again after this long (s). Whatever anybody does comes round a whole
+/// number of times in it, so nobody jumps.
+inline constexpr double kPeopleHourS = 3600.0;
 
 /// The people within `settings.rangeM` of a point, at a moment. `seconds` is wall-clock time (they
 /// walk in real time, like the spin), and `seed` is the habitat's terrain seed.

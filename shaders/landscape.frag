@@ -9,6 +9,7 @@
 #include "landscape.glsl"
 #include "noise.glsl"
 #include "terrain_colors.glsl"
+#include "paving.glsl"
 #define SHADOW_UNIFORM 3
 #define SHADOW_SAMPLER 4
 #include "shadow.glsl"

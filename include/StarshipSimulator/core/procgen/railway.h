@@ -58,10 +58,15 @@ void addTrains(std::vector<Tram>& cars, const TramLine& line, std::size_t index,
 /// How far a point on the floor is from the middle of its track (m), if that is within `reachM`;
 /// farther off, any distance beyond that.
 [[nodiscard]] double railwayDistance(const TramLine& line, double z, double theta, double reachM);
+/// Grass has roots this far in under the lowest stones of a track's bed (m; CoverSpot::barred in
+/// shaders/include/cover.glsl).
+inline constexpr double kRootsUnderBedM = 0.34;
+
 /// How far a point on the floor is from the edge of what the railway has laid on it, its bed of
 /// stones (`bedM` to each side) and its platforms (m, negative on it), if that is within `reachM`;
 /// farther off, any distance beyond that. In true metres, which the plan's are not where the land
-/// stands high above the hull.
+/// stands high above the hull. A platform counts as wider by kRootsUnderBedM, for no roots reach
+/// under it.
 [[nodiscard]] double railbedDistance(const TramLine& line, double z, double theta, double bedM,
                                      double reachM);
 

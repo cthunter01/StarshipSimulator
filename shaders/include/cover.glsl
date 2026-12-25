@@ -194,7 +194,8 @@ CoverSpot coverSpot(vec4 tile, vec2 at)
         onFace      = bare > 0.35 && block.tread < 0.55;
     }
 
-    // The grass has a root here and there under the lowest stones (placeGrass).
+    // The grass has a root here and there under the lowest stones (placeGrass; StarshipSimulator::
+    // kRootsUnderBedM).
     spot.bed    = bedEdge(tile.w, within, cover.tile.xy);
     spot.barred = spot.bed < (cover.kind.x < 0.5 ? -0.34 : 0.0) || onFace;
     return spot;

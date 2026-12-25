@@ -46,20 +46,34 @@ double fidget(const Person& person, double seconds)
 {
     const double start  = static_cast<double>(person.self & 0xFFFFU) / 65536.0;
     const double period = 19.0 + (14.0 * static_cast<double>(person.self >> 16U) / 65536.0);
-    return std::fmod(start + (seconds / period), 1.0);
+    const double times  = std::round(kPeopleHourS / period);
+    return std::fmod(start + (seconds * times / kPeopleHourS), 1.0);
+}
+
+/// How high above the plan the ground is at a place on it.
+double groundAt(const Settlement& place, const TerrainGrid& grid, const Vec2d& at)
+{
+    const SurfaceSpot spot = place.plane.surface(at);
+    return grid.groundHeight(spot.z, spot.theta) + place.plane.riseOf(grid.floorRadius(spot.z));
+}
+
+/// How steeply it rises ahead of a walker, over the length of a step.
+double gradeAt(const Settlement& place, const TerrainGrid& grid, const Vec2d& at, const Vec2d& way)
+{
+    constexpr double kReachM = 0.32;
+    const double     rise =
+        groundAt(place, grid, at + (way * kReachM)) - groundAt(place, grid, at - (way * kReachM));
+    return std::clamp(rise / (2.0 * kReachM), -0.35, 0.35);
 }
 
 /// Stands a person on the ground at a plan position, facing a plan direction.
 Person standing(const Settlement& place, const TerrainGrid& grid, const Vec2d& at,
                 const Vec2d& facing)
 {
-    Person            person;
-    const SurfaceSpot spot  = place.plane.surface(at);
-    const double      theta = spot.theta;
-    const double      height =
-        grid.groundHeight(spot.z, theta) + place.plane.riseOf(grid.floorRadius(spot.z));
-    person.position = place.plane.point(at, height);
-    const Vec2d aim = glm::length(facing) > 1e-9 ? glm::normalize(facing) : Vec2d(0.0, 1.0);
+    Person       person;
+    const double theta = place.plane.surface(at).theta;
+    person.position    = place.plane.point(at, groundAt(place, grid, at));
+    const Vec2d aim    = glm::length(facing) > 1e-9 ? glm::normalize(facing) : Vec2d(0.0, 1.0);
     if (place.plane.axis == BandAxis::AROUND)
     {
         // The plan's y runs around the axis, its x across it.
@@ -85,13 +99,15 @@ Person walker(const Settlement& place, const TerrainGrid& grid, const Street& st
     const Vec2d  along  = length > 1e-6 ? line / length : Vec2d(0.0, 1.0);
     const Vec2d  across(-along.y, along.x);
 
-    const double speed = rng.uniform(1.05, 1.65);
-    const double side  = rng.uniform(0.0, 1.0) < 0.5 ? -1.0 : 1.0;
-    const double edge  = side * std::min(kEdgeM, std::max(0.4, street.halfWidth - 0.7));
     // Back and forth, each walker starting somewhere else on the way: up the street on one side of
     // it, round in a half circle, and back down on the other, which keeps them apart.
     const double around = 2.0 * length;
-    const double phase  = std::fmod((seconds * speed / around) + rng.uniform(0.0, 1.0), 1.0);
+    const double rounds =
+        std::max(1.0, std::round(kPeopleHourS * rng.uniform(1.05, 1.65) / std::max(around, 1.0)));
+    const double speed  = rounds * around / kPeopleHourS;
+    const double side   = rng.uniform(0.0, 1.0) < 0.5 ? -1.0 : 1.0;
+    const double edge   = side * std::min(kEdgeM, std::max(0.4, street.halfWidth - 0.7));
+    const double phase  = std::fmod((seconds * rounds / kPeopleHourS) + rng.uniform(0.0, 1.0), 1.0);
     const double way    = phase < 0.5 ? 1.0 : -1.0;
     const double come   = (phase < 0.5 ? phase : phase - 0.5) * around;  // since the last end
     const double bend   = std::min(std::abs(edge), length / kPi);
@@ -116,6 +132,7 @@ Person walker(const Settlement& place, const TerrainGrid& grid, const Street& st
     dress(person, rng);
     person.doing   = Activity::WALKING;
     person.speedMS = speed;
+    person.grade   = gradeAt(place, grid, at, facing * way);
     // A whole number of strides there and back, and the stride by how far they have come: a foot
     // on the ground stays where it is.
     const double strides =

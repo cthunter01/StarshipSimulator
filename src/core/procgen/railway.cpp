@@ -944,8 +944,8 @@ double railbedDistance(const TramLine& line, double z, double theta, double bedM
             continue;
         }
         const double beyond = std::abs(std::remainder(along - platform.alongM, line.lengthM)) -
-                              (0.5 * platform.lengthM);
-        const double behind = outM - kFarM;
+                              (0.5 * platform.lengthM) - kRootsUnderBedM;
+        const double behind = outM - kFarM - kRootsUnderBedM;
         nearest = std::min(nearest, beyond > 0.0 && behind > 0.0 ? std::hypot(beyond, behind)
                                                                  : std::max(beyond, behind));
     }

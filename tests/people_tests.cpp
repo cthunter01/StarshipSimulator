@@ -222,13 +222,52 @@ TEST(People, WalkWithoutSlidingAndTurnRoundWithoutJumping)
                 const Vec3d  is   = ankleOf(poseOf(now[i], look), side) * scale;
                 const double slid = std::abs((is.z - was.z) + moved);
                 EXPECT_LT(slid, 0.001) << "a foot on the ground slid";
-                EXPECT_NEAR(is.y, kPersonAnkleM * scale, 0.002) << "a foot left the ground";
+                EXPECT_NEAR(is.y - (now[i].grade * is.z), kPersonAnkleM * scale, 0.002)
+                    << "a foot left the ground";
                 ++down;
             }
         }
         before = now;
     }
     EXPECT_GT(down, 1000);
+}
+
+TEST(People, DoNotJumpWhenTheClockStartsAgain)
+{
+    constexpr double          kStepS = 1.0 / 60.0;
+    const std::vector<Person> before =
+        peopleNear(town().places, town().grid, inTheTown(), kPeopleHourS - kStepS, 1975);
+    const std::vector<Person> after =
+        peopleNear(town().places, town().grid, inTheTown(), 0.0, 1975);
+    ASSERT_EQ(before.size(), after.size());
+    ASSERT_FALSE(after.empty());
+    for (std::size_t i = 0; i < after.size(); ++i)
+    {
+        ASSERT_EQ(before[i].self, after[i].self);
+        const double moved = glm::distance(before[i].position, after[i].position);
+        EXPECT_LT(moved, 1.02 * after[i].speedMS * kStepS + 1e-6);
+        const double turned = std::abs(std::remainder(after[i].gait - before[i].gait, 1.0));
+        EXPECT_LT(turned, 0.03);
+    }
+}
+
+TEST(People, SetTheirFeetOnTheSlope)
+{
+    // The foot that is flat on the ground is as much higher ahead of them as the ground is.
+    Person person;
+    person.doing          = Activity::WALKING;
+    person.speedMS        = 1.3;
+    person.strideM        = naturalStrideM(person.speedMS, person.heightM);
+    person.gait           = 0.14;
+    const PersonLook look = lookOf(person);
+    const Vec3d      flat = ankleOf(poseOf(person, look), 0);
+    for (const double grade : {-0.2, 0.1, 0.2})
+    {
+        person.grade     = grade;
+        const Vec3d foot = ankleOf(poseOf(person, look), 0);
+        EXPECT_NEAR(foot.z, flat.z, 0.002);
+        EXPECT_NEAR(foot.y, flat.y + (grade * flat.z), 0.002);
+    }
 }
 
 TEST(People, KneesAndElbowsBendTheWayTheyDo)

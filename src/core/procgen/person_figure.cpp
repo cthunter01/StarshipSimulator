@@ -228,8 +228,9 @@ void walk(PersonPose& pose, const Person& person, const PersonLook& look)
     {
         const auto     s    = static_cast<std::size_t>(side);
         const Footfall foot = footfall(std::fmod(person.gait + (0.5 * side), 1.0), stride);
-        ankles.at(s)        = Vec3d(sideOf(side) * 0.055, foot.ankle.y, foot.ankle.x);
-        pitches.at(s)       = foot.pitch;
+        ankles.at(s) =
+            Vec3d(sideOf(side) * 0.055, foot.ankle.y + (person.grade * foot.ankle.x), foot.ankle.x);
+        pitches.at(s) = foot.pitch - std::atan(person.grade);
         // No higher than the legs are long.
         const Vec3d  joint = hipJoint(pose, side);
         const Vec3d  way   = ankles.at(s) - joint;
