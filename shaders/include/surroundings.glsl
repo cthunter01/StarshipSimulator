@@ -88,7 +88,7 @@ vec4 landMet(sampler2D heightMap, sampler2D profileMap, sampler2D coverMap, samp
     int   homing  = 0;
     float low     = 0.0;
     float high    = 0.0;
-    for (int i = 0; i < 24; ++i)
+    for (int i = 0; i < 20; ++i)
     {
         vec3 q = p + dir * t;
         if (q.z <= landscape.extent.x || q.z >= landscape.extent.y)
@@ -138,7 +138,7 @@ vec4 landMet(sampler2D heightMap, sampler2D profileMap, sampler2D coverMap, samp
             break;  // over everything there is
         }
         last = t;
-        t    = t * 1.27 + 0.9;
+        t    = t * 1.38 + 0.9;
     }
     if (stopped <= 0.0)
     {

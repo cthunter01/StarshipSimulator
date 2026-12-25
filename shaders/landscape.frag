@@ -76,7 +76,10 @@ void main()
     Ground ground;
     if (onFloor)
     {
-        ground = landGround(uv, p, n, h, cover.r, cover.g, shore, depth);
+        // The beach and the bed hide the turf altogether: no need to work it out under them.
+        bool covered = shore < 6.0 && insideBeach(uv, shore, depth) > BEACH_SURE;
+        ground       = covered ? Ground(vec3(0.12), vec2(0.0), 0.0, 0.0, 1.0)
+                               : landGround(uv, p, n, h, cover.r, cover.g, shore, depth);
         // (Nobody laid the path up a bank or along the top of one.)
         float steep = length(vec2(dhdc / (landscape.grid.w * landscape.heights.w), dhdr / cellU));
         float path  = habitat.air.z * (1.0 - smoothstep(0.40, 0.55, steep)) * (1.0 - smoothstep(3.0, 3.6, -depth));

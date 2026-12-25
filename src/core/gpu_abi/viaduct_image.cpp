@@ -94,6 +94,8 @@ ViaductImage imageViaducts(const std::vector<TramLine>& lines)
                 row.at(kViaductHeader + i) =
                     Vec4f(Vec4d(glm::dot(at, z), glm::dot(at, y), alongM - bridge.fromM,
                                 glm::dot(frame.ahead, z) / std::max(ahead, 0.1)));
+                row.at(kViaductHeader + kViaductSamples + i).x =
+                    static_cast<float>(glm::dot(frame.ahead, y) / std::max(ahead, 0.1));
             }
             image.texels.insert(image.texels.end(), row.begin(), row.end());
         }

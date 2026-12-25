@@ -81,6 +81,11 @@ TEST(ViaductImage, HoldsTheTrackOverEveryArch)
         EXPECT_NEAR(seen.x, glm::dot(rail, z), 0.05);
         EXPECT_NEAR(seen.y, glm::dot(rail, y), 0.05);
         EXPECT_NEAR(seen.z, alongM - 300.0, 0.05);
+        // Which way it goes there: the foot of a pier is square under it, not under the chord.
+        const RailFrame frame = railFrameAt(lines.front(), alongM);
+        const double    lean = image.texels.at(gpu::kViaductHeader + gpu::kViaductSamples + left).x;
+        EXPECT_NEAR(lean, glm::dot(frame.ahead, y) / glm::dot(frame.ahead, x), 0.02);
+        EXPECT_NEAR(seen.w, glm::dot(frame.ahead, z) / glm::dot(frame.ahead, x), 0.01);
     }
 }
 
