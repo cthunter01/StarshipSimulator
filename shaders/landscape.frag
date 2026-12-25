@@ -194,7 +194,7 @@ void main()
     }
     vec3 lamps = LAMPLIGHT * 0.015 * town.w * lightsOn();  // pools of light under street lamps
     vec3 color = ground.albedo * (direct * mix(1.0, ground.shade, 0.6) +
-                                  ambientLight(p, fine) * ground.shade + lamps) + shine;
+                                  (ambientLight(p, fine) + groundGlow(p, fine)) * ground.shade + lamps) + shine;
     Haze haze  = aerialPerspective(frame.cameraPosition.xyz, p);
     outColor   = vec4(color * haze.transmittance + haze.inscatter, length(inCameraRelative));
 }

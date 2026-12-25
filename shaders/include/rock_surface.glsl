@@ -84,16 +84,24 @@ vec3 rockGround(vec3 q, vec3 p, vec2 slope, float bare, float above, float footp
     {
         lean += 0.55 * showSmall * rockLean(q, ROCK_SMALL, vec3(40.0), outward, steep, 0.24, footprint, small);
     }
-    // Weathering: rough to the touch, in three dimensions like the rest.
-    float showGrain = detail(footprint, 0.10);
+    // Weathering: rough to the touch, in three dimensions like the rest. Pits and grains of three
+    // sizes, and hairlines where frost has begun on it.
+    float showGrain = detail(footprint, 0.12);
     float grain     = 0.5;
     float speckle   = 0.5;
+    float hairline  = 0.0;
     if (showGrain > 0.0)
     {
-        vec3  g = q / 0.055;
-        grain   = mix(0.5, valueNoise3(g), showGrain);
-        speckle = mix(0.5, valueNoise3(q / 0.013 + 3.0), detail(footprint, 0.024));
-        lean += showGrain * 0.52 * (vec2(valueNoise3(g + vec3(side, 0.0) * 0.5), valueNoise3(g + vec3(outward, -steep) * 0.5)) - valueNoise3(g));
+        vec3  worn = q + 0.05 * vec3(valueNoise3(q / 0.21), valueNoise3(q / 0.21 + 7.0), valueNoise3(q / 0.21 + 13.0));
+        vec3  g    = worn / 0.047;
+        float fine = detail(footprint, 0.04);
+        float pits = valueNoise3(g);
+        float dust = mix(0.5, valueNoise3(worn / 0.0165 + 5.0), fine);
+        speckle    = mix(0.5, valueNoise3(q / 0.0068 + 3.0), detail(footprint, 0.014));
+        grain      = mix(0.5, 0.40 * valueNoise3(worn / 0.145 + 3.0) + 0.32 * pits + 0.28 * dust, showGrain);
+        float vein = abs(valueNoise3(worn / vec3(0.34, 0.34, 0.21) + 40.0) - 0.5) + 0.35 * abs(dust - 0.5);
+        hairline   = fine * (1.0 - smoothstep(0.004, 0.020 + 1.2 * footprint, vein));
+        lean += showGrain * 0.42 * (vec2(valueNoise3(g + vec3(side, 0.0) * 0.5), valueNoise3(g + vec3(outward, -steep) * 0.5)) - pits);
     }
     lean = clamp(lean, vec2(-1.6), vec2(1.6));
     float rise   = max(1.0 + lean.y, -0.30);
@@ -103,8 +111,9 @@ vec3 rockGround(vec3 q, vec3 p, vec2 slope, float bare, float above, float footp
     // streaks where water comes down over it.
     float patches = valueNoise3(q / 2.7);
     float bed     = mix(0.5, big.bed, showBig);
-    vec3  stone   = mix(vec3(0.070, 0.070, 0.070), vec3(0.178, 0.166, 0.145), clamp(0.26 + 0.62 * (bed - 0.5) + 0.85 * (patches - 0.25), 0.0, 1.2));
-    stone *= 1.0 + 0.26 * showBig * (big.pick - 0.5) + 0.16 * showSmall * (small.pick - 0.5) + 0.95 * (grain - 0.5) + 0.60 * (speckle - 0.5);
+    vec3  stone   = mix(vec3(0.070, 0.070, 0.070), vec3(0.160, 0.150, 0.132), clamp(0.30 + 0.30 * (bed - 0.5) + 0.95 * (patches - 0.30), 0.0, 1.2));
+    stone *= 1.0 + 0.16 * showBig * (big.pick - 0.5) + 0.16 * showSmall * (small.pick - 0.5) + 1.10 * (grain - 0.5) + 0.55 * (speckle - 0.5);
+    stone *= 1.0 - 0.55 * hairline;
     float rust    = pow(1.0 - big.crack, 3.0) * showBig * smoothstep(0.5, 0.8, valueNoise3(q / 1.9 + 5.0));
     stone         = mix(stone, vec3(0.200, 0.135, 0.078), 0.55 * rust);
     float seep    = smoothstep(0.58, 0.74, valueNoise3(vec3(q.xy / 0.8, q.z / 7.0))) *
@@ -124,12 +133,13 @@ vec3 rockGround(vec3 q, vec3 p, vec2 slope, float bare, float above, float footp
     vec3 kind = sort > 0.94 ? vec3(0.250, 0.150, 0.045) : (sort > 0.70 ? stone * 0.42 : mix(vec3(0.190, 0.200, 0.150), vec3(0.255, 0.250, 0.225), sort / 0.7));
     stone     = mix(stone, kind * (0.70 + 0.60 * speckle), 0.62 * covered * crusts);
     stone     = mix(stone, vec3(0.190, 0.192, 0.162), 0.20 * colony * (1.0 - 0.6 * crusts));
-    stone         = mix(stone, stone * vec3(0.40, 0.39, 0.36), 0.75 * seep);
+    stone         = mix(stone, stone * vec3(0.44, 0.43, 0.40), 0.62 * seep);
 
-    // Shade in the joints and under the ledges: the sky does not reach in there.
-    float hollow = mix(1.0, 0.74 + 0.26 * smoothstep(0.05, 0.55, big.pick), showBig) * mix(1.0, 0.22 + 0.78 * big.crack, showBig) * mix(1.0, 0.40 + 0.60 * big.foot, showBig) *
+    // Shade in the joints and under the ledges, where the sky does not reach in: what is too fine for
+    // the occlusion pass (ao.frag), which does the rest.
+    float hollow = mix(1.0, 0.86 + 0.14 * smoothstep(0.05, 0.55, big.pick), showBig) * mix(1.0, 0.22 + 0.78 * big.crack, showBig) * mix(1.0, 0.58 + 0.42 * big.foot, showBig) *
                    mix(1.0, 0.62 + 0.38 * small.crack, showSmall);
-    hollow       = max(hollow, 0.24);
+    hollow       = max(hollow, 0.36);
 
     // Soil, moss and turf on the ledges, wherever it is level enough to hold them; more of it where
     // the slope is easier.
@@ -145,7 +155,7 @@ vec3 rockGround(vec3 q, vec3 p, vec2 slope, float bare, float above, float footp
     vec3  soil   = vec3(0.078, 0.062, 0.043);
     float turfy  = valueNoise3(q / 0.31 + 2.0);
     vec3  growth = mix(soil, mix(moss, seasoned(vec3(0.098, 0.102, 0.046)), 0.45 * turfy), smoothstep(0.30, 0.75, 0.6 * patches + 0.5 * turfy + 0.3 * damp));
-    growth *= 0.42 + 0.72 * grain + 0.44 * speckle;  // cushions and crumbs
+    growth *= 0.10 + 0.95 * grain + 0.45 * speckle;  // cushions and crumbs
     // Moss creeps down the damp faces near the water too.
     float creep  = damp * smoothstep(0.55, 0.75, valueNoise3(q / 0.9 + 21.0)) * smoothstep(0.15, 0.6, above) * 0.40;
     stone        = mix(stone, growth, max(green, creep));

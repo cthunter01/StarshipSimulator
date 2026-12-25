@@ -450,6 +450,16 @@ vec3 sunlight(vec3 p, vec3 n)
     return light;
 }
 
+// What the sunlit ground round about throws up at a wall, a trunk or a rock face: warm, and the more
+// the less of the sky it sees. (ambientLight has the even light of the whole habitat; this is the
+// meadow in front of it, which is why nothing in the shade beside a sunny field is black.)
+vec3 groundGlow(vec3 p, vec3 n)
+{
+    vec3  up   = localUp(p);
+    float sees = 0.5 - 0.5 * dot(n, up);  // how much of what it faces is ground
+    return sees > 0.02 ? sunlight(p, up) * vec3(0.128, 0.118, 0.074) * sees : vec3(0.0);
+}
+
 // Light from the far side of the habitat overhead and bounced from the ground, which the green and
 // the pale stone of it have warmed. Where the ends are a sky, what faces one of them is lit cooler
 // and brighter than what looks round the axis at the land, so shade has a shape too.

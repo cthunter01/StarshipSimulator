@@ -132,7 +132,7 @@ void main()
 
     float open  = mix(0.60, 1.0, inShade.x);
     float under = mix(0.70, 1.0, smoothstep(0.75, 0.15, rise));  // boughs stand in the crown's shade
-    vec3  color = albedo * ambientLight(p, n) * open * under;
+    vec3  color = albedo * (ambientLight(p, n) + groundGlow(p, n)) * open * under;
     for (int i = 0; i < 2; ++i)
     {
         vec4 sun = i == 0 ? inSun0 : inSun1;
