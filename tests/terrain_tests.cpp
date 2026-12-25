@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -531,6 +532,82 @@ TEST(Trees, TheirFeetAreMarkedInTheLandCover)
             EXPECT_LT(grid.cover[(texel * 4) + 3], 255U);
         }
     }
+}
+
+TEST(GroundCover, ATracksLineSurvivesBeingPacked)
+{
+    const CoverTiling tiling{.round = 393, .along = 200, .roundM = 3.997, .alongM = 4.0};
+    for (int turn = 0; turn < 64; ++turn)
+    {
+        for (const double offset : {-7.9, -2.31, 0.0, 0.004, 3.3, 7.9})
+        {
+            const double      angle  = (turn * 2.0 * kPi / 64.0) + 0.0007;
+            const float       packed = packTrack({.angle = angle, .offsetM = offset}, tiling);
+            const TrackAcross back   = unpackTrack(packed, tiling);
+            EXPECT_LT(packed, 0.0F);
+            EXPECT_NEAR(std::remainder(back.angle - angle, 2.0 * kPi), 0.0, 0.0016);
+            EXPECT_NEAR(back.offsetM, offset, 0.0020);
+        }
+    }
+}
+
+/// How far a place on a tile is from the edge of a railway's bed: bedEdge in cover.glsl.
+double bedEdge(float code, const Vec2d& within, const CoverTiling& tiling)
+{
+    const TrackAcross track = unpackTrack(code, tiling);
+    const Vec2d       from  = within - (0.5 * Vec2d(tiling.roundM, tiling.alongM));
+    return std::abs(glm::dot(from, Vec2d(std::cos(track.angle), std::sin(track.angle))) -
+                    track.offsetM) -
+           GroundCover::kTrackBedM;
+}
+
+TEST(GroundCover, GrassComesRightUpToARailwayAndNoFarther)
+{
+    const auto geometry = std::make_shared<const HabitatGeometry>(playgroundSpec());
+    const auto grid     = std::make_shared<const TerrainGrid>(sampleTerrain(*geometry, 2.0));
+    const auto profile  = geometry->profile();
+    // A straight track slanting across the first valley.
+    const double middle = geometry->landCenter(0);
+    const Vec2d  square = glm::normalize(Vec2d(1.0, 0.35));  // to the track: (round, along)
+    const auto   edgeAt = [&](double z, double theta, double /*reachM*/) {
+        const double round = std::remainder(theta - middle, 2.0 * kPi) * geometry->radius();
+        return std::abs(glm::dot(Vec2d(round, z), square)) - GroundCover::kTrackBedM;
+    };
+    GroundCover    cover(geometry, grid, edgeAt);
+    const Vec3d    camera = geometry->surfacePoint(0.0, middle) * Vec3d(0.99, 0.99, 1.0);
+    const Mat4d    all    = glm::scale(Mat4d(1.0), Vec3d(1.0e-4));  // everything is in view
+    CoverSelection chosen;
+    cover.select(camera, Frustum(all), {}, chosen);
+
+    const CoverTiling& tiling  = cover.tiling(false);
+    std::size_t        crossed = 0;
+    for (const CoverBatch& batch : chosen.batches)
+    {
+        if (batch.kind != CoverKind::GRASS)
+        {
+            continue;
+        }
+        for (std::uint32_t t = batch.firstTile; t < batch.firstTile + batch.tileCount; ++t)
+        {
+            const Vec4f& tile = chosen.tiles.at(t);
+            if (tile.w == 0.0F)
+            {
+                continue;
+            }
+            ASSERT_LT(tile.w, 0.0F) << "a straight track is a line, not squares";
+            ++crossed;
+            for (const Vec2d& share : {Vec2d(0.02, 0.05), Vec2d(0.5, 0.5), Vec2d(0.97, 0.3)})
+            {
+                const Vec2d  within = share * Vec2d(tiling.roundM, tiling.alongM);
+                const double theta =
+                    (static_cast<double>(tile.y) + share.x) * tiling.roundM / geometry->radius();
+                const double z =
+                    profile.pointAt((static_cast<double>(tile.z) + share.y) * tiling.alongM).x;
+                EXPECT_NEAR(bedEdge(tile.w, within, tiling), edgeAt(z, theta, 0.0), 0.02);
+            }
+        }
+    }
+    EXPECT_GT(crossed, 20U);
 }
 
 TEST(GroundCover, DrawsNoMoreDetailLevelsThanItsReachNeeds)

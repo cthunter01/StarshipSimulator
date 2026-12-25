@@ -127,7 +127,8 @@ TEST(Buildings, WallsFaceAwayFromTheirBuilding)
     farm.kind  = SettlementKind::FARM;
     farm.plane = FloorPlane{.z0 = 0.0, .theta0 = kPi, .radius = 4000.0};
     one.places.push_back(farm);
-    one.buildings.push_back({.halfSize = Vec2d(6.0, 4.0), .storeys = 2, .roof = RoofKind::GABLE});
+    one.buildings.push_back(
+        {.halfSize = Vec2d(6.0, 4.0), .storeys = 2, .roof = RoofKind::GABLE, .finish = {}});
     const std::vector<SettlementMesh> meshes = buildSettlementMeshes(one);
     ASSERT_EQ(meshes.size(), 1U);
     const Vec3d base(-4000.0, 0.0, 0.0);

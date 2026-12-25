@@ -160,14 +160,14 @@ void finishHouse(Building& b, HouseKind kind, int valleySide, SplitMix64& random
     f.detailed          = true;
     f.wall              = plaster(random);
     f.trim              = random.uniform() < 0.7 ? kPaleTrim : kStoneTrim;
-    f.timber            = kTimbers.at(static_cast<std::size_t>(random.next() % kTimbers.size()));
+    f.timber            = kTimbers.at(random.next() % kTimbers.size());
     f.bayM              = random.uniform(2.35, 3.0);
     f.windowWidthM      = random.uniform(0.85, 1.1);
     f.windowHeightM     = random.uniform(1.2, 1.5);
     f.flowers           = random.uniform() < 0.35;
     f.chimneys          = random.uniform() < 0.3 ? 2 : 1;
     f.plinthM           = random.uniform(0.35, 0.9);
-    const Vec3f shutter = kShutters.at(static_cast<std::size_t>(random.next() % kShutters.size()));
+    const Vec3f shutter = kShutters.at(random.next() % kShutters.size());
     b.roofColour        = tiles(random);
     if (kind == HouseKind::CHALET)
     {
@@ -2292,12 +2292,11 @@ void finishFarm(Building& building, const GroundCheck& check)
         building.finish.ridgeAcross = building.halfSize.y > building.halfSize.x;
         building.finish.boardedFrom = random.uniform(1.0, 2.6);
         building.finish.wall        = plaster(random);
-        building.finish.timber =
-            kTimbers.at(static_cast<std::size_t>(random.next() % kTimbers.size()));
-        building.finish.eaveM    = 0.9;
-        building.finish.vergeM   = 0.7;
-        building.finish.chimneys = 0;
-        building.roofColour      = tiles(random);
+        building.finish.timber      = kTimbers.at(random.next() % kTimbers.size());
+        building.finish.eaveM       = 0.9;
+        building.finish.vergeM      = 0.7;
+        building.finish.chimneys    = 0;
+        building.roofColour         = tiles(random);
     }
     else
     {

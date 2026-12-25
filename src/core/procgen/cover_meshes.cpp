@@ -814,8 +814,8 @@ CpuMesh makeDriftwoodMesh(std::uint32_t variant, std::uint32_t detail)
                 const double turn    = 2.0 * kPi * k / sides;
                 const Vec3d  outward = (side * std::cos(turn)) + (front * std::sin(turn));
                 const double knotty =
-                    1.0 + (0.22 * noise.sample(Vec3d((outward * 1.3) + (direction * (t * 6.0))) +
-                                               Vec3d(seed)));
+                    1.0 +
+                    (0.22 * noise.sample((outward * 1.3) + (direction * (t * 6.0)) + Vec3d(seed)));
                 points.push_back(centre + (outward * (taper * knotty)));
             }
         }

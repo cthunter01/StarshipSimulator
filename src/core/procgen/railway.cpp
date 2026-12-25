@@ -904,13 +904,13 @@ Shelf shelfAt(const TramLine& line, double alongM, double side)
 
 }  // namespace
 
-bool nearRailway(const TramLine& line, double z, double theta, double clearM)
+double railwayDistance(const TramLine& line, double z, double theta, double reachM)
 {
     if (line.cells.empty())
     {
-        return false;
+        return NearSegment{}.distance;
     }
-    return nearestSegment(line, line.band.toPlan(z, theta), clearM, false).distance < clearM;
+    return nearestSegment(line, line.band.toPlan(z, theta), reachM, false).distance;
 }
 
 namespace

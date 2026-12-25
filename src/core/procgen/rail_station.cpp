@@ -416,7 +416,7 @@ double addLettering(MeshWriter& mesh, const std::string& text, const Vec3d& cent
         }
         const std::string_view strokes = kStrokes.at(static_cast<std::size_t>(letter - 'A'));
         const double           shift   = letter == 'I' ? -1.35 : 0.0;
-        for (std::size_t i = 0; i + 3 < strokes.size(); i += strokes[i + 2] == '|' ? 3 : 2)
+        for (std::size_t i = 0; i + 3 < strokes.size(); i += strokes[i + 2] == '|' ? 3U : 2U)
         {
             if (strokes[i + 2] == '|')
             {

@@ -96,7 +96,26 @@ struct CoverSpot
     vec4  cover;     // the land-cover map; a: 0 at a tree's foot
     float distance;  // from the camera (m)
     bool  barred;    // a railway, a yard or the face of a rock: nothing may be here
+    float bed;       // from the edge of a railway's crushed stone (m), negative on it
 };
+
+const float TRACK_BED_M = 2.02;  // GroundCover::kTrackBedM
+
+// How far from the edge of a railway's bed a place on a tile is. code: packTrack (ground_cover.h),
+// the track's line; or, not below zero, which of the tile's squares nothing may be on.
+float bedEdge(float code, vec2 within, vec2 size)
+{
+    if (code < -0.5)
+    {
+        float number = -code - 1.0;
+        float turn   = floor(number / 4096.0);
+        float offset = ((number - turn * 4096.0) * (2.0 / 4095.0) - 1.0) * (size.x + size.y);
+        float angle  = turn * (2.0 * PI / 2048.0);
+        return abs(dot(within - 0.5 * size, vec2(cos(angle), sin(angle))) - offset) - TRACK_BED_M;
+    }
+    ivec2 square = ivec2(clamp(within / size, 0.0, 0.999) * 4.0);
+    return ((int(code + 0.5) >> (square.y * 4 + square.x)) & 1) != 0 ? -TRACK_BED_M : 1000.0;
+}
 
 float heightTexel(ivec2 cell)
 {
@@ -175,9 +194,9 @@ CoverSpot coverSpot(vec4 tile, vec2 at)
         onFace      = bare > 0.35 && block.tread < 0.55;
     }
 
-    ivec2 square = ivec2(clamp(within / cover.tile.xy, 0.0, 0.999) * 4.0);
-    int   bits   = int(tile.w + 0.5);
-    spot.barred  = ((bits >> (square.y * 4 + square.x)) & 1) != 0 || onFace;
+    // The grass has a root here and there under the lowest stones (placeGrass).
+    spot.bed    = bedEdge(tile.w, within, cover.tile.xy);
+    spot.barred = spot.bed < (cover.kind.x < 0.5 ? -0.34 : 0.0) || onFace;
     return spot;
 }
 

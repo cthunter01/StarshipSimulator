@@ -296,10 +296,10 @@ std::vector<Clearing> startClearings(const HabitatGeometry& geometry, const Star
 /// Everything small that covers the ground, kept off the railways.
 GroundCover groundCoverOf(const GeneratedWorld& world)
 {
-    constexpr double kTracksideM = 2.1;  // from the middle of the track to where the ballast ends
+    constexpr double kBedM = GroundCover::kTrackBedM;
     return {world.geometry, world.terrain,
-            [lines = world.tramLines](double z, double theta, double clearM) {
-                return nearTrack(lines, z, theta, kTracksideM + clearM);
+            [lines = world.tramLines](double z, double theta, double reachM) {
+                return trackDistance(lines, z, theta, reachM + kBedM) - kBedM;
             }};
 }
 

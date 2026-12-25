@@ -174,6 +174,11 @@ void gradeForTrack(TerrainGrid& grid, const std::vector<TramLine>& lines);
 /// funicular and halts at the terraces on the way.
 void addTramStops(std::vector<TramLine>& lines, const Settlements& settlements);
 
+/// How far a point on the floor is from the middle of the nearest line's track (m), if that is
+/// within `reachM`; farther off, any distance beyond that.
+[[nodiscard]] double trackDistance(const std::vector<TramLine>& lines, double z, double theta,
+                                   double reachM);
+
 /// Whether a point on the floor is within `clearM` of a line's track: where trees are kept off
 /// and the ground is levelled for the formation.
 [[nodiscard]] bool nearTrack(const std::vector<TramLine>& lines, double z, double theta,

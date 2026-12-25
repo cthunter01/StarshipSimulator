@@ -59,7 +59,7 @@ constexpr std::array<Vec3f, 7> kCloths{{Vec3f(0.62F, 0.62F, 0.60F), Vec3f(0.58F,
 template <std::size_t N>
 Vec3f pick(const std::array<Vec3f, N>& from, SplitMix64& random)
 {
-    return from.at(static_cast<std::size_t>(random.next() % N));
+    return from.at(random.next() % N);
 }
 
 /// Local x and z along a footprint's axes, y up, the origin on the ground floor.

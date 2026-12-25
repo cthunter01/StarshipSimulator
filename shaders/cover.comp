@@ -93,6 +93,13 @@ bool placeGrass(CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, inout Cove
         trod = 1.0 - smoothstep(0.0, 1.5, outside + 1.1 * (middle - 0.5));
         height *= mix(1.0, 0.24, trod);
     }
+    // Beside a railway it comes up to the crushed stone, raggedly, and low where the soil is thin.
+    if (spot.bed < 2.0)
+    {
+        float edge = spot.bed + 0.34 * (clump - 0.45);
+        turf *= mix(0.05, 1.0, smoothstep(-0.10, 0.34, edge));
+        height *= mix(0.50, 1.0, smoothstep(-0.1, 1.1, edge));
+    }
     float paving = town.x;
     turf *= smoothstep(0.0, 0.25, paving);
     // Lawns are mown, but for corners left to grow.
@@ -304,6 +311,12 @@ bool placeStone(int kind, CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, 
         {
             return false;
         }
+    }
+
+    // Whatever is too big for a train to brush aside lies clear of the railway.
+    if (kind != KIND_GRAVEL && spot.bed < 1.3 * size + (kind == KIND_COBBLES ? 0.0 : 0.4))
+    {
+        return false;
     }
 
     // Lying as the ground lies, a little askew.

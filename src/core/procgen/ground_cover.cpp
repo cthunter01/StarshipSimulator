@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -112,6 +113,59 @@ CoverTiling makeTiling(double circumferenceM, double lengthM, double tileM)
     return tiling;
 }
 
+constexpr float  kAllBarred   = 65535.0F;
+constexpr double kTrackAngles = 2048.0;  // steps to a turn, and to the offsets either way: with
+constexpr double kTrackSteps  = 4096.0;  // the sign, all that a float holds exactly
+
+/// Where on a tile nothing may be. `edgeAt`: how far from its edge a place is, the tile being 0 to
+/// 1 both ways.
+float barredOn(const CoverTiling& tiling, const std::function<double(const Vec2d&)>& edgeAt)
+{
+    constexpr std::size_t kSide    = 4;
+    const auto            middleOf = [](std::size_t k) {
+        return Vec2d((static_cast<double>(k % kSide) + 0.5) / kSide,
+                     (static_cast<double>(k / kSide) + 0.5) / kSide);
+    };
+    std::array<double, kSide * kSide> edge{};
+    std::size_t                       from   = 0;    // the square nearest the middle that is
+    double                            middle = 1e9;  // clear of the track's own middle
+    std::uint32_t                     bits   = 0;
+    for (std::size_t k = 0; k < edge.size(); ++k)
+    {
+        edge[k] = edgeAt(middleOf(k));
+        bits |= edge[k] < 0.0 ? 1U << k : 0U;
+        const double off = glm::length(middleOf(k) - 0.5);
+        if (edge[k] > 0.4 - GroundCover::kTrackBedM && off < middle)
+        {
+            middle = off;
+            from   = k;
+        }
+    }
+    // Is it all one straight track? The distance to it falls evenly, then.
+    constexpr double kStep = 0.15;  // m
+    const Vec2d      size(tiling.roundM, tiling.alongM);
+    const Vec2d      at = middleOf(from);
+    const Vec2d      falls(edgeAt(at + (Vec2d(kStep, 0.0) / size)) - edge[from],
+                           edgeAt(at + (Vec2d(0.0, kStep) / size)) - edge[from]);
+    const double     angle = std::atan2(falls.y, falls.x);
+    const Vec2d      away(std::cos(angle), std::sin(angle));
+    const double     offset =
+        glm::dot((at - 0.5) * size, away) - (edge[from] + GroundCover::kTrackBedM);
+    const float       packed   = packTrack({.angle = angle, .offsetM = offset}, tiling);
+    const TrackAcross track    = unpackTrack(packed, tiling);
+    const Vec2d       square   = Vec2d(std::cos(track.angle), std::sin(track.angle));
+    const double      mostOffM = 0.02 * std::max(tiling.roundM, tiling.alongM);  // round a curve
+    for (std::size_t k = 0; k < edge.size(); ++k)
+    {
+        const double across = glm::dot((middleOf(k) - 0.5) * size, square) - track.offsetM;
+        if (std::abs(std::abs(across) - GroundCover::kTrackBedM - edge[k]) > mostOffM)
+        {
+            return static_cast<float>(bits);
+        }
+    }
+    return packed;
+}
+
 /// The first step that keeps at least this share of a tile.
 std::size_t stepFor(double share)
 {
@@ -123,6 +177,26 @@ std::size_t stepFor(double share)
 }
 
 }  // namespace
+
+float packTrack(const TrackAcross& track, const CoverTiling& tiling)
+{
+    const double turns = track.angle / (2.0 * kPi);
+    const double angle = std::floor(((turns - std::floor(turns)) * kTrackAngles) + 0.5);
+    const double share = track.offsetM / (tiling.roundM + tiling.alongM);  // -1 to 1
+    const double step =
+        std::round((0.5 + (0.5 * std::clamp(share, -1.0, 1.0))) * (kTrackSteps - 1.0));
+    return static_cast<float>(-1.0 - (std::fmod(angle, kTrackAngles) * kTrackSteps) - step);
+}
+
+TrackAcross unpackTrack(float packed, const CoverTiling& tiling)
+{
+    const double code  = -static_cast<double>(packed) - 1.0;
+    const double angle = std::floor(code / kTrackSteps);
+    const double step  = code - (angle * kTrackSteps);
+    return {
+        .angle   = angle * 2.0 * kPi / kTrackAngles,
+        .offsetM = ((2.0 * step / (kTrackSteps - 1.0)) - 1.0) * (tiling.roundM + tiling.alongM)};
+}
 
 const CoverRecipe& coverRecipe(CoverKind kind)
 {
@@ -241,29 +315,21 @@ GroundCover::Facts GroundCover::survey(const CoverTiling& tiling, std::uint32_t 
             woods              = std::max(woods, woodsAt(cell));
         }
     }
-    const double texel   = layout.cellArcM;  // half of one: the map between its texels
-    const double middle  = 0.5 * (low + high);
-    const double theta   = thetaOf(0.5);
-    const double radius  = profile.pointAt((along + 0.5) * tiling.alongM).y - middle;
-    facts.centre         = Vec3d(radius * std::cos(theta), radius * std::sin(theta), z);
-    facts.halfHeightM    = 0.5 * (high - low);
-    facts.shoreMin       = static_cast<float>(nearer - texel);
-    facts.shoreMax       = static_cast<float>(off + texel);
-    facts.woods          = static_cast<float>(woods);
-    const double reachM  = 0.75 * std::max(tiling.roundM, tiling.alongM);
-    const bool   anyNear = keepOff_ && keepOff_(z, theta, reachM);
-    if (anyNear)
+    const double texel  = layout.cellArcM;  // half of one: the map between its texels
+    const double middle = 0.5 * (low + high);
+    const double theta  = thetaOf(0.5);
+    const double radius = profile.pointAt((along + 0.5) * tiling.alongM).y - middle;
+    facts.centre        = Vec3d(radius * std::cos(theta), radius * std::sin(theta), z);
+    facts.halfHeightM   = 0.5 * (high - low);
+    facts.shoreMin      = static_cast<float>(nearer - texel);
+    facts.shoreMax      = static_cast<float>(off + texel);
+    facts.woods         = static_cast<float>(woods);
+    const double reachM = 0.75 * std::max(tiling.roundM, tiling.alongM);
+    if (keepOff_ && keepOff_(z, theta, reachM) < reachM)
     {
-        for (std::uint32_t j = 0; j < 4; ++j)
-        {
-            for (std::uint32_t i = 0; i < 4; ++i)
-            {
-                if (keepOff_(zOf((j + 0.5) / 4.0), thetaOf((i + 0.5) / 4.0), 0.0))
-                {
-                    facts.barred = static_cast<std::uint16_t>(facts.barred | (1U << ((j * 4) + i)));
-                }
-            }
-        }
+        facts.barred = barredOn(tiling, [&](const Vec2d& at) {
+            return keepOff_(zOf(at.y), thetaOf(at.x), 2.0 * reachM);
+        });
     }
     return facts;
 }
@@ -352,7 +418,7 @@ void GroundCover::selectFrom(bool coarse, const Vec3d& camera, const Frustum& fr
                 continue;
             }
             const Facts& facts = factsOf(coarse, wrapped, static_cast<std::uint32_t>(j));
-            if (!facts.land || facts.barred == 0xFFFFU)
+            if (!facts.land || facts.barred == kAllBarred)
             {
                 continue;
             }
@@ -365,7 +431,7 @@ void GroundCover::selectFrom(bool coarse, const Vec3d& camera, const Frustum& fr
             }
             const double nearest = std::max(glm::length(centre) - size - 0.5, 0.0);
             const Vec4f  tile(Vec4d((static_cast<double>(i) * tiles.roundM) - arcM, wrapped,
-                                    static_cast<double>(j), facts.barred));
+                                    static_cast<double>(j), static_cast<double>(facts.barred)));
             for (std::size_t k = 0; k < kCoverKindCount; ++k)
             {
                 const CoverRecipe& recipe = kRecipes.at(k);

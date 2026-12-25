@@ -46,7 +46,7 @@ void expectSound(const CpuMesh& mesh)
                        Vec3f(corner.at(2).position) - Vec3f(corner.at(0).position));
         const Vec3f facing =
             Vec3f(corner.at(0).normal) + Vec3f(corner.at(1).normal) + Vec3f(corner.at(2).normal);
-        against += glm::dot(across, facing) < 0.0F ? 1 : 0;
+        against += glm::dot(across, facing) < 0.0F ? 1U : 0U;
     }
     EXPECT_EQ(against, 0U) << "of " << mesh.indices.size() / 3;
 }
@@ -113,7 +113,8 @@ TEST(TrackDetails, LooseStonesKeepClearOfTheWheels)
         for (const Vertex& v : crib.vertices)
         {
             // The rail's foot is 15 cm across.
-            EXPECT_GT(std::abs(std::abs(v.position.x) - (0.5 * kRailGaugeM)), 0.045);
+            EXPECT_GT(std::abs(std::abs(static_cast<double>(v.position.x)) - (0.5 * kRailGaugeM)),
+                      0.045);
         }
     }
     EXPECT_NE(buildCribStones(0).vertices.at(0).position,

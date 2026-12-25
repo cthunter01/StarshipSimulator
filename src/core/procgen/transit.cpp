@@ -975,35 +975,44 @@ void gradeForTrack(TerrainGrid& grid, const std::vector<TramLine>& lines)
     }
 }
 
-bool nearTrack(const std::vector<TramLine>& lines, double z, double theta, double clearM)
+double trackDistance(const std::vector<TramLine>& lines, double z, double theta, double reachM)
 {
-    return std::ranges::any_of(lines, [z, theta, clearM](const TramLine& line) {
+    double nearest = 1e9;
+    for (const TramLine& line : lines)
+    {
         if (line.track.size() < 2)
         {
-            return false;
+            continue;
         }
         if (line.drawn)
         {
-            return nearRailway(line, z, theta, clearM);
+            nearest = std::min(nearest, railwayDistance(line, z, theta, reachM));
+            continue;
         }
         if (line.kind == LineKind::LOOP)
         {
-            return std::abs(z - line.z) < clearM;  // it goes all the way round at one z
+            nearest = std::min(nearest, std::abs(z - line.z));  // all the way round at one z
+            continue;
         }
+        // Any other runs at one angle the whole way, so the distance across to it is an arc.
+        const double across =
+            std::abs(std::remainder(theta - line.theta, 2.0 * kPi)) * line.radiusM;
         if (line.kind == LineKind::SPOKE)
         {
             // Only its foot stands on the floor, in its station.
-            const double across =
-                std::abs(std::remainder(theta - line.theta, 2.0 * kPi)) * line.radiusM;
-            return std::hypot(across, z - line.z) < clearM + kLiftPadM;
+            nearest = std::min(nearest, std::hypot(across, z - line.z) - kLiftPadM);
+            continue;
         }
         const double from = std::min(line.track.front().position.z, line.track.back().position.z);
         const double to   = std::max(line.track.front().position.z, line.track.back().position.z);
-        // A line runs at one angle the whole way, so the distance across to it is an arc.
-        const double across =
-            std::abs(std::remainder(theta - line.theta, 2.0 * kPi)) * line.radiusM;
-        return z >= from - clearM && z <= to + clearM && across < clearM;
-    });
+        nearest           = std::min(nearest, std::max({across, from - z, z - to}));
+    }
+    return nearest;
+}
+
+bool nearTrack(const std::vector<TramLine>& lines, double z, double theta, double clearM)
+{
+    return trackDistance(lines, z, theta, clearM) < clearM;
 }
 
 namespace

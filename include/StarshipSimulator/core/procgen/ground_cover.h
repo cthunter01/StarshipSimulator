@@ -92,11 +92,26 @@ struct CoverTiling
     double        alongM = 1.0;
 };
 
+/// Where on a tile nothing may grow or lie, as one number that a float holds exactly: either which
+/// of its 4 x 4 squares, or, where all there is is a track running straight across it, the line it
+/// takes, so that the grass comes right up to the stones. coverSpot (cover.glsl) reads it.
+struct TrackAcross
+{
+    double angle   = 0.0;  // which way is square to the track: 0 is round the axis
+    double offsetM = 0.0;  // how far that way it passes the tile's middle
+};
+[[nodiscard]] float       packTrack(const TrackAcross& track, const CoverTiling& tiling);
+[[nodiscard]] TrackAcross unpackTrack(float packed, const CoverTiling& tiling);
+
 class GroundCover
 {
 public:
-    /// Whether nothing may grow or lie at (z, theta), within `clearM` of it: railways, yards.
-    using KeepOff = std::function<bool(double z, double theta, double clearM)>;
+    /// How far (z, theta) is from the edge of what nothing may grow or lie on, railways and yards
+    /// (m, negative on it), if that is within `reachM`; farther off, any distance beyond that.
+    using KeepOff = std::function<double(double z, double theta, double reachM)>;
+    /// From the middle of a track to where its stones end and plants begin: TRACK_BED_M in
+    /// cover.glsl.
+    static constexpr double kTrackBedM = 2.02;
 
     GroundCover(std::shared_ptr<const HabitatGeometry> geometry,
                 std::shared_ptr<const TerrainGrid> terrain, KeepOff keepOff);
@@ -115,13 +130,13 @@ private:
     /// What is known about a tile's ground.
     struct Facts
     {
-        Vec3d         centre{0.0};
-        double        halfHeightM = 0.0;  // how far its ground strays from the centre's height
-        float         shoreMin    = 0.0F;
-        float         shoreMax    = 0.0F;
-        float         woods       = 0.0F;  // the most wooded part, or how near a tree
-        std::uint16_t barred      = 0;     // squares nothing may be on
-        bool          land        = false;
+        Vec3d  centre{0.0};
+        double halfHeightM = 0.0;  // how far its ground strays from the centre's height
+        float  shoreMin    = 0.0F;
+        float  shoreMax    = 0.0F;
+        float  woods       = 0.0F;  // the most wooded part, or how near a tree
+        float  barred      = 0.0F;  // where nothing may be: packTrack, or bits of squares
+        bool   land        = false;
     };
     using FactsCache = std::unordered_map<std::uint64_t, Facts>;
 

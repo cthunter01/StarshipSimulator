@@ -227,7 +227,7 @@ TEST_P(ShadowCascades, ReachFromTheFeetToTheFarBank)
 
 INSTANTIATE_TEST_SUITE_P(EveryKindOfLight, ShadowCascades,
                          testing::Values("after_rain", "island_three", "stanford_torus"),
-                         [](const auto& info) { return std::string(info.param); });
+                         [](const auto& world) { return std::string(world.param); });
 
 TEST(ShadowCascadesAtNight, NothingCastsWithTheMirrorsShut)
 {
