@@ -109,10 +109,12 @@ void main()
         albedo = mix(green, STRAW * damp * mix(0.75, 1.15, more.z), dead);
         albedo = inMaterial == STEM ? mix(albedo, STRAW * 0.62, 0.40) : albedo;
         albedo = inMaterial == PLUME ? mix(vec3(0.105, 0.074, 0.060), vec3(0.215, 0.178, 0.132), dead) * damp : albedo;
-        albedo = inMaterial == COB ? vec3(0.062, 0.034, 0.020) : albedo;
+        albedo = inMaterial == COB ? mix(vec3(0.052, 0.028, 0.016), vec3(0.090, 0.050, 0.026), more.z) : albedo;
         albedo *= mix(0.62, 1.12, smoothstep(0.0, 0.8, t));
         shut   = mix(0.30, 1.0, smoothstep(0.05, 0.75, t));
-        thin   = inMaterial == LEAF ? 1.0 : (inMaterial == PLUME ? 0.7 : 0.0);
+        // A bulrush's spike is straw, and its cob is felt (leaf.frag knows it by this number).
+        albedo = inMaterial == PLUME && variant == 3 ? STRAW * mix(0.62, 0.95, more.z) : albedo;
+        thin   = inMaterial == LEAF ? 1.0 : (inMaterial == PLUME ? 0.7 : (inMaterial == COB ? -1.0 : 0.0));
     }
     else if (kind == KIND_SEDGE)
     {

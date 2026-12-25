@@ -18,6 +18,7 @@
 #include "clouds.glsl"
 #include "sky_glass.glsl"
 #include "surroundings.glsl"
+#include "wind.glsl"
 
 layout(location = 0) in vec2 inCell;
 layout(location = 1) in vec3 inCameraRelative;
@@ -36,14 +37,21 @@ const vec3 ABSORPTION = vec3(0.46, 0.115, 0.135);   // per metre: a clear lake b
 const vec3 SCATTERING = vec3(0.0042, 0.0150, 0.0150);  // light scattered back out by the water
 
 // The wind's work at a place: its slope variance (mean square), in moving cat's paws with calm
-// lanes between, and calmer in the lee of the shore.
-float windVariance(vec2 uv, float t, float shore)
+// lanes between: the same gusts as go through the grass (gust in cover.glsl). Quieter near a shore,
+// and quietest behind the one the wind comes over.
+float windVariance(vec2 uv, vec2 cell, float t, float shore)
 {
-    vec2  drift = vec2(0.9, 0.5) * t;
-    float gust  = 0.5 + 0.62 * gradientNoise((uv - drift) / vec2(118.0, 67.0)).x +
-                 0.34 * gradientNoise((uv - 1.7 * drift) / 31.0).x;
-    float lee   = smoothstep(0.0, 45.0, -shore);
-    return mix(0.0005, 0.0105, smoothstep(0.24, 0.92, gust) * (0.25 + 0.75 * lee));
+    vec2  back    = WIND_WAY * WIND_SPEED * t;
+    float broad   = valueNoise((uv - 1.15 * back) / 17.0);
+    float small   = valueNoise((uv - 0.85 * back) / 4.1);
+    float lanes   = 0.5 + 0.7 * gradientNoise((uv - 0.25 * back) / vec2(118.0, 67.0)).x;
+    float gust    = smoothstep(0.25, 0.9, broad) * (0.55 + 0.7 * small) * (0.45 + 0.75 * lanes) + 0.30 * lanes;
+    // Eighteen metres upwind: land, and trees on it?
+    vec2  upwind  = heightUv(cell - WIND_WAY * 18.0 / vec2(landscape.heights.w * landscape.grid.w, landscape.grid.z));
+    float open    = smoothstep(-14.0, 16.0, -textureLod(shoreMap, upwind, 0.0).r * SHORE_REACH) *
+                 (1.0 - 0.6 * smoothstep(0.3, 0.7, textureLod(coverMap, upwind, 1.0).r));
+    float reach   = (0.25 + 0.75 * smoothstep(0.0, 45.0, -shore)) * mix(0.35, 1.0, open);
+    return mix(0.0005, 0.0115, clamp(gust, 0.0, 1.0) * reach);
 }
 
 // The slope of the waves big enough to see, and what variance is left in those that are not.
@@ -59,7 +67,7 @@ vec2 waveSlope(vec2 uv, float t, float variance, out float unseen)
     {
         // Round the wind's direction, the short ones the most scattered.
         float spread = (0.35 + 0.075 * float(i)) * (hash12(vec2(float(i), 2.3)) * 2.0 - 1.0) * 2.0;
-        float angle  = 0.52 + spread;
+        float angle  = 1.104 + spread;  // WIND_WAY
         vec2  dir    = vec2(cos(angle), sin(angle));
         float k      = 2.0 * PI / length;
         // Ripples come in short crests: bend each train of waves by slow noise.
@@ -179,7 +187,7 @@ void main()
     float t        = frame.time.x;
 
     float unseen;
-    float variance = windVariance(uv, t, shore) * smoothstep(0.0, 0.25, depth);
+    float variance = windVariance(uv, inCell, t, shore) * smoothstep(0.0, 0.25, depth);
     vec2  slope    = waveSlope(uv, t, variance, unseen);
     vec3  n        = normalize(level - slope.x * around - slope.y * along);
     // A wave facing away from the eye cannot be seen: lean it back until it can.

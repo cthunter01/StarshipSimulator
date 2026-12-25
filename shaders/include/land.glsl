@@ -171,12 +171,12 @@ Stones stonesAt(vec2 uv, float size, float many, float footprint, Slant slant, b
         {
             continue;
         }
-        vec2  radii = 0.5 * mix(0.62, 1.0, a.z) * vec2(1.0, mix(0.58, 0.95, b.x));
+        vec2  radii = 0.53 * mix(0.60, 1.0, a.z) * vec2(1.0, mix(0.60, 0.96, b.x));
         float tall  = radii.y * mix(0.42, 0.72, b.y);        // half its height
         float mid   = tall * mix(-0.35, 0.18, b.z);          // of its middle, above the ground
         float turn  = a.w * PI;
         vec2  axis  = vec2(cos(turn), sin(turn));
-        vec2  d     = p - (cell + 0.5 + 0.27 * (2.0 * a.xy - 1.0));
+        vec2  d     = p - (cell + 0.5 + 0.25 * (2.0 * a.xy - 1.0));
         vec2  q     = vec2(dot(axis, d), axis.x * d.y - axis.y * d.x) / radii;
         float flat_ = 1.0 / (tall * tall);
         float c     = dot(q, q) + mid * mid * flat_ - 1.0;
@@ -230,7 +230,7 @@ const vec4 STONE_M = vec4(0.150, 0.046, 0.0150, 0.0062);
 
 void stony(vec2 uv, vec3 p, float footprint, vec4 many, inout Ground ground)
 {
-    const vec3 USUAL  = vec3(0.170, 0.158, 0.136);
+    const vec3 USUAL  = vec3(0.184, 0.174, 0.152);
     vec4  near        = 1.0 - smoothstep(0.35 * STONE_M, 0.84 * STONE_M, vec4(footprint));
     vec4  far         = clamp(many * vec4(0.42, 0.50, 0.55, 0.40), 0.0, 1.0) * (1.0 - near);
     ground.albedo     = mix(ground.albedo, USUAL * 0.74, far.w);
@@ -417,7 +417,7 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         float slack  = 0.60 * valueNoise(uv / 4.3 + 17.0) + 0.40 * valueNoise(uv / 1.35 + 3.0);
         float deep   = smoothstep(0.8, 3.0, depth);
         float under  = smoothstep(-0.02, 0.10, depth);
-        float fine   = smoothstep(0.50, 0.68, slack + 0.38 * deep + 0.10 * under - 0.12 * lines);
+        float fine   = smoothstep(0.55, 0.74, slack + 0.38 * deep + 0.10 * under - 0.12 * lines);
         // Up toward the turf stones come fewer, with earth between them.
         float beach  = smoothstep(-0.55, 0.35, edge + 0.9 * (valueNoise(uv / 0.11 + 8.0) - 0.5));
         float earthy = 1.0 - smoothstep(-0.1, 1.3, edge);
@@ -453,9 +453,9 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
             ground.albedo *= 1.0 + 0.16 * ripple * crest;
         }
 
-        vec4 many = vec4(0.62 * smoothstep(0.42, 0.66, drifts), mix(0.96, 0.52, smoothstep(0.55, 0.8, lines)),
+        vec4 many = vec4(0.62 * smoothstep(0.42, 0.66, drifts), mix(1.0, 0.62, smoothstep(0.55, 0.8, lines)),
                          mix(0.80, 1.0, lines), 0.95);
-        many *= mix(vec4(1.0), vec4(0.16, 0.08, 0.30, 0.55), fine);
+        many *= mix(vec4(1.0), vec4(0.16, 0.18, 0.45, 0.70), fine);
         many *= loose * (1.0 - 0.9 * deep);
         // Nothing lies loose on a steep bank.
         vec3  face = cross(dFdx(p), dFdy(p));
