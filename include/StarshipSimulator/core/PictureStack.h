@@ -26,6 +26,10 @@ public:
     /// The picture so far, in the same layout and opaque. A single exposure comes back exactly as
     /// it was.
     [[nodiscard]] std::vector<std::uint8_t> average() const;
+    /// The average made a little crisper, as a camera does with its own: many exposures leave each
+    /// pixel sharing some light with its neighbours, and this takes that back. A single exposure
+    /// has nothing to take back.
+    [[nodiscard]] std::vector<std::uint8_t> developed() const;
 
 private:
     std::vector<float> light_;  // three to a pixel: the sum of every exposure's

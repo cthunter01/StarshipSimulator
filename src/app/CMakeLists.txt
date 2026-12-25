@@ -1,9 +1,11 @@
 # The StarshipSimulator executable. Shaders are found next to it (bin/shaders).
 add_executable(StarshipSimulator
     Application.cpp
+    gpu_memory.cpp
     hud.cpp
     main.cpp
     photo_mode.cpp
+    route_benchmark.cpp
     SdlInput.cpp
     sky_loader.cpp)
 target_link_libraries(StarshipSimulator

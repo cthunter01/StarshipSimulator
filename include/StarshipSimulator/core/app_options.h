@@ -36,7 +36,8 @@ struct CameraPose
 /// A key pressed for you at a moment (seconds after the start), and held until another.
 struct KeyPress
 {
-    std::string key;  // as SDL names it (W, Space, Left Shift), or QUIT for closing the window
+    std::string key;  // as SDL names it (W, Space, Left Shift), WHEEL_UP, WHEEL_DOWN, or QUIT for
+                      // closing the window
     double      atS    = 0.0;
     double      untilS = 0.0;
 };
@@ -59,7 +60,8 @@ struct AppOptions
     std::optional<double>                fieldOfViewDeg;  // vertical
     std::optional<std::string>           weather;         // holds the weather: see weatherNamed()
     bool                                 benchmark = false;
-    bool                                 mute      = false;
+    std::string                          route;  // a benchmark route's name, see benchmarkRoutes()
+    bool                                 mute = false;
     std::optional<std::filesystem::path> capturePath;  // render, save a PNG, then exit
     int                                  captureFrames = 90;
     std::optional<int>       captureScale;      // supersampling, 1..4 (default: photo mode's)

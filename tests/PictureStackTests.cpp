@@ -47,6 +47,29 @@ TEST(PictureStack, AveragesLightNotNumbers)
     EXPECT_EQ(stack.average(), (std::vector<std::uint8_t>{188, 188, 188, 255}));
 }
 
+TEST(PictureStack, DevelopingBringsBackEdgesAndLeavesFlatPartsAlone)
+{
+    // Five by three: a grey field with one lighter column down the middle.
+    std::vector<std::uint8_t> pixels(std::size_t{5} * 3 * 4, 100);
+    for (std::size_t y = 0; y < 3; ++y)
+    {
+        for (std::size_t c = 0; c < 3; ++c)
+        {
+            pixels[(((y * 5) + 2) * 4) + c] = 120;
+        }
+    }
+    PictureStack stack;
+    stack.add(pixels, 5, 3);
+    EXPECT_EQ(stack.developed(), stack.average());  // one exposure stays as it was
+    stack.add(pixels, 5, 3);
+    const std::vector<std::uint8_t> picture = stack.developed();
+    const auto                      middle  = [&](std::size_t x) { return picture[((5 + x) * 4)]; };
+    EXPECT_GT(middle(2), 120);
+    EXPECT_LT(middle(1), 100);
+    EXPECT_EQ(picture[0], 100);  // the rim is left alone
+    EXPECT_EQ(picture[3], 255);  // and it is opaque
+}
+
 TEST(PictureStack, AnotherSizeStartsAgain)
 {
     PictureStack stack;

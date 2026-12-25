@@ -118,7 +118,7 @@ struct FrameOptions
     bool          trailsReset  = false;  // start the exposure again this frame
     std::uint32_t captureScale = 1;      // 2 or 3 renders the screenshot supersampled
     // Lays this frame on a stack of exposures of the same scene (at captureScale, without the HUD).
-    // With a screenshot path too, it is the stack's average that is saved.
+    // With a screenshot path too, it is the picture they make that is saved.
     PictureStack* stack = nullptr;
     // Renders the scene at this size whatever the window's is (0: the window's). The compositor may
     // give a window another size than it asked for; captures have to come out the same anyway.

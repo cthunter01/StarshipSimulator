@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include "StarshipSimulator/core/benchmark_route.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
@@ -225,6 +226,25 @@ TEST_P(DrawnWorld, ItsTownsAreLevelWhereTheFloorIsNot)
         EXPECT_NEAR(back.x, 15.0, 1e-6);
         EXPECT_NEAR(back.y, 12.0, 1e-6);
     }
+}
+
+TEST_P(DrawnWorld, ABenchmarkFindsATrainAsItPassesTheShore)
+{
+    const SurfaceSpot     shore = world().spotOf(world().mark("shore"));
+    const Vec3d           eye   = world().geometry.surfacePoint(shore.z, shore.theta);
+    std::vector<TramLine> lines = world().lines;
+    addTramStops(lines, world().settlements);  // without a timetable nothing runs
+    const auto pass = nextTrainPast(lines, eye, 4.0);
+    ASSERT_TRUE(pass.has_value());
+    EXPECT_GE(pass->atS, 4.0);
+    const auto far = [&](double seconds) {
+        const auto middle = middleOfTrain(lines, pass->line, pass->train, seconds);
+        return middle ? glm::distance(*middle, eye) : 1e9;
+    };
+    EXPECT_NEAR(far(pass->atS), pass->nearestM, 1e-9);
+    // Coming nearer before, and going away after.
+    EXPECT_GE(far(pass->atS + 3.0), pass->nearestM);
+    EXPECT_GT(far(pass->atS - 1.0), pass->nearestM);
 }
 
 TEST_P(DrawnWorld, ItsRailwaysAreRingsOverDryGroundWithoutSteepPlaces)

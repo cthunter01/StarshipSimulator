@@ -45,6 +45,7 @@
 #include "StarshipSimulator/core/astro/sky_objects.h"
 #include "StarshipSimulator/core/astro/star_catalog.h"
 #include "StarshipSimulator/core/audio/Soundscape.h"
+#include "StarshipSimulator/core/benchmark_route.h"
 #include "StarshipSimulator/core/camera.h"
 #include "StarshipSimulator/core/gpu_abi/shadow_cascades.h"
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
@@ -204,7 +205,10 @@ std::filesystem::path nextScreenshotPath()
 
 std::filesystem::path startingFile(const AppOptions& options)
 {
-    return options.scenarioPath.value_or(dataDirectory() / "presets" / "after_rain.toml");
+    // The benchmark's routes were laid out where the train passes close by the water.
+    return options.scenarioPath.value_or(
+        dataDirectory() / "presets" /
+        (options.route.empty() ? "after_rain.toml" : "kalpana_one.toml"));
 }
 
 Scenario loadInitialScenario(const AppOptions& options)
@@ -586,7 +590,11 @@ Application::Application(AppOptions options)
     {
         applyView(*options_.view);
     }
-    if (options_.benchmark)
+    if (const BenchmarkRoute* route = benchmarkRouteNamed(options_.route))
+    {
+        startRoute(*route);
+    }
+    else if (options_.benchmark)
     {
         benchmark_.emplace();
         for (const Bookmark& mark : scenario_.bookmarks)
@@ -3071,9 +3079,9 @@ int Application::run()
         }
         const std::uint64_t now = SDL_GetTicksNS();
         // Captures step a fixed 1/60 s per frame, so they show the same moment every time.
-        const double realSeconds =
-            options_.capturePath ? kCaptureStepSeconds : static_cast<double>(now - previous) * 1e-9;
-        previous = now;
+        const double wallSeconds = static_cast<double>(now - previous) * 1e-9;
+        double       realSeconds = options_.capturePath ? kCaptureStepSeconds : wallSeconds;
+        previous                 = now;
         updateStats(realSeconds);
         frameSeconds_   = realSeconds;
         captionSeconds_ = std::max(captionSeconds_ - realSeconds, 0.0);
@@ -3081,9 +3089,16 @@ int Application::run()
             std::max(std::abs(viewRoll_) - (rollBack(viewRoll_) * realSeconds), 0.0), viewRoll_);
         pollGeneration();
         pollSky();
-        if (const auto exitCode = stepBenchmark(realSeconds))
+        if (const auto exitCode = route_ ? stepRoute(wallSeconds) : stepBenchmark(realSeconds))
         {
             return *exitCode;
+        }
+        if (route_)
+        {
+            // Not the time that has passed but the next step of the route, whatever this machine
+            // makes of it. The world waits while a place warms up; the eye settles all the same.
+            frameSeconds_ = route_->route->tickSeconds;
+            realSeconds   = route_->now && route_->now->measured ? frameSeconds_ : 0.0;
         }
 
         // The HUD is built before the simulation step so its button clicks apply this frame.
@@ -3091,7 +3106,7 @@ int Application::run()
         const HudActions actions = drawUi();
         ImDrawData*      ui      = imgui_.endFrame();
         applyInput(input, actions);
-        simulate(benchmark_ ? MoveIntent{} : input.move, realSeconds);
+        simulate(benchmark_ || route_ ? MoveIntent{} : input.move, realSeconds);
         advanceClock(realSeconds);
         rideTrain();
         if (input.played)
