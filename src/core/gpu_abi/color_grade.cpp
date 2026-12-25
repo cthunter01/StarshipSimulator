@@ -66,6 +66,11 @@ Vec3d gradeColor(const Vec3d& display, const GradeSettings& settings)
     c = rotateHue(c, -degreesToRadians(settings.greenShiftDeg) * greenness *
                          glm::smoothstep(0.0, 0.3, chroma));
 
+    // A sensor sees leaves in the sun paler than they are painted.
+    const double lit = glm::dot(c, kLuma);
+    c = glm::mix(c, Vec3d(lit),
+                 settings.greenRest * greenness * glm::smoothstep(0.08, 0.35, chroma));
+
     // Richer colour, easing off toward white so highlights do not clip into odd hues.
     const double luma = glm::dot(c, kLuma);
     c = Vec3d(luma) +
@@ -76,8 +81,10 @@ Vec3d gradeColor(const Vec3d& display, const GradeSettings& settings)
     c += settings.coolShadows * (1.0 - glm::smoothstep(0.0, 0.45, luma)) * Vec3d(-0.4, -0.1, 1.0);
 
     // A gentle S-curve.
-    c = glm::clamp(c, 0.0, 1.0);
-    c = glm::mix(c, c * c * (3.0 - (2.0 * c)), settings.contrast);
+    c                = glm::clamp(c, 0.0, 1.0);
+    c                = glm::mix(c, c * c * (3.0 - (2.0 * c)), settings.contrast);
+    const Vec3d dark = Vec3d(1.0) - c;
+    c -= settings.depth * 4.0 * c * dark * dark * dark;
     return glm::clamp(c, 0.0, 1.0);
 }
 

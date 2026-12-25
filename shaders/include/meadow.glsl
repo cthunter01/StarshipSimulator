@@ -1,7 +1,25 @@
 // What a meadow is made of, place by place: drifts of fine grass and of broad, of clover, of grass
 // gone to seed and of last year's straw. cover.comp grows its tufts by it and landGround tints the
 // painted land by it, so a drift near by goes on as a stain of the same colour where the tufts end.
-// Include noise.glsl and terrain_colors.glsl first.
+// Include landscape.glsl, noise.glsl and terrain_colors.glsl first.
+
+// valueNoise with cells about `size` metres across that close up on themselves round the habitat.
+// What is laid out by the distance round has a seam where that distance starts again from nothing,
+// and somebody always stands there. uv: metres round and along.
+float ringNoise(vec2 uv, float size, float seed)
+{
+    float round_ = 2.0 * PI * landscape.heights.w;
+    float cells  = max(floor(round_ / size + 0.5), 1.0);
+    vec2  at     = vec2(uv.x * cells / round_, uv.y / size);
+    vec2  i      = floor(at);
+    vec2  f      = at - i;
+    vec2  u      = f * f * (3.0 - 2.0 * f);
+    vec2  x      = mod(vec2(i.x, i.x + 1.0), cells) + seed;
+    vec2  y      = vec2(i.y, i.y + 1.0) + 1.7 * seed;
+    return mix(mix(hash12(vec2(x.x, y.x)), hash12(vec2(x.y, y.x)), u.x),
+               mix(hash12(vec2(x.x, y.y)), hash12(vec2(x.y, y.y)), u.x), u.y);
+}
+
 struct Meadow
 {
     float fine;    // 1 thin grey-green grass on poor soil, 0 broad and lush
@@ -18,13 +36,13 @@ Meadow meadowAt(vec2 uv, float footprint)
     float torn   = detail(footprint, 0.9);
     torn         = torn > 0.0 ? torn * (valueNoise(uv / 0.62 + 17.0) - 0.5) : 0.0;
     Meadow m;
-    m.fine   = mix(0.5, smoothstep(0.36, 0.64, valueNoise(uv / 13.7 + 3.1) + 0.30 * ragged + 0.10 * torn),
+    m.fine   = mix(0.5, smoothstep(0.36, 0.64, ringNoise(uv, 13.7, 3.0) + 0.30 * ragged + 0.10 * torn),
                    detail(footprint, 13.7));
-    m.clover = mix(0.12, smoothstep(0.66, 0.76, valueNoise(uv / 4.9 + 41.0) + 0.24 * ragged + 0.16 * torn),
+    m.clover = mix(0.12, smoothstep(0.66, 0.76, ringNoise(uv, 4.9, 41.0) + 0.24 * ragged + 0.16 * torn),
                    detail(footprint, 0.9));  // seen from across the habitat it would look like mould
-    m.seed   = mix(0.4, smoothstep(0.40, 0.78, valueNoise(uv / 9.1 + 71.0) + 0.25 * ragged), detail(footprint, 9.1)) *
+    m.seed   = mix(0.4, smoothstep(0.40, 0.78, ringNoise(uv, 9.1, 71.0) + 0.25 * ragged), detail(footprint, 9.1)) *
              (1.0 - 0.8 * m.clover);
-    m.straw  = mix(0.35, smoothstep(0.48, 0.9, valueNoise(uv / 7.3 + 19.0) + 0.12 * torn), detail(footprint, 7.3)) *
+    m.straw  = mix(0.35, smoothstep(0.48, 0.9, ringNoise(uv, 7.3, 19.0) + 0.12 * torn), detail(footprint, 7.3)) *
               (1.0 - m.clover);
     return m;
 }

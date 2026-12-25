@@ -71,8 +71,8 @@ bool placeGrass(CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, inout Cove
     // Where it may grow, and how tall: not on the path or the streets, short where feet go, long
     // and lush by the water, thin in the woods.
     float clump  = valueNoise(spot.uv / 0.55);
-    float middle = valueNoise(spot.uv / 3.9 + 31.0);
-    float broad  = valueNoise(spot.uv / 19.0 + 7.0);
+    float middle = ringNoise(spot.uv, 3.9, 31.0);
+    float broad  = ringNoise(spot.uv, 19.0, 7.0);
     float woods  = smoothstep(0.35, 0.7, spot.cover.r);
     float lush   = 1.0 - smoothstep(3.0, 17.0, spot.shore);
     Meadow sward = meadowAt(spot.uv, 0.0);
@@ -97,7 +97,7 @@ bool placeGrass(CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, inout Cove
     turf *= smoothstep(0.0, 0.25, paving);
     // Lawns are mown, but for corners left to grow.
     float mown = smoothstep(0.2, 0.6, town.z) *
-                 smoothstep(0.40, 0.46, valueNoise(spot.uv / 12.0 + 23.0) + 0.10 * (clump - 0.5));
+                 smoothstep(0.40, 0.46, ringNoise(spot.uv, 12.0, 23.0) + 0.10 * (clump - 0.5));
     height     = mix(height, mix(0.06, 0.11, middle), mown);
     // No scythe comes near a trunk; right against it little grows.
     float foot = treeFoot(spot);

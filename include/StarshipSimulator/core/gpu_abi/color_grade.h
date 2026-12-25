@@ -15,8 +15,10 @@ struct GradeSettings
     double warmth        = 0.05;  // golden highlights
     double coolShadows   = 0.02;  // blue-violet in the darks
     double saturation    = 1.12;  // overall (eased off in the highlights)
-    double contrast      = 0.12;  // blend toward an S-curve
+    double contrast      = 0.20;  // blend toward an S-curve
+    double depth         = 0.08;  // how much deeper shade is (black, and night, stay as they are)
     double greenShiftDeg = 9.0;   // greens lean toward yellow (sap and olive greens)
+    double greenRest     = 0.18;  // and the strongest of them give up this much of their colour
 };
 
 /// Grades one display-referred (sRGB-encoded, 0..1) colour.
