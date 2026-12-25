@@ -301,6 +301,7 @@ inline constexpr std::uint32_t kCarCase =
 inline constexpr std::uint32_t kBogie  = 57;  // painted steel, dusty
 inline constexpr std::uint32_t kSpring = 58;  // uv.y the height up its coils
 inline constexpr std::uint32_t kRubber = 59;  // bellows, hoses, door seals
+inline constexpr std::uint32_t kCoin   = 60;  // laid on the rail; uv from its middle, -1 to 1
 }  // namespace transit_material
 
 }  // namespace StarshipSimulator

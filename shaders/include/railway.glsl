@@ -13,7 +13,7 @@ const uint CAR_SHELL = 40u, CAR_CAB = 41u, CAR_ROOF = 42u, CAR_UNDER = 43u, CAR_
            CAR_KIT = 45u, CAR_FAR = 46u, PANTOGRAPH = 47u, IN_WALL = 48u, IN_TRIM = 49u,
            IN_FLOOR = 50u, IN_SEAT = 51u, IN_LAMP = 52u;
 const uint LOOSE_STONE = 53u, FASTENING = 54u, NUMBER_PLATE = 55u, CAR_CASE = 56u, BOGIE = 57u,
-           SPRING = 58u, RUBBER = 59u;
+           SPRING = 58u, RUBBER = 59u, COIN = 60u;
 
 // Bits of a train car's tint; must match GpuTransit.cpp. Above bit 8: a number of its own.
 const uint CAR_WHITE_LAMPS = 4u, CAR_RED_LAMPS = 8u, CAR_DRIVING = 16u;
@@ -41,7 +41,7 @@ struct Surface
 // The track's own surfaces, which the trains stand over.
 bool isTrack(uint material)
 {
-    return (material >= STONES && material <= RAIL_SIDE) || material == LOOSE_STONE || material == FASTENING;
+    return (material >= STONES && material <= RAIL_SIDE) || material == LOOSE_STONE || material == FASTENING || material == COIN;
 }
 
 float saturate(float x) { return clamp(x, 0.0, 1.0); }
@@ -529,16 +529,17 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
     float hit   = 1.0;  // the height at which the line of sight meets a stone
     if (deep > 0.0)
     {
-        const int STEPS = 14;
-        vec2  fall  = vec2(dot(view, along), dot(view, over_)) / steep * (STONE_RELIEF / STONE_TILE * deep / float(STEPS));
+        // Fewer steps where the line of sight falls steeply through it, or little is left of it.
+        int   steps = int(ceil(mix(4.0, 14.0, sqrt(deep) * (1.0 - 0.65 * saturate(-dot(view, s.normal))))));
+        vec2  fall  = vec2(dot(view, along), dot(view, over_)) / steep * (STONE_RELIEF / STONE_TILE * deep / float(steps));
         float layer = 1.0;
         float is    = textureLod(stoneMap, at, level).b;
         float was   = is;
-        for (int k = 0; k < STEPS && is < layer; ++k)
+        for (int k = 0; k < steps && is < layer; ++k)
         {
             was    = is;
             at    += fall;
-            layer -= 1.0 / float(STEPS);
+            layer -= 1.0 / float(steps);
             is     = textureLod(stoneMap, at, level).b;
         }
         // Between the last two layers, where the line of sight meets the stone: halved twice, for
@@ -546,7 +547,7 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
         if (layer < 1.0)
         {
             vec2  out_ = at - fall;
-            float high = layer + 1.0 / float(STEPS);
+            float high = layer + 1.0 / float(steps);
             for (int k = 0; k < 3; ++k)
             {
                 vec2  half_  = 0.5 * (at + out_);
@@ -806,7 +807,7 @@ vec3 insideLight()
 
 // What is seen through a pane of a car from outside: a room mapped behind the glass, with its
 // seats, some of them taken, and the windows on its other side. All in the car's own frame.
-vec3 carInside(vec3 at, vec3 ray, bool driving, float seed, vec3 p, vec3 view, bool near)
+vec3 carInside(vec3 at, vec3 ray, bool driving, float seed, vec3 p, vec3 view)
 {
     float side  = sign(at.x);
     vec3  o     = vec3(side * 1.22, at.yz);
@@ -821,7 +822,7 @@ vec3 carInside(vec3 at, vec3 ray, bool driving, float seed, vec3 p, vec3 view, b
         // Out through the windows on the other side, or the wall between them.
         float pane = within(paneDistance(hit.zy, driving), 0.03);
         c          = room * vec3(0.42, 0.40, 0.36);
-        c          = pane > 0.0 ? mix(c, surroundings(p, view, 0.0, near) * 0.72, pane) : c;
+        c          = pane > 0.0 ? mix(c, surroundings(p, view, 0.004, false) * 0.72, pane) : c;
     }
     else if (ray.y > 0.0)
     {
@@ -1009,10 +1010,9 @@ void carSide(vec3 at, vec3 p, vec3 eye, uint tint, vec3 rel, inout Surface s)
     s.open      *= mix(1.0, 0.55, hole);
     if (pane > 0.0)
     {
-        bool near  = aa < 0.050;
         vec2 w     = nearestWindow(z, driving);
         // From far off a pane shows only how bright it is in there.
-        vec3 seen  = aa < 0.35 ? carInside(at, ray, driving, seed, p, normalize(rel), near)
+        vec3 seen  = aa < 0.35 ? carInside(at, ray, driving, seed, p, normalize(rel))
                                : insideLight() * mix(0.30, 0.75, lightsOn());
         // The board behind the glass that says where it goes.
         float from = z + shift.x - (driving ? 1.0 : 3.0);
@@ -1381,6 +1381,20 @@ Surface railwaySurface(uint material, vec2 uv, vec3 n, vec3 p, vec3 local, vec3 
             s.albedo *= 1.0 - 0.16 * smoothstep(0.35, 0.85, fbm2(vec2(local.z * 9.0, local.y * 5.0)));
             break;
         case SPRING: spring(uv, local, up, s); break;
+        case COIN:
+        {
+            // Rolled out thin and bright; what was struck on it is smeared the way the wheels went.
+            float aa   = max(fwidth(uv.y), 1e-3);
+            float r    = length(uv);
+            float ink  = painted(1u, uv * vec2(0.85, 0.50) + 0.5, 0.5 * aa) * step(abs(uv.x), 0.55) * step(abs(uv.y), 0.95);
+            float rim  = smoothstep(0.80, 0.86, r);
+            float worn = valueNoise(uv * vec2(9.0, 1.6) + 3.0);
+            s.albedo   = vec3(0.42, 0.24, 0.085) * (0.75 + 0.5 * worn) * mix(1.0, 0.45, max(ink * 0.8, rim * 0.6));
+            s.gloss    = 1.0;
+            s.metal    = 0.45;
+            s.round_   = 160.0;
+            break;
+        }
         case RUBBER:
             s.albedo = vec3(0.040, 0.040, 0.041) * (0.8 + 0.4 * valueNoise(local.zy * 9.0 + local.x * 5.0));
             s.albedo = mix(s.albedo, BRAKE_DUST * 0.6, 0.25 * upward);

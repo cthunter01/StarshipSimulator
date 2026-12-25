@@ -873,6 +873,27 @@ void addPlinth(MeshWriter& mesh, const RailFrame& frame, double out)
              frame.ahead * kPlateM, kGalvanised);
 }
 
+/// A coin somebody has laid on the rail for the trains to flatten, and never found again.
+void addCoin(MeshWriter& mesh, const RailFrame& frame, double side)
+{
+    constexpr int kSides = 18;
+    const Vec3d   middle = frame.at(side * ((0.5 * kRailGaugeM) + 0.004), 0.0021);
+    const auto    edge   = [&](int k) {
+        // Longer the way the wheels went, and not quite evenly.
+        const double turn = 2.0 * kPi * k / kSides;
+        const double out  = 1.0 + (0.05 * std::sin((3.0 * turn) + 0.7));
+        return std::pair(middle + (frame.side * (0.0125 * out * std::cos(turn))) +
+                             (frame.ahead * (0.0185 * out * std::sin(turn))) - (frame.up * 0.0012),
+                         Vec2d(std::cos(turn), std::sin(turn)));
+    };
+    for (int k = 0; k < kSides; ++k)
+    {
+        const auto [a, uvA] = edge(k);
+        const auto [b, uvB] = edge(k + 1);
+        mesh.triangle({middle, a, b}, frame.up, {Vec2d(0.0), uvA, uvB}, kCoin);
+    }
+}
+
 void addMast(MeshWriter& mesh, MeshWriter& lines, const Way& way, const Mast& mast, double stagger,
              int number)
 {
@@ -911,6 +932,10 @@ void addMast(MeshWriter& mesh, MeshWriter& lines, const Way& way, const Mast& ma
                    middle - right + over},
                   normal, {Vec2d(u, 0.0), Vec2d(u + 9.0, 0.0), Vec2d(u + 9.0, 1.0), Vec2d(u, 1.0)},
                   kNumberPlate);
+    }
+    if (number % 9 == 4)
+    {
+        addCoin(mesh, railFrameAt(way.line, mast.alongM + 0.9), mast.side);
     }
     // The bracket: a tube up to the carrying wire, a stay under it, and the arm that holds the
     // contact wire to one side; an insulator at the root of each.
