@@ -336,6 +336,12 @@ FrameResult Renderer::renderFrame(const SceneView& view, const FrameOptions& opt
     {
         ImGui_ImplSDLGPU3_PrepareDrawData(options.ui, commands);  // copy pass: before render passes
     }
+    if (options.stack != nullptr && options.stack->count() == 0)
+    {
+        // The far shadows are kept from frame to frame, with the trees swaying as they did when
+        // they were drawn: a picture has them as they are at its own moment.
+        keptShadows_.reset();
+    }
     drawScene(commands, view, sceneWidth, sceneHeight, result);
     SDL_GPUTexture* shown = accumulate(commands, options, sceneWidth, sceneHeight);
     // A view more than a few strides from the last one is a new place: no adapting to be watched.
