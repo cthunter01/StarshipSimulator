@@ -483,7 +483,9 @@ Options:
                            overview, pole (a sphere's polar window), spoke (half way up
                            a torus's spoke)
   --postcard FILE.toml     Go back to where a photograph was taken, and when: the file photo mode
-                           (F2) writes beside each picture. With --capture it takes it again
+                           (F2) writes beside each picture. With --capture it takes it again.
+                           --time, --fov, --weather, --mirror, --quality and --size change just
+                           that about it
   --camera x,y,z,yaw,pitch Start at this eye position (m, habitat frame) and view (degrees)
   --mirror DEG             Hold the mirrors at this angle instead of following the day schedule:
                            45 = noon, 90 = sunset, over 90 = night

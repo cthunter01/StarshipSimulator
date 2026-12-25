@@ -564,7 +564,8 @@ Application::Application(AppOptions options)
     simTime_ = options_.startTime.value_or(scenario_.sky.start);
     hudSettings_.fieldOfViewDeg =
         static_cast<float>(options_.fieldOfViewDeg.value_or(kNormalFovDeg));
-    hudSettings_.lightQuality = LightQuality::forLevel(options_.quality);
+    hudSettings_.lightQuality =
+        LightQuality::forLevel(options_.quality.value_or(QualityLevel::STANDARD));
     loadDraft(editor_, scenario_);
     refreshScenarioList();
     for (const std::string& panel : options_.panels)

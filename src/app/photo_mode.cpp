@@ -551,34 +551,50 @@ void Application::applyPostcard(const Postcard& card)
     journey_.reset();
     touring_.reset();
     seat_.reset();
-    HudSettings& hud                  = hudSettings_;
-    simTime_                          = card.time;
-    animationSeconds_                 = card.animationSeconds;
-    spinPhase_                        = card.spinPhaseRad;
-    hud.fieldOfViewDeg                = card.fovDeg;
-    normalFovDeg_                     = card.fovDeg;
-    hud.mirrorAngleDeg                = card.mirrorAngleDeg;
-    hud.followSchedule                = card.mirrorsFollowDay;
-    hud.forceWeather                  = card.weatherHeld;
-    hud.cloudCover                    = card.cloudCover;
-    hud.rain                          = card.rain;
-    hud.wetness                       = card.wetness;
-    hud.mist                          = card.mist;
-    hud.windSpeedMS                   = card.windMS;
-    hud.forceSeason                   = card.seasonHeld;
-    hud.season                        = card.season;
-    hud.exposure                      = card.exposure;
-    hud.autoExposure                  = card.autoExposure;
-    hud.haze                          = card.haze;
-    hud.starBrightness                = card.starBrightness;
-    hud.milkyWay                      = card.milkyWay;
-    hud.grade                         = card.grade;
-    hud.lightQuality                  = LightQuality::forLevel(card.quality);
-    hud.lightQuality.ambientOcclusion = card.cornerShade;
-    hud.captureScale                  = std::clamp(card.scale, 1, 4);
-    hud.photoExposures                = std::clamp(card.exposures, 1, 256);
-    cloudSettings_.driftM             = card.cloudDriftM;
-    cloudSettings_.turnRad            = card.cloudTurnRad;
+    HudSettings& hud       = hudSettings_;
+    animationSeconds_      = card.animationSeconds;
+    spinPhase_             = card.spinPhaseRad;
+    hud.forceSeason        = card.seasonHeld;
+    hud.season             = card.season;
+    hud.exposure           = card.exposure;
+    hud.autoExposure       = card.autoExposure;
+    hud.haze               = card.haze;
+    hud.starBrightness     = card.starBrightness;
+    hud.milkyWay           = card.milkyWay;
+    hud.grade              = card.grade;
+    hud.captureScale       = std::clamp(card.scale, 1, 4);
+    hud.photoExposures     = std::clamp(card.exposures, 1, 256);
+    cloudSettings_.driftM  = card.cloudDriftM;
+    cloudSettings_.turnRad = card.cloudTurnRad;
+    // What the command line asked for stands: the same picture at another hour, or in finer detail.
+    if (!options_.startTime)
+    {
+        simTime_ = card.time;
+    }
+    if (!options_.fieldOfViewDeg)
+    {
+        hud.fieldOfViewDeg = card.fovDeg;
+        normalFovDeg_      = card.fovDeg;
+    }
+    if (!options_.mirrorAngleDeg)
+    {
+        hud.mirrorAngleDeg = card.mirrorAngleDeg;
+        hud.followSchedule = card.mirrorsFollowDay;
+    }
+    if (!options_.weather)
+    {
+        hud.forceWeather = card.weatherHeld;
+        hud.cloudCover   = card.cloudCover;
+        hud.rain         = card.rain;
+        hud.wetness      = card.wetness;
+        hud.mist         = card.mist;
+        hud.windSpeedMS  = card.windMS;
+    }
+    if (!options_.quality)
+    {
+        hud.lightQuality                  = LightQuality::forLevel(card.quality);
+        hud.lightQuality.ambientOcclusion = card.cornerShade;
+    }
     updateWeather(0.0);
     updateSky();
     for (const MovedProp& prop : card.moved)

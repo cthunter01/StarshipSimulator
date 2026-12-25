@@ -71,8 +71,9 @@ struct AppOptions
     std::vector<std::string> panels;      // opened at startup: editor, gallery, almanac
     std::optional<double>    journeyAtS;  // set off on the scenario's journey, this far into it
     std::optional<std::string> tour;      // a guided tour to set off on: a number or name
-    // How much work goes into the picture; --lighter is short for the lightest.
-    QualityLevel quality = QualityLevel::STANDARD;
+    // How much work goes into the picture (default: standard, or what a postcard was taken with);
+    // --lighter is short for the lightest.
+    std::optional<QualityLevel> quality;
     // Keys to press by themselves, to check what they do without anyone at the keyboard.
     std::vector<KeyPress> keys;
 };

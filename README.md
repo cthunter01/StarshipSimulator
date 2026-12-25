@@ -134,7 +134,8 @@ hides) sets it going. F2 again puts you back where you were, at the time it was,
 
 Beside every such picture is a postcard, a small `.toml` file with the habitat, the place, the lens, the light
 and the moment. `StarshipSimulator --postcard FILE.toml` goes back there in photo mode; with `--capture` as well
-it takes the picture again.
+it takes the picture again. `--time`, `--fov`, `--weather`, `--mirror`, `--quality` and `--size` given with it
+change just that: the same picture at dusk, or a laptop's in high detail.
 
 Useful options (`--help` lists all):
 ```sh
