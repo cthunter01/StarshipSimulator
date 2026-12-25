@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <numeric>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -67,7 +66,7 @@ TEST(TrackDetails, TheStonesReliefIsTheSameEveryTimeAndRepeatsWithoutASeam)
 
     // One edge follows from the other as any column of it does from the next.
     const auto height = [&](std::uint32_t x, std::uint32_t y) {
-        return static_cast<int>(relief.pixels.at(((std::size_t{y} * relief.size + x) * 4) + 2));
+        return static_cast<int>(relief.pixels.at((((std::size_t{y} * relief.size) + x) * 4) + 2));
     };
     const auto step = [&](std::uint32_t from, std::uint32_t to) {
         double sum = 0.0;
@@ -114,7 +113,7 @@ TEST(TrackDetails, LooseStonesKeepClearOfTheWheels)
         for (const Vertex& v : crib.vertices)
         {
             // The rail's foot is 15 cm across.
-            EXPECT_GT(std::abs(std::abs(v.position.x) - 0.5 * kRailGaugeM), 0.045);
+            EXPECT_GT(std::abs(std::abs(v.position.x) - (0.5 * kRailGaugeM)), 0.045);
         }
     }
     EXPECT_NE(buildCribStones(0).vertices.at(0).position,

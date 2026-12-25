@@ -362,6 +362,17 @@ CpuMesh buildShoulderStones(int variant)
         const double half = off ? size * 0.72 : size;
         addStone(mesh, rng, Vec3d(side * x, y + (half * (off ? 0.05 : sunk)), z), half, y);
     }
+    // And many small ones along the foot of the slope, where it would otherwise end in a line.
+    for (int k = 0; k < 44; ++k)
+    {
+        const double side = k % 2 == 0 ? 1.0 : -1.0;
+        const double x    = kBedToeM + rng.uniform(-0.40, 0.12);
+        const double z    = rng.uniform(0.0, kSleeperStepM);
+        const double half = rng.uniform(0.012, 0.027);
+        const double down = std::clamp((x - kBedHalfM) / (kBedToeM - kBedHalfM), 0.0, 1.0);
+        const double y    = std::lerp(kStonesTopM, -kFormationDropM, down);
+        addStone(mesh, rng, Vec3d(side * x, y + (0.55 * half), z), half, y);
+    }
     return mesh.take();
 }
 

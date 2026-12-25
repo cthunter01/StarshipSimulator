@@ -630,12 +630,16 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
 }
 
 // A stone lying loose on the rest: uv.x its number, uv.y how far above the bed.
-void looseStone(vec2 uv, vec3 local, inout Surface s)
+void looseStone(vec2 uv, vec3 local, vec3 up, inout Surface s)
 {
     vec3 c   = 1.12 * ballastColour(local.x) * brokenStone(uv.x);
     c       *= 0.80 + 0.40 * valueNoise(local.xz * 130.0 + local.y * 90.0);
     s.albedo = c * mix(1.0, 0.58, wetness());
     s.open   = 0.52 + 0.48 * smoothstep(-0.012, 0.020, uv.y);
+    // Out on the grass there is only ground round it, and the light that comes back up from that.
+    float alone = smoothstep(1.85, 2.15, abs(local.x));
+    s.open      = mix(s.open, 1.15, alone);
+    s.normal    = normalize(s.normal + 0.45 * alone * up);
     s.gloss  = 0.30 * wetness();
     s.round_ = 30.0;
 }
@@ -729,7 +733,10 @@ void fastening(vec3 local, inout Surface s)
 {
     float n  = valueNoise(local.xz * 95.0 + local.y * 60.0);
     s.albedo = mix(vec3(0.044, 0.032, 0.024), vec3(0.085, 0.060, 0.042), n);
-    s.gloss  = 0.30 + 0.3 * wetness();
+    // What stands up off the plates is spring steel, darker and less rusty than they are.
+    float up = step(-0.128, local.y) * step(0.043, abs(abs(local.x) - 0.5));
+    s.albedo = mix(s.albedo, mix(vec3(0.046, 0.046, 0.047), vec3(0.090, 0.082, 0.073), n), 0.85 * up);
+    s.gloss  = 0.30 + 0.25 * up + 0.3 * wetness();
     s.metal  = 0.10;
     s.round_ = 24.0;
 }
@@ -1291,7 +1298,7 @@ Surface railwaySurface(uint material, vec2 uv, vec3 n, vec3 p, vec3 local, vec3 
     switch (material)
     {
         case STONES: ballast(uv, rel, p, s); break;
-        case LOOSE_STONE: looseStone(uv, local, s); break;
+        case LOOSE_STONE: looseStone(uv, local, up, s); break;
         case FASTENING: fastening(local, s); break;
         case SLEEPER: sleeper(uv, float(tint >> 8u), s); break;
         case TRACK_BED: trackBed(uv, s); break;
