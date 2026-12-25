@@ -58,6 +58,12 @@ void addTrains(std::vector<Tram>& cars, const TramLine& line, std::size_t index,
 /// How far a point on the floor is from the middle of its track (m), if that is within `reachM`;
 /// farther off, any distance beyond that.
 [[nodiscard]] double railwayDistance(const TramLine& line, double z, double theta, double reachM);
+/// How far a point on the floor is from the edge of what the railway has laid on it, its bed of
+/// stones (`bedM` to each side) and its platforms (m, negative on it), if that is within `reachM`;
+/// farther off, any distance beyond that. In true metres, which the plan's are not where the land
+/// stands high above the hull.
+[[nodiscard]] double railbedDistance(const TramLine& line, double z, double theta, double bedM,
+                                     double reachM);
 
 /// The track at a point along a line: where the rail head is and which way it runs. `side` is to
 /// the left of the way the trains go, `up` toward the axis and square to the track.

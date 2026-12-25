@@ -207,15 +207,18 @@ float barredOn(const CoverTiling& tiling, const std::function<double(const Vec2d
         }
     }
     // Is it all one straight track? The distance to it falls evenly, then.
-    constexpr double kStep = 0.15;  // m
+    constexpr double kStep       = 0.15;  // m
+    constexpr double kWellInside = -0.5;
     const Vec2d      size(tiling.roundM, tiling.alongM);
     const Vec2d      at = middleOf(from);
     const Vec2d      falls(edgeAt(at + (Vec2d(kStep, 0.0) / size)) - edge[from],
                            edgeAt(at + (Vec2d(0.0, kStep) / size)) - edge[from]);
     const double     angle = std::atan2(falls.y, falls.x);
     const Vec2d      away(std::cos(angle), std::sin(angle));
-    const double     offset =
-        glm::dot((at - 0.5) * size, away) - (edge[from] + GroundCover::kTrackBedM);
+    // A step on the tile's own plan may be less than one on the ground (railbedDistance).
+    const double scale = std::max(glm::length(falls) / kStep, 0.5);
+    const double offset =
+        glm::dot((at - 0.5) * size, away) - ((edge[from] / scale) + GroundCover::kTrackBedM);
     const float       packed   = packTrack({.angle = angle, .offsetM = offset}, tiling);
     const TrackAcross track    = unpackTrack(packed, tiling);
     const Vec2d       square   = Vec2d(std::cos(track.angle), std::sin(track.angle));
@@ -223,7 +226,9 @@ float barredOn(const CoverTiling& tiling, const std::function<double(const Vec2d
     for (std::size_t k = 0; k < edge.size(); ++k)
     {
         const double across = glm::dot((middleOf(k) - 0.5) * size, square) - track.offsetM;
-        if (std::abs(std::abs(across) - GroundCover::kTrackBedM - edge[k]) > mostOffM)
+        const double told   = (std::abs(across) - GroundCover::kTrackBedM) * scale;
+        // (How far inside a place is makes no difference: so the edge of a platform is a line too.)
+        if (std::abs(std::max(told, kWellInside) - std::max(edge[k], kWellInside)) > mostOffM)
         {
             return static_cast<float>(bits);
         }

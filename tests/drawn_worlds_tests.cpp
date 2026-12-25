@@ -17,6 +17,8 @@
 #include "StarshipSimulator/core/habitat/mirror_optics.h"
 #include "StarshipSimulator/core/journey.h"
 #include "StarshipSimulator/core/math.h"
+#include "StarshipSimulator/core/procgen/ground_cover.h"
+#include "StarshipSimulator/core/procgen/railway.h"
 #include "StarshipSimulator/core/procgen/settlements.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/town_plan.h"
@@ -306,6 +308,37 @@ TEST_P(DrawnWorld, ItsRailwaysAreRingsOverDryGroundWithoutSteepPlaces)
     }
     EXPECT_EQ(rings, static_cast<int>(world().scenario.habitat.railways.size()));
     EXPECT_GE(rings, 1);
+}
+
+TEST_P(DrawnWorld, NothingGrowsThroughAPlatform)
+{
+    constexpr double kBedM     = GroundCover::kTrackBedM;
+    constexpr double kFarM     = kPlatformEdgeM + kPlatformWidthM;
+    int              platforms = 0;
+    for (const TramLine& line : world().lines)
+    {
+        for (const RailPlatform& platform : line.platforms)
+        {
+            ++platforms;
+            const auto edgeAt = [&](double alongM, double outM) {
+                const Vec3d at =
+                    railFrameAt(line, platform.alongM + alongM).at(platform.side * outM, 0.0);
+                return trackbedDistance(world().lines, at.z, HabitatGeometry::angleOf(at), kBedM,
+                                        6.0);
+            };
+            for (const double share : {-0.48, -0.2, 0.0, 0.31, 0.48})
+            {
+                const double alongM = share * platform.lengthM;
+                EXPECT_LT(edgeAt(alongM, kPlatformEdgeM + 0.1), 0.0) << platform.name;
+                EXPECT_LT(edgeAt(alongM, kFarM - 0.5), 0.0) << platform.name;
+                EXPECT_NEAR(edgeAt(alongM, kFarM + 1.0), 1.0, 0.25) << platform.name;
+                // Across the track there is no platform, only the edge of the stones.
+                EXPECT_NEAR(edgeAt(alongM, -(kBedM + 1.0)), 1.0, 0.25) << platform.name;
+            }
+            EXPECT_GT(edgeAt((0.5 * platform.lengthM) + 2.0, kFarM), 1.0) << platform.name;
+        }
+    }
+    EXPECT_GE(platforms, 2);
 }
 
 TEST_P(DrawnWorld, NoBankDropsStraightIntoTheWater)

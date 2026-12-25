@@ -913,6 +913,45 @@ double railwayDistance(const TramLine& line, double z, double theta, double reac
     return nearestSegment(line, line.band.toPlan(z, theta), reachM, false).distance;
 }
 
+double railbedDistance(const TramLine& line, double z, double theta, double bedM, double reachM)
+{
+    constexpr double kFarM    = kPlatformEdgeM + kPlatformWidthM;
+    constexpr double kStretch = 1.5;  // a true metre is never more of the plan's than this
+    if (line.cells.empty())
+    {
+        return NearSegment{}.distance;
+    }
+    const double      withinM = kStretch * (reachM + std::max(kFarM, bedM));
+    const NearSegment on      = nearestSegment(line, line.band.toPlan(z, theta), withinM, false);
+    if (on.distance > withinM)
+    {
+        return on.distance;
+    }
+    const TrackPoint& a      = line.track[on.index];
+    const TrackPoint& b      = line.track[on.index + 1];
+    const Vec3d       middle = glm::mix(a.position, b.position, on.t);
+    const double      radius = std::hypot(middle.x, middle.y);
+    const Vec3d       up     = HabitatGeometry::localUp(middle);
+    const Vec3d       way   = Vec3d(radius * std::cos(theta), radius * std::sin(theta), z) - middle;
+    const double      outM  = glm::length(way - (up * glm::dot(way, up)));
+    const double      along = a.alongM + (on.t * std::remainder(b.alongM - a.alongM, line.lengthM));
+
+    double nearest = outM - bedM;
+    for (const RailPlatform& platform : line.platforms)
+    {
+        if (platform.side * on.side < 0.0)
+        {
+            continue;
+        }
+        const double beyond = std::abs(std::remainder(along - platform.alongM, line.lengthM)) -
+                              (0.5 * platform.lengthM);
+        const double behind = outM - kFarM;
+        nearest = std::min(nearest, beyond > 0.0 && behind > 0.0 ? std::hypot(beyond, behind)
+                                                                 : std::max(beyond, behind));
+    }
+    return nearest;
+}
+
 namespace
 {
 

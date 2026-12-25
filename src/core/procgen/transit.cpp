@@ -975,44 +975,56 @@ void gradeForTrack(TerrainGrid& grid, const std::vector<TramLine>& lines)
     }
 }
 
-double trackDistance(const std::vector<TramLine>& lines, double z, double theta, double reachM)
+namespace
+{
+
+/// How far a point on the floor is from the middle of a line's track, if that is within `reachM`.
+double lineDistance(const TramLine& line, double z, double theta, double reachM)
+{
+    if (line.track.size() < 2)
+    {
+        return 1e9;
+    }
+    if (line.drawn)
+    {
+        return railwayDistance(line, z, theta, reachM);
+    }
+    if (line.kind == LineKind::LOOP)
+    {
+        return std::abs(z - line.z);  // it goes all the way round at one z
+    }
+    // Any other runs at one angle the whole way, so the distance across to it is an arc.
+    const double across = std::abs(std::remainder(theta - line.theta, 2.0 * kPi)) * line.radiusM;
+    if (line.kind == LineKind::SPOKE)
+    {
+        // Only its foot stands on the floor, in its station.
+        return std::hypot(across, z - line.z) - kLiftPadM;
+    }
+    const double from = std::min(line.track.front().position.z, line.track.back().position.z);
+    const double to   = std::max(line.track.front().position.z, line.track.back().position.z);
+    return std::max({across, from - z, z - to});
+}
+
+}  // namespace
+
+double trackbedDistance(const std::vector<TramLine>& lines, double z, double theta, double bedM,
+                        double reachM)
 {
     double nearest = 1e9;
     for (const TramLine& line : lines)
     {
-        if (line.track.size() < 2)
-        {
-            continue;
-        }
-        if (line.drawn)
-        {
-            nearest = std::min(nearest, railwayDistance(line, z, theta, reachM));
-            continue;
-        }
-        if (line.kind == LineKind::LOOP)
-        {
-            nearest = std::min(nearest, std::abs(z - line.z));  // all the way round at one z
-            continue;
-        }
-        // Any other runs at one angle the whole way, so the distance across to it is an arc.
-        const double across =
-            std::abs(std::remainder(theta - line.theta, 2.0 * kPi)) * line.radiusM;
-        if (line.kind == LineKind::SPOKE)
-        {
-            // Only its foot stands on the floor, in its station.
-            nearest = std::min(nearest, std::hypot(across, z - line.z) - kLiftPadM);
-            continue;
-        }
-        const double from = std::min(line.track.front().position.z, line.track.back().position.z);
-        const double to   = std::max(line.track.front().position.z, line.track.back().position.z);
-        nearest           = std::min(nearest, std::max({across, from - z, z - to}));
+        nearest = std::min(nearest, line.drawn && line.track.size() > 1
+                                        ? railbedDistance(line, z, theta, bedM, reachM)
+                                        : lineDistance(line, z, theta, reachM + bedM) - bedM);
     }
     return nearest;
 }
 
 bool nearTrack(const std::vector<TramLine>& lines, double z, double theta, double clearM)
 {
-    return trackDistance(lines, z, theta, clearM) < clearM;
+    return std::ranges::any_of(lines, [z, theta, clearM](const TramLine& line) {
+        return lineDistance(line, z, theta, clearM) < clearM;
+    });
 }
 
 namespace
