@@ -631,7 +631,7 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
 }
 
 // A stone lying loose on the rest: uv.x its number, uv.y how far above the bed.
-void looseStone(vec2 uv, vec3 local, vec3 up, inout Surface s)
+void looseStone(vec2 uv, vec3 local, vec3 up, float away, inout Surface s)
 {
     vec3 c   = 1.12 * ballastColour(local.x) * brokenStone(uv.x);
     c       *= 0.80 + 0.40 * valueNoise(local.xz * 130.0 + local.y * 90.0);
@@ -641,6 +641,11 @@ void looseStone(vec2 uv, vec3 local, vec3 up, inout Surface s)
     float alone = smoothstep(1.85, 2.15, abs(local.x));
     s.open      = mix(s.open, 1.15, alone);
     s.normal    = normalize(s.normal + 0.45 * alone * up);
+    // Going under (transit.vert) they take on the bed's own shade, so that none is left as a dot.
+    float under = smoothstep(6.0, 12.5, away);
+    s.normal    = normalize(mix(s.normal, up, 0.75 * under));
+    s.open      = mix(s.open, 0.72, under * (1.0 - alone));
+    s.sunny     = mix(s.sunny, 0.80, under * (1.0 - alone));
     s.gloss  = 0.30 * wetness();
     s.round_ = 30.0;
 }
@@ -1298,7 +1303,7 @@ Surface railwaySurface(uint material, vec2 uv, vec3 n, vec3 p, vec3 local, vec3 
     switch (material)
     {
         case STONES: ballast(uv, rel, p, s); break;
-        case LOOSE_STONE: looseStone(uv, local, up, s); break;
+        case LOOSE_STONE: looseStone(uv, local, up, length(rel), s); break;
         case FASTENING: fastening(local, s); break;
         case SLEEPER: sleeper(uv, float(tint >> 8u), s); break;
         case TRACK_BED: trackBed(uv, s); break;
