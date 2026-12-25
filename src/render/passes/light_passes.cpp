@@ -9,6 +9,7 @@
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>
+#include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_stdinc.h>
 
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
@@ -98,6 +99,38 @@ void HillShadowPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
                                    sizeof(gpu::LandscapeUniforms));
     SDL_PushGPUFragmentUniformData(commands, 3, &uniforms, sizeof(uniforms));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+}
+
+ShadowBoundsPass::ShadowBoundsPass(SDL_GPUDevice* device, const ShaderLibrary& shaders)
+{
+    const GpuShader     vertex   = shaders.load("fullscreen.vert");
+    const GpuShader     fragment = shaders.load("shadow_bounds.frag");
+    PipelineDescription description;
+    description.vertexShader   = vertex.get();
+    description.fragmentShader = fragment.get();
+    description.depth          = DepthMode::ALWAYS_WRITE;
+    description.depthFormat    = ShadowMap::kFormat;
+    pipeline_                  = createPipeline(device, description, "shadow bounds");
+}
+
+void ShadowBoundsPass::draw(SDL_GPUCommandBuffer* commands, const ShadowMap& maps,
+                            std::uint32_t cascades) const
+{
+    const auto                         tile = static_cast<int>(maps.boundsTile());
+    const auto                         wide = static_cast<int>(cascades) * tile;
+    const auto                         half = static_cast<int>(gpu::kShadowCascades) * tile;
+    const SDL_GPUTextureSamplerBinding source{.texture = maps.texture(), .sampler = maps.sampler()};
+    SDL_GPURenderPass*                 pass = maps.beginBounds(commands);
+    SDL_BindGPUGraphicsPipeline(pass, pipeline_.get());
+    SDL_BindGPUFragmentSamplers(pass, 0, &source, 1);
+    for (const int left : {0, half})  // the nearest depths, and the farthest
+    {
+        const SDL_Rect tiles{.x = left, .y = 0, .w = wide, .h = tile};
+        SDL_SetGPUScissor(pass, &tiles);
+        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    }
+    SDL_EndGPURenderPass(pass);
+    maps.placeBounds(commands);
 }
 
 AmbientOcclusionPass::AmbientOcclusionPass(SDL_GPUDevice* device, const ShaderLibrary& shaders,

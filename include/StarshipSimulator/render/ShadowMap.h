@@ -15,14 +15,20 @@ namespace StarshipSimulator
 /// slope). Next to nothing: the receivers allow for their own slope, so feet meet their shadows.
 inline constexpr float kShadowSlopeBias = 0.25F;
 
-/// The sun's shadow maps: a depth texture with a layer for each cascade and one more for the
-/// hills' shade, and the sampler receivers read them with (they compare and filter themselves).
+/// The sun's shadow maps: a depth texture with a layer for each cascade, one for the hills' shade
+/// and one for what spares receivers work (the bounds of the depths in the cascades), and the
+/// sampler receivers read them with (they compare and filter themselves).
 class ShadowMap
 {
 public:
-    static constexpr SDL_GPUTextureFormat kFormat    = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
-    static constexpr std::uint32_t        kHillLayer = gpu::kShadowCascades;
-    static constexpr std::uint32_t        kLayers    = kHillLayer + 1;
+    static constexpr SDL_GPUTextureFormat kFormat       = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+    static constexpr std::uint32_t        kHillLayer    = gpu::kShadowCascades;
+    static constexpr std::uint32_t        kSparingLayer = kHillLayer + 1;
+    static constexpr std::uint32_t        kLayers       = kSparingLayer + 1;
+    /// Texels along each side of the blocks whose bounds are kept: as SHADOW_BLOCK in shadow.glsl.
+    /// A tile for each cascade's nearest depths and one for its farthest lie side by side.
+    static constexpr std::uint32_t kBlock = 8;
+    static_assert(2 * gpu::kShadowCascades <= kBlock);
 
     ShadowMap(SDL_GPUDevice* device, std::uint32_t resolution);
 
@@ -37,10 +43,17 @@ public:
     [[nodiscard]] SDL_GPURenderPass* begin(SDL_GPUCommandBuffer* commands,
                                            std::uint32_t         layer) const;
 
+    /// Starts drawing the strip of bounds, which keeps what it holds: a tile is boundsTile() texels
+    /// square. placeBounds() then lays the strip over the top of kSparingLayer.
+    [[nodiscard]] SDL_GPURenderPass* beginBounds(SDL_GPUCommandBuffer* commands) const;
+    void                             placeBounds(SDL_GPUCommandBuffer* commands) const;
+    [[nodiscard]] std::uint32_t      boundsTile() const { return resolution_ / kBlock; }
+
 private:
     SDL_GPUDevice* device_;
     std::uint32_t  resolution_ = 0;
     GpuTexture     texture_;
+    GpuTexture     bounds_;  // apart, as the cascades are read while it is drawn
     GpuSampler     sampler_;
 };
 

@@ -86,6 +86,7 @@ struct Renderer::Passes
     GlassPass            glass;
     MarkerPass           markers;
     HillShadowPass       hillShadow;
+    ShadowBoundsPass     shadowBounds;
     AmbientOcclusionPass occlusion;
     EyePass              eye;
     TonemapPass          tonemap;
@@ -187,31 +188,32 @@ std::unique_ptr<Renderer::Passes> Renderer::createPasses() const
     SDL_GPUDevice*      device  = device_->get();
     const SceneFormats& formats = targets_.formats();
     return std::make_unique<Passes>(Passes{
-        .milkyWay   = MilkyWayPass(device, shaders_, formats),
-        .stars      = StarPass(device, shaders_, formats, stars_),
-        .planets    = PlanetPass(device, shaders_, formats),
-        .bodies     = BodyPass(device, shaders_, formats),
-        .hull       = HullPass(device, shaders_, formats),
-        .landscape  = LandscapePass(device, shaders_, formats),
-        .cover      = CoverPass(device, shaders_, formats),
-        .clouds     = CloudPass(device, shaders_, formats),
-        .birds      = BirdPass(device, shaders_, formats),
-        .rain       = RainPass(device, shaders_, formats),
-        .water      = WaterPass(device, shaders_, formats),
-        .trees      = TreePass(device, shaders_, formats),
-        .buildings  = BuildingPass(device, shaders_, formats),
-        .lampLight  = TownLightPass(device, shaders_, formats),
-        .props      = PropPass(device, shaders_, formats),
-        .people     = PeoplePass(device, shaders_, formats),
-        .transit    = TransitPass(device, shaders_, formats),
-        .terrain    = TerrainPass(device, shaders_, formats),
-        .mirrors    = MirrorPass(device, shaders_, formats),
-        .glass      = GlassPass(device, shaders_, formats),
-        .markers    = MarkerPass(device, shaders_, formats),
-        .hillShadow = HillShadowPass(device, shaders_),
-        .occlusion  = AmbientOcclusionPass(device, shaders_, formats),
-        .eye        = EyePass(device, shaders_),
-        .tonemap    = TonemapPass(device, shaders_, device_->swapchainFormat()),
+        .milkyWay     = MilkyWayPass(device, shaders_, formats),
+        .stars        = StarPass(device, shaders_, formats, stars_),
+        .planets      = PlanetPass(device, shaders_, formats),
+        .bodies       = BodyPass(device, shaders_, formats),
+        .hull         = HullPass(device, shaders_, formats),
+        .landscape    = LandscapePass(device, shaders_, formats),
+        .cover        = CoverPass(device, shaders_, formats),
+        .clouds       = CloudPass(device, shaders_, formats),
+        .birds        = BirdPass(device, shaders_, formats),
+        .rain         = RainPass(device, shaders_, formats),
+        .water        = WaterPass(device, shaders_, formats),
+        .trees        = TreePass(device, shaders_, formats),
+        .buildings    = BuildingPass(device, shaders_, formats),
+        .lampLight    = TownLightPass(device, shaders_, formats),
+        .props        = PropPass(device, shaders_, formats),
+        .people       = PeoplePass(device, shaders_, formats),
+        .transit      = TransitPass(device, shaders_, formats),
+        .terrain      = TerrainPass(device, shaders_, formats),
+        .mirrors      = MirrorPass(device, shaders_, formats),
+        .glass        = GlassPass(device, shaders_, formats),
+        .markers      = MarkerPass(device, shaders_, formats),
+        .hillShadow   = HillShadowPass(device, shaders_),
+        .shadowBounds = ShadowBoundsPass(device, shaders_),
+        .occlusion    = AmbientOcclusionPass(device, shaders_, formats),
+        .eye          = EyePass(device, shaders_),
+        .tonemap      = TonemapPass(device, shaders_, device_->swapchainFormat()),
         .exposure =
             [&] {
                 const GpuShader     vertex   = shaders_.load("fullscreen.vert");
@@ -687,12 +689,9 @@ gpu::ShadowUniforms Renderer::drawShadows(SDL_GPUCommandBuffer* commands, const 
         passes_->hillShadow.draw(commands, pass, *view.landscape, view.habitat, light.window);
         SDL_EndGPURenderPass(pass);
     }
-    for (std::size_t i = 0; i < gpu::kShadowCascades; ++i)
+    const std::size_t drawn = gpu::kShadowCascades - (keptShadows_ == wanted ? 1 : 0);
+    for (std::size_t i = 0; i < drawn; ++i)
     {
-        if (i + 1 == gpu::kShadowCascades && keptShadows_ == wanted)
-        {
-            continue;
-        }
         const Mat4d        matrix = gpu::shadowViewProjection(light, windows.at(i), camera);
         gpu::FrameUniforms seen   = frame;
         seen.viewProjection       = Mat4f(matrix);
@@ -700,6 +699,7 @@ gpu::ShadowUniforms Renderer::drawShadows(SDL_GPUCommandBuffer* commands, const 
         drawCasters(commands, pass, view, seen, Frustum(matrix), i);
         SDL_EndGPURenderPass(pass);
     }
+    passes_->shadowBounds.draw(commands, shadowMap_, static_cast<std::uint32_t>(drawn));
     keptShadows_ = wanted;
     return gpu::makeShadowUniforms(light, windows, settings, *view.geometry, camera);
 }

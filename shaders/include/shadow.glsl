@@ -11,6 +11,10 @@
 
 const int SHADOW_CASCADES = 4;
 const int HILL_LAYER      = 4;  // after the cascades: how high the hills' shade reaches
+// And then what spares work: over the top of this layer, the nearest depth in every block of a
+// cascade's texels, in a tile for each cascade, and beside those the farthest (shadow_bounds.frag).
+const int SPARING_LAYER = 5;
+const int SHADOW_BLOCK  = 8;  // texels along each side of a block
 
 layout(std140, set = UNIFORM_SET, binding = SHADOW_UNIFORM) uniform Shadow
 {
@@ -70,6 +74,19 @@ vec2 cascadeUv(int cascade, vec2 plane)
     return vec2(plane.x, -plane.y) * c.x + c.yz;
 }
 
+// The nearest (x) and the farthest (y) depth among a cascade's texels within three of a place on it
+// (in texels), and some way beyond.
+vec2 depthBounds(int cascade, vec2 at, float size)
+{
+    float across = size / float(SHADOW_BLOCK);
+    vec2  block  = clamp(at / float(SHADOW_BLOCK), vec2(1.0), vec2(across - 1.0));
+    vec2  from   = block + vec2(float(cascade) * across, 0.0);
+    vec4  near   = textureGather(shadowMap, vec3(from / size, float(SPARING_LAYER)), 0);
+    from.x += float(SHADOW_CASCADES) * across;
+    vec4  far    = textureGather(shadowMap, vec3(from / size, float(SPARING_LAYER)), 0);
+    return vec2(min(min(near.x, near.y), min(near.z, near.w)), max(max(far.x, far.y), max(far.z, far.w)));
+}
+
 // How much of the light a cascade says is stopped: x by things nearer than `split` metres from the
 // point (along the light), y by things farther than that. Every texel within three of the point is
 // compared with the surface's own plane, so a slope does not shade itself, and they are weighed by
@@ -86,6 +103,19 @@ vec2 lightStopped(int cascade, Shaded s, float split, float footprintM)
     float bias    = 0.010 + 0.30 * texelM * (1.0 + 0.6 * length(s.slope));
     float depth   = s.depth - bias * s.depthPerM;
     float inverse = 1.0 / size;
+
+    // Most of the land stands in the open and a good part of the rest in deep shade: there every
+    // texel below would say the same.
+    vec2  bounds = depthBounds(cascade, at, size);
+    float reach  = 3.0 * (abs(step.x) + abs(step.y));
+    if (depth + reach <= bounds.x)
+    {
+        return vec2(0.0);
+    }
+    if (cascade > 0 && depth - reach > bounds.y)
+    {
+        return vec2(0.0, 1.0);
+    }
 
     vec4 sums  = vec4(0.0);  // blocked: near (tight, wide kernel), far (tight, wide)
     vec2 apart = vec2(0.0);  // their distances, weighted by the wide kernel

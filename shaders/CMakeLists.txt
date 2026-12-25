@@ -44,6 +44,7 @@ StarshipSimulator_add_shaders(StarshipSimulator_shaders
         prop.frag
         prop.vert
         shadow.frag
+        shadow_bounds.frag
         stars.frag
         stars.vert
         stone.frag

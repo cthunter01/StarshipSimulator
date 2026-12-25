@@ -9,6 +9,7 @@
 #include "StarshipSimulator/render/GpuLandscape.h"
 #include "StarshipSimulator/render/RenderTargets.h"
 #include "StarshipSimulator/render/ShaderLibrary.h"
+#include "StarshipSimulator/render/ShadowMap.h"
 #include "StarshipSimulator/render/passes/habitat_passes.h"
 
 // Passes that work out light rather than draw things: the hills' shade, and ambient occlusion.
@@ -24,6 +25,21 @@ public:
 
     void draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
               const GpuLandscape& landscape, const gpu::HabitatUniforms& habitat, int beam) const;
+
+private:
+    GpuGraphicsPipeline pipeline_;
+};
+
+/// The bounds of the depths in every block of the shadow maps' texels (shaders/shadow_bounds.frag),
+/// by which receivers in the open and in deep shade know that there is nothing to work out.
+class ShadowBoundsPass
+{
+public:
+    ShadowBoundsPass(SDL_GPUDevice* device, const ShaderLibrary& shaders);
+
+    /// Outside any render pass, once the first `cascades` cascades have been drawn. The others'
+    /// bounds stay as they are.
+    void draw(SDL_GPUCommandBuffer* commands, const ShadowMap& maps, std::uint32_t cascades) const;
 
 private:
     GpuGraphicsPipeline pipeline_;
