@@ -70,17 +70,19 @@ Same keys, same five views. Tab, then the gallery, or `--scenario data/presets/N
 
 RTX 3090 Ti, Vulkan (driver 615.78.8.0), 1920x1080, 4x multisampling, no vsync, release build.
 
-| | average | 99% of frames under |
-| --- | --- | --- |
-| Five views (`--benchmark`) | 6.1 ms | 11.0 ms |
-| The shore, the slowest of them | 10.2 ms | 11.1 ms |
-| The whole crossing (`--benchmark --journey 0`) | 6.7 ms | 12.6 ms |
-| Five views with `--lighter` | 3.9 ms | 7.0 ms |
-| Island Three, six views | 5.8 ms | 10.6 ms |
-| Island Three, the whole crossing | 6.1 ms | 10.8 ms |
+| | Views: average | 99% under | Crossing: average | 99% under | worst frame |
+| --- | --- | --- | --- | --- | --- |
+| After Rain | 6.4 ms | 11.1 ms | 7.3 ms | 14.3 ms | 18 ms |
+| Island Three | 5.9 ms | 10.6 ms | 6.5 ms | 11.5 ms | 14 ms |
+| Kalpana One | 5.2 ms | 10.6 ms | 6.2 ms | 11.4 ms | 29 ms |
+| Island One | 6.3 ms | 12.1 ms | 7.4 ms | 11.8 ms | 26 ms |
+| Stanford Torus | 3.6 ms | 7.6 ms | 5.3 ms | 7.7 ms | 19 ms |
+| Coriolis Playground | 4.6 ms | 9.4 ms | 5.7 ms | 11.6 ms | 18 ms |
 
-The worst single frame was 26 ms in After Rain's crossing and 34 ms in Island Three's. Island Three
-takes 8 s to generate and 829 MB of graphics memory. No other machine has been tried.
+`--benchmark` times the views, `--benchmark --journey 0` the crossing. The first shore is the slowest view
+in each (10.9 ms on average in Island One). With `--lighter`, After Rain's views averaged 3.9 ms on an
+earlier build. The small habitats take 1 to 3 s to generate and 51 to 92 MB of graphics memory, After Rain
+3 s and 209 MB, Island Three 9 s and 829 MB. No other machine has been tried.
 
 ## Known problems
 
@@ -90,6 +92,7 @@ takes 8 s to generate and 829 MB of graphics memory. No other machine has been t
 - Birds are dark specks from a distance.
 - At the blue hour the near grass is very dark.
 - The train's inside is plain.
+- The torus's side walls are a painted pattern of terraces and greenery, not planted ones.
 
 ## Next most useful experiment
 
