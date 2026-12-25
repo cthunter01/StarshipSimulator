@@ -795,6 +795,13 @@ private:
         if (town_.landing)
         {
             findShore(*town_.landing);
+            // A village that came by itself does not put its boathouse into a view kept open.
+            if (!town_.drawn && shore_ &&
+                (inGlade(*shore_) || inGlade(*shore_ + (rotate90(toWater_) * 11.0))))
+            {
+                shore_.reset();
+                quay_.reset();
+            }
         }
         if (quay_)
         {

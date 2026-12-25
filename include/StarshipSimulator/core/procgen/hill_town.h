@@ -26,6 +26,7 @@ struct HillTownSite
     Vec2d      along{0.0, 1.0};      // the main street's direction on the plan
     double     halfLengthM = 160.0;  // along that street
     double     halfWidthM  = 90.0;
+    bool       drawn       = true;  // put here, landing and all, by the habitat's file
     bool       landmark = false;  // the town the view is composed round: a church with a tall spire
     std::optional<Vec2d> landing;  // on the plan: where its boats lie
 };

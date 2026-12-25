@@ -172,6 +172,31 @@ TEST_P(DrawnWorld, ItsFirstTownIsBuilt)
     }));
 }
 
+/// Nothing is built where the file keeps the ground open for a view, but for what it put there.
+TEST_P(DrawnWorld, NoBoathouseStandsInAViewKeptOpen)
+{
+    const World& w     = world();
+    const auto&  towns = w.scenario.habitat.settlements.towns;
+    for (const Building& building : w.settlements.buildings)
+    {
+        const Settlement& place = w.settlements.places[building.settlement];
+        if (building.use != BuildingUse::BOATHOUSE || building.settlement < towns.size())
+        {
+            continue;
+        }
+        const LandBand&   band = w.geometry.band(place.valley);
+        const SurfaceSpot spot = place.plane.surface(building.centre);
+        const Vec2d       at   = band.toPlan(spot.z, spot.theta);
+        for (const GladeSpec& glade : w.scenario.habitat.terrain.glades)
+        {
+            EXPECT_TRUE(glade.band != place.valley ||
+                        std::hypot(at.x - glade.acrossM, band.alongGap(glade.alongM, at.y)) >
+                            glade.radiusM - 2.0)
+                << place.name << " has its boathouse at " << at.x << ", " << at.y;
+        }
+    }
+}
+
 TEST_P(DrawnWorld, ItsTownsAreLevelWhereTheFloorIsNot)
 {
     for (const Settlement& place : world().settlements.places)

@@ -125,6 +125,18 @@ radius_m = 24.0
 
 [[habitat.terrain.glades]]
 band = 1
+along_m = -206.0
+across_m = 50.0
+radius_m = 30.0
+
+[[habitat.terrain.glades]]
+band = 1
+along_m = -305.0
+across_m = 20.0
+radius_m = 46.0
+
+[[habitat.terrain.glades]]
+band = 1
 along_m = -120.0
 across_m = 14.0
 radius_m = 30.0
@@ -375,7 +387,7 @@ across_m = 27.0
 heading_deg = -2.0
 pitch_deg = 14.0
 fov_deg = 66.0
-local_hour = 21.0
+local_hour = 20.9
 weather = "fair"
 visit_s = 4.0
 

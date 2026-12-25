@@ -273,7 +273,7 @@ across_m = 16.0
 heading_deg = 12.0
 pitch_deg = 14.0
 fov_deg = 64.0
-local_hour = 20.9
+local_hour = 20.8
 weather = "fair"
 visit_s = 4.0
 

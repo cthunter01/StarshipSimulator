@@ -1693,6 +1693,7 @@ std::optional<HillTownSite> findVillage(const Site& site, int valley, const Vec2
                                           .along       = -rotate90(up),
                                           .halfLengthM = longM,
                                           .halfWidthM  = wideM,
+                                          .drawn       = false,
                                           .landmark    = false,
                                           .landing     = {}};
             if (shore < 260.0)

@@ -270,7 +270,7 @@ across_m = -13.0
 heading_deg = 10.0
 pitch_deg = 11.0
 fov_deg = 64.0
-local_hour = 20.3
+local_hour = 20.2
 weather = "clear"
 visit_s = 4.0
 
