@@ -74,7 +74,10 @@ void main()
     if (onFloor)
     {
         ground = landGround(uv, p, n, h, cover.r, cover.g, shore, depth);
-        shoreGround(uv, p, shore, depth, habitat.air.z, ground);
+        // (Nobody laid the path up a bank or along the top of one.)
+        float steep = length(vec2(dhdc / (landscape.grid.w * landscape.heights.w), dhdr / cellU));
+        float path  = habitat.air.z * (1.0 - smoothstep(0.40, 0.55, steep)) * (1.0 - smoothstep(3.0, 3.6, -depth));
+        shoreGround(uv, p, shore, depth, path, ground);
         wetGround(smoothstep(0.3, 0.7, cover.r), ground);
     }
     else

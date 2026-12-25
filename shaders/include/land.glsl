@@ -324,7 +324,7 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         float across = shore - SHORE_PATH;
         float ragged = 0.35 * (valueNoise(uv / 0.8) - 0.5) + 0.22 * (valueNoise(uv / 0.23) - 0.5);
         float on     = 1.0 - smoothstep(-0.16, 0.16, abs(across) + ragged - SHORE_PATH_HALF_WIDTH);
-        on *= path * (1.0 - smoothstep(1.5, 2.1, -depth)) * min(1.0, 2.0 * SHORE_PATH_HALF_WIDTH / max(footprint, 1e-3));
+        on *= path * min(1.0, 2.0 * SHORE_PATH_HALF_WIDTH / max(footprint, 1e-3));
         if (on > 0.0)
         {
             // Worn into two hollows by feet and barrows, with a grassy spine here and there.

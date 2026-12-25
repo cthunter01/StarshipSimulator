@@ -155,12 +155,14 @@ CoverSpot coverSpot(vec4 tile, vec2 at)
     spot.cover = textureLod(coverMap, map, 0.0);
     spot.shore = textureLod(shoreMap, map, 0.0).r * SHORE_REACH;
 
-    // The shore's stones and its path lie low: up a bank it is as if the water were farther off.
-    spot.shore += -spot.depth > 1.05 ? 14.0 : 0.0;
+    // The shore's stones lie low, and its path keeps off banks (shoreGround in land.glsl): there it
+    // is as if the water were farther off.
+    float steep = length(slope);
+    spot.shore  = -spot.depth > 1.05 ? max(spot.shore, 6.6) : spot.shore;
+    spot.shore += (steep > 0.47 && -spot.depth > 0.8) || -spot.depth > 3.3 ? 14.0 : 0.0;
 
     // On bare rock things grow on the ledges only, which stand out from the height field.
     bool  onFace = false;
-    float steep  = length(slope);
     float bare   = steep > 0.5 ? rockBare(steep, spot.p) : 0.0;
     if (bare > 0.0 && spot.distance < ROCK_SHAPED_M)
     {
