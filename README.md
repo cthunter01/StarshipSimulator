@@ -169,7 +169,9 @@ StarshipSimulator --postcard picture.toml             # back to where a photogra
 ```
 
 `--route up_close` is the one to compare machines, settings and changes with: about 20 seconds along the same
-600 or so frames every time, at 1920x1080 in Kalpana One and not held to the display. It prints the median, 95th
+600 or so frames every time, at 1920x1080 in Kalpana One and not held to the display. A train goes by, then the
+camera is down at the water's edge (found from the ground, so it is there in every habitat), half a metre up, and
+last it looks up at the land overhead. It prints the median, 95th
 and 99th percentile frame times of each part and of the whole, the graphics card, the resolution and the
 quality, whether anything held the frames back, and the graphics memory where `nvidia-smi` can say. Add
 `--quality`, `--size` or `--scenario` to measure something else, and have no other copy running.
