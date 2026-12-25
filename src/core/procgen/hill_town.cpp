@@ -2229,7 +2229,7 @@ private:
                 // town's land is meadow, long grass and what rock comes through it.
                 const double within = 1.0 - glm::smoothstep(0.95, 1.15, reach(p));
                 const double built  = std::max(
-                    {1.0 - glm::smoothstep(0.20 * kBuiltReachM, 0.55 * kBuiltReachM, d),
+                    {1.0 - glm::smoothstep(0.12 * kBuiltReachM, 0.36 * kBuiltReachM, d),
                      static_cast<double>(tended[i]), kMeadowMark * std::max(within, meadow(p))});
                 map.texels[(i * 4) + 0] = toByte((d + kRange) / (2.0 * kRange));
                 map.texels[(i * 4) + 1] = style[i];

@@ -98,7 +98,7 @@ bool placeGrass(CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, inout Cove
     // Lawns are mown, but for corners left to grow.
     float mown = smoothstep(0.2, 0.6, town.z) *
                  smoothstep(0.40, 0.46, ringNoise(spot.uv, 12.0, 23.0) + 0.10 * (clump - 0.5));
-    height     = mix(height, mix(0.06, 0.11, middle), mown);
+    height     = mix(height, mix(0.085, 0.17, 0.6 * middle + 0.4 * clump), mown);
     // No scythe comes near a trunk; right against it little grows.
     float foot = treeFoot(spot);
     height *= 1.0 + 0.55 * smoothstep(0.05, 0.4, foot) - 0.5 * smoothstep(0.75, 1.0, foot);

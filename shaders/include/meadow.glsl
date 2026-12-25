@@ -51,7 +51,7 @@ Meadow meadowAt(vec2 uv, float footprint)
 vec3 meadowColor(vec3 green, Meadow m)
 {
     vec3 color = green * mix(vec3(0.88, 0.95, 0.84), vec3(1.16, 1.02, 1.26), m.fine);
-    color      = mix(color, green * vec3(0.83, 0.92, 0.98), 0.85 * m.clover);
+    color      = mix(color, green * vec3(0.84, 0.91, 0.84), 0.80 * m.clover);
     color      = mix(color, vec3(0.168, 0.128, 0.080), 0.24 * m.seed);
     return mix(color, vec3(0.205, 0.175, 0.092), 0.20 * m.straw);
 }
