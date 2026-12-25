@@ -179,6 +179,14 @@ vec3 townAlbedo(vec3 land, vec2 uv, vec4 town, float footprint)
 {
     vec3  lawn      = LAWN * (0.85 + 0.3 * valueNoise(uv / 7.0)) *
                 (1.0 + 0.25 * detail(footprint, 0.5) * (valueNoise(uv / 0.4) - 0.5));
+    // Close by a lawn is blades and tufts, with the old thatch showing between them.
+    float close = detail(footprint, 0.055) * smoothstep(0.15, 0.3, town.z);
+    if (close > 0.0)
+    {
+        float blades = valueNoise(uv * vec2(61.0, 97.0)) + valueNoise(uv.yx * vec2(53.0, 89.0) + 9.0);
+        float tufts  = valueNoise(uv / 0.13 + 5.3) + valueNoise(uv / 0.31 + 2.1);
+        lawn *= mix(vec3(1.0), vec3(0.95, 0.86, 0.80) * (0.40 + 0.38 * blades + 0.22 * tufts), close);
+    }
     vec3 color = mix(land, weathered(lawn), smoothstep(0.15, 0.7, town.z));
 
     float edge  = max(0.05, 0.75 * footprint);
