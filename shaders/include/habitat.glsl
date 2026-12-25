@@ -33,6 +33,9 @@ habitat;
 
 const float PI = 3.14159265358979;
 
+// How far (m) hills are looked for between a place and the sun (terrainShadow, hillReach).
+const float SHADOW_MARCH = 6000.0;
+
 int stripCount() { return int(habitat.strips.y + 0.5); }
 
 // Land running round the axis: its arc coordinate starts again after one turn, so the patterns

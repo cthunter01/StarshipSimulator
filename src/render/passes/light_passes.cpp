@@ -37,10 +37,11 @@ constexpr float kReachM    = 12.0F;
 constexpr float kFadeFromM = 900.0F;
 constexpr float kFadeToM   = 2200.0F;
 
-/// Must match the block "HillShadow" in shaders/hill_shadow.frag.
+/// Must match the block "HillShadow" in shaders/hill_shadow.frag and hill_reach.frag.
 struct alignas(16) HillShadowUniforms
 {
-    Vec4f params{0.0F};  // x: the beam, y: the radius stored as 1
+    // x: the beam, y: the radius stored as 1, z: a texel's size on the floor (m; for the reach)
+    Vec4f params{0.0F};
 };
 
 /// Must match the block "Occlusion" in shaders/ao.frag.
@@ -77,21 +78,42 @@ HillShadowPass::HillShadowPass(SDL_GPUDevice* device, const ShaderLibrary& shade
     description.depth          = DepthMode::ALWAYS_WRITE;
     description.depthFormat    = ShadowMap::kFormat;
     pipeline_                  = createPipeline(device, description, "hill shadow");
+    const GpuShader reach      = shaders.load("hill_reach.frag");
+    description.fragmentShader = reach.get();
+    reach_                     = createPipeline(device, description, "hill reach");
 }
 
 void HillShadowPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
                           const GpuLandscape& landscape, const gpu::HabitatUniforms& habitat,
                           int beam) const
 {
-    const gpu::FrameUniforms unused;
-    const HillShadowUniforms uniforms{
-        .params = Vec4f(static_cast<float>(beam), 2.0F * habitat.shape.x, 0.0F, 0.0F)};
+    drawWith(commands, pass, pipeline_, landscape, habitat,
+             Vec4f(static_cast<float>(beam), 2.0F * habitat.shape.x, 0.0F, 0.0F));
+}
+
+void HillShadowPass::drawReach(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                               const GpuLandscape& landscape, const gpu::HabitatUniforms& habitat,
+                               int beam, std::uint32_t across) const
+{
+    const Vec4f& extent = landscape.uniforms().extent;  // the range of z in x and y
+    const float  round  = 2.0F * static_cast<float>(kPi) * habitat.shape.x;
+    const float  texelM = std::max(round, extent.y - extent.x) / static_cast<float>(across);
+    drawWith(commands, pass, reach_, landscape, habitat,
+             Vec4f(static_cast<float>(beam), 0.0F, texelM, 0.0F));
+}
+
+void HillShadowPass::drawWith(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                              const GpuGraphicsPipeline& pipeline, const GpuLandscape& landscape,
+                              const gpu::HabitatUniforms& habitat, const Vec4f& params)
+{
+    const gpu::FrameUniforms                          unused;
+    const HillShadowUniforms                          uniforms{.params = params};
     const std::array<SDL_GPUTextureSamplerBinding, 3> samplers{{
         {.texture = landscape.heights(), .sampler = landscape.surfaceSampler()},
         {.texture = landscape.profile(), .sampler = landscape.profileSampler()},
         {.texture = landscape.arcByZ(), .sampler = landscape.profileSampler()},
     }};
-    SDL_BindGPUGraphicsPipeline(pass, pipeline_.get());
+    SDL_BindGPUGraphicsPipeline(pass, pipeline.get());
     SDL_BindGPUFragmentSamplers(pass, 0, samplers.data(), static_cast<Uint32>(samplers.size()));
     SDL_PushGPUFragmentUniformData(commands, 0, &unused, sizeof(unused));
     SDL_PushGPUFragmentUniformData(commands, 1, &habitat, sizeof(habitat));

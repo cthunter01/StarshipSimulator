@@ -26,8 +26,19 @@ public:
     void draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
               const GpuLandscape& landscape, const gpu::HabitatUniforms& habitat, int beam) const;
 
+    /// How far away hills can be in the light's way (shaders/hill_reach.frag), into the quarter of
+    /// a layer that ShadowMap::beginHillReach starts, `across` texels each way.
+    void drawReach(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                   const GpuLandscape& landscape, const gpu::HabitatUniforms& habitat, int beam,
+                   std::uint32_t across) const;
+
 private:
+    static void drawWith(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                         const GpuGraphicsPipeline& pipeline, const GpuLandscape& landscape,
+                         const gpu::HabitatUniforms& habitat, const Vec4f& params);
+
     GpuGraphicsPipeline pipeline_;
+    GpuGraphicsPipeline reach_;
 };
 
 /// The bounds of the depths in every block of the shadow maps' texels (shaders/shadow_bounds.frag),

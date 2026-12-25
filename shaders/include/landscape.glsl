@@ -37,12 +37,14 @@ const float SUN_ANGULAR_RADIUS = 0.0047;
 // Soft terrain shadow toward the sun image along towardSun, from a point on the ground: marches
 // the ray through the height field (in steps growing with distance) and keeps the smallest
 // clearance over the ground relative to the width of the sun's penumbra there. 1 = fully lit.
+// reach: how far a hill may be in the way, where that is known (hillReach in shadow.glsl).
 float terrainShadow(sampler2D heightMap, sampler2D profileMap, sampler2D arcMap, vec3 p,
-                    vec3 towardSun, float start)
+                    vec3 towardSun, float start, float reach)
 {
     float lit = 1.0;
     float t   = start;
-    for (int k = 0; k < 26 && t < 6000.0; ++k)
+    float end = min(reach, SHADOW_MARCH);
+    for (int k = 0; k < 26 && t < end; ++k)
     {
         vec3 q = p + towardSun * t;
         if (q.z <= landscape.extent.x || q.z >= landscape.extent.y)
@@ -73,4 +75,10 @@ float terrainShadow(sampler2D heightMap, sampler2D profileMap, sampler2D arcMap,
         t = t * 1.35 + 0.5;
     }
     return lit;
+}
+
+float terrainShadow(sampler2D heightMap, sampler2D profileMap, sampler2D arcMap, vec3 p,
+                    vec3 towardSun, float start)
+{
+    return terrainShadow(heightMap, profileMap, arcMap, p, towardSun, start, SHADOW_MARCH);
 }

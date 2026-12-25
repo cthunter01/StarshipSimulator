@@ -43,6 +43,10 @@ public:
     [[nodiscard]] SDL_GPURenderPass* begin(SDL_GPUCommandBuffer* commands,
                                            std::uint32_t         layer) const;
 
+    /// Starts drawing the quarter of kSparingLayer that says how far hills may be in the light's
+    /// way. The rest of the layer keeps what it holds.
+    [[nodiscard]] SDL_GPURenderPass* beginHillReach(SDL_GPUCommandBuffer* commands) const;
+
     /// Starts drawing the strip of bounds, which keeps what it holds: a tile is boundsTile() texels
     /// square. placeBounds() then lays the strip over the top of kSparingLayer.
     [[nodiscard]] SDL_GPURenderPass* beginBounds(SDL_GPUCommandBuffer* commands) const;

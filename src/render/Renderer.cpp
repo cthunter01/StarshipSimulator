@@ -688,6 +688,10 @@ gpu::ShadowUniforms Renderer::drawShadows(SDL_GPUCommandBuffer* commands, const 
         SDL_GPURenderPass* pass = shadowMap_.begin(commands, ShadowMap::kHillLayer);
         passes_->hillShadow.draw(commands, pass, *view.landscape, view.habitat, light.window);
         SDL_EndGPURenderPass(pass);
+        pass = shadowMap_.beginHillReach(commands);
+        passes_->hillShadow.drawReach(commands, pass, *view.landscape, view.habitat, light.window,
+                                      shadowMap_.resolution() / 2);
+        SDL_EndGPURenderPass(pass);
     }
     const std::size_t drawn = gpu::kShadowCascades - (keptShadows_ == wanted ? 1 : 0);
     for (std::size_t i = 0; i < drawn; ++i)

@@ -12,7 +12,7 @@ vec3 surfaceLight(sampler2D heights, sampler2D profiles, sampler2D arcs, sampler
         if (max(beam.r, max(beam.g, beam.b)) > 0.0)
         {
             beam *= terrainShadow(heights, profiles, arcs, p, beamDirection(p, i),
-                                  0.5 + 0.004 * length(cameraRelative)) *
+                                  0.5 + 0.004 * length(cameraRelative), hillReach(p, i)) *
                     treeShadow(cameraRelative, n, i) *
                     cloudShade(cloudMap, p, beamDirection(p, i));
         }

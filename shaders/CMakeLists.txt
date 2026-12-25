@@ -27,6 +27,7 @@ StarshipSimulator_add_shaders(StarshipSimulator_shaders
         glass.frag
         grass.vert
         habitat.frag
+        hill_reach.frag
         hill_shadow.frag
         hull.frag
         landscape.frag

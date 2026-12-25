@@ -78,6 +78,29 @@ SDL_GPURenderPass* ShadowMap::begin(SDL_GPUCommandBuffer* commands, std::uint32_
     return SDL_BeginGPURenderPass(commands, nullptr, 0, &target);
 }
 
+SDL_GPURenderPass* ShadowMap::beginHillReach(SDL_GPUCommandBuffer* commands) const
+{
+    const SDL_GPUDepthStencilTargetInfo target{
+        .texture          = texture_.get(),
+        .load_op          = SDL_GPU_LOADOP_LOAD,
+        .store_op         = SDL_GPU_STOREOP_STORE,
+        .stencil_load_op  = SDL_GPU_LOADOP_DONT_CARE,
+        .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
+        .cycle            = false,
+        .layer            = static_cast<Uint8>(kSparingLayer),
+    };
+    SDL_GPURenderPass*    pass = SDL_BeginGPURenderPass(commands, nullptr, 0, &target);
+    const std::uint32_t   half = resolution_ / 2;
+    const SDL_GPUViewport quarter{.x         = 0.0F,
+                                  .y         = static_cast<float>(half),
+                                  .w         = static_cast<float>(half),
+                                  .h         = static_cast<float>(half),
+                                  .min_depth = 0.0F,
+                                  .max_depth = 1.0F};
+    SDL_SetGPUViewport(pass, &quarter);
+    return pass;
+}
+
 SDL_GPURenderPass* ShadowMap::beginBounds(SDL_GPUCommandBuffer* commands) const
 {
     const SDL_GPUDepthStencilTargetInfo target{
