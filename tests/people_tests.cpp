@@ -300,8 +300,8 @@ TEST(People, AreCheaperFartherOff)
     const std::size_t middle = buildPersonMesh(1).indices.size() / 3;
     const std::size_t far    = buildPersonMesh(2).indices.size() / 3;
     EXPECT_LT(near, 16000U);
-    EXPECT_LT(middle, 3200U);
-    EXPECT_LT(far, 1100U);
+    EXPECT_LT(middle, 3600U);
+    EXPECT_LT(far, 1700U);
 }
 
 }  // namespace

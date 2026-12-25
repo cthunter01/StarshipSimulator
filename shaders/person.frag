@@ -72,7 +72,7 @@ Surface face(vec3 q, Surface s)
     float warm = ahead * (hill(x - 0.040, 0.020) * hill(q.y - 1.608, 0.020) + hill(x, 0.014) * hill(q.y - 1.610, 0.014)) +
                  smoothstep(0.076, 0.084, x);
     s.albedo *= mix(vec3(1.0), vec3(1.12, 0.84, 0.78), 0.75 * clamp(warm, 0.0, 1.0));
-    float eyes  = ahead * hill(x - 0.031, 0.0105) * hill(q.y - 1.647, 0.0060);
+    float eyes  = ahead * hill(x - 0.031, 0.0115) * hill(q.y - 1.647, 0.0068);
     float brows = ahead * hill(x - 0.032, 0.018) * hill(q.y - 1.667 + 0.25 * max(x - 0.034, 0.0), 0.0055);
     float mouth = ahead * smoothstep(0.027, 0.020, x) * hill(q.y - 1.578, 0.0050);
     float under = ahead * smoothstep(0.022, 0.012, x) * hill(q.y - 1.596, 0.006);
@@ -218,7 +218,7 @@ Surface cloth(vec3 q, Surface s, float footprint)
         // Worn paler over the knees and the thighs, and a seam down the outside.
         s.albedo *= 1.0 + 0.22 * smoothstep(0.02, 0.06, q.z) * (hill(q.y - 0.50, 0.10) + 0.6 * hill(q.y - 0.70, 0.13));
         seam = 0.5 * hill(q.z, 0.004) * step(0.03, about.x) + 0.5 * hill(q.y - 0.075, 0.004);
-        s.open *= mix(1.0, 0.48, smoothstep(0.01, -0.05, about.x) * smoothstep(0.25, 0.80, q.y));
+        s.open *= mix(1.0, 0.60, smoothstep(0.01, -0.05, about.x) * smoothstep(0.25, 0.80, q.y));
     }
     else if (inPiece == PIECE_SKIRT)
     {
@@ -305,6 +305,19 @@ Surface surfaceAt(vec3 q, float footprint)
             s.albedo    = hairColour() * (0.55 + 0.55 * locks + 0.40 * broad);
             s.relief    = 0.005 * broad + 0.002 * locks;
             s.gloss     = 0.55;
+            if (inPiece != PIECE_BUN)
+            {
+                // Where it begins: over the brow, round the temples, above the ears, at the nape.
+                float ahead  = normalize(q.xz + vec2(0.0, 0.004)).y;
+                float behind = mix(1.548, 1.628, smoothstep(-0.75, 0.1, ahead));
+                float brow   = 1.690 + 0.014 * sqrt(max(1.0 - ahead * ahead, 0.0));
+                float line   = inPiece == PIECE_HAIR_SHORT ? mix(behind, brow, smoothstep(0.30, 0.80, ahead))
+                                                           : mix(1.3, 1.690, smoothstep(0.45, 0.80, ahead));
+                float uneven = 0.012 * (grain(vec3(q.xz * 60.0, 2.0)) - 0.5) + 0.006 * (locks - 0.5);
+                float grown  = smoothstep(-0.003, 0.004, q.y - line + uneven);
+                s.albedo     = mix(bareSkin(), s.albedo, grown);
+                s.relief *= grown;
+            }
             break;
         }
         case PIECE_HAT:

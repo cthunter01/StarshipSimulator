@@ -405,11 +405,12 @@ std::vector<Ring> refined(const std::vector<Ring>& rings, int finer)
 {
     if (finer < 1)
     {
-        // Every other one, but always the ends.
+        // Every other one, or every third of many, but always the ends.
+        const std::size_t step = rings.size() > 9 ? 3 : 2;
         std::vector<Ring> fewer;
         for (std::size_t i = 0; i < rings.size(); ++i)
         {
-            if (i % 2 == 0 || i + 1 == rings.size())
+            if (i % step == 0 || i + 1 == rings.size())
             {
                 fewer.push_back(rings[i]);
             }
@@ -548,7 +549,7 @@ struct Fineness
     int finer;
 };
 constexpr std::array<Fineness, kPersonDetails> kFineness{{
-    {.body = 24, .head = 18, .arm = 10, .leg = 12, .small = 10, .finer = 2},
+    {.body = 24, .head = 20, .arm = 10, .leg = 12, .small = 10, .finer = 2},
     {.body = 10, .head = 10, .arm = 6, .leg = 7, .small = 6, .finer = 1},
     {.body = 7, .head = 6, .arm = 4, .leg = 5, .small = 4, .finer = 0},
 }};
@@ -629,16 +630,16 @@ void addHead(CpuMesh& person, const Fineness& fine)
              return q;
          }});
 
-    // Hair: a shell over the skull that dives under the skin where none grows.
+    // Hair: a shell over the skull that dives under the skin where none grows. (The line it grows
+    // to is drawn by shaders/person.frag.)
     const auto grown = [](double falls, double lowest) {
         return [falls, lowest](double angle, const Vec3d& p) {
             const double ahead  = std::sin(angle);  // 1 over the face
             const double face   = glm::smoothstep(0.30, 0.80, ahead);
             const double behind = glm::mix(lowest, falls, glm::smoothstep(-0.75, 0.1, ahead));
-            // Not cut along a line: uneven over the brow, and higher at the temples.
-            const double brow  = 1.690 + (0.014 * std::abs(std::cos(angle)));
-            const double line  = glm::mix(behind, brow, face) + (0.006 * std::sin(7.0 * angle));
-            const double shows = glm::smoothstep(line - 0.012, line + 0.012, p.y);
+            const double brow   = 1.690 + (0.014 * std::abs(std::cos(angle)));
+            const double line   = glm::mix(behind, brow, face);
+            const double shows  = glm::smoothstep(line - 0.024, line + 0.014, p.y);
             const Vec3d  middle(0.0, p.y, -0.004);
             return glm::mix(middle + ((p - middle) * 0.45), p, shows);
         };
@@ -732,7 +733,7 @@ void addBody(CpuMesh& person, const Fineness& fine)
               level(1.23, 0.161, 0.117, 0.109, 0.0, 0.75),
               level(1.30, 0.171, 0.119, 0.117, -0.004, 0.75),
               level(1.36, 0.180, 0.108, 0.116, -0.008, 0.85),
-              level(1.402, 0.180, 0.088, 0.100, -0.012), level(1.431, 0.154, 0.074, 0.086, -0.014),
+              level(1.405, 0.183, 0.088, 0.100, -0.012), level(1.434, 0.159, 0.074, 0.086, -0.014),
               level(1.455, 0.110, 0.064, 0.074, -0.012), level(1.478, 0.073, 0.058, 0.066, -0.008),
               level(1.497, 0.063, 0.055, 0.062, -0.004),
               level(1.495, 0.048, 0.042, 0.048, -0.004, 0.5)},
@@ -741,9 +742,9 @@ void addBody(CpuMesh& person, const Fineness& fine)
          .columns = fine.body,
          .finer   = fine.finer});
     add(person,
-        {.rings   = {level(0.785, 0.030, 0.050, 0.050, 0.0, 0.35),
-                     level(0.80, 0.110, 0.085, 0.092, -0.002, 0.45),
-                     level(0.85, 0.156, 0.102, 0.118, -0.002, 0.7),
+        {.rings   = {level(0.818, 0.020, 0.040, 0.045, 0.0, 0.7),
+                     level(0.832, 0.100, 0.080, 0.092, -0.002, 0.8),
+                     level(0.870, 0.152, 0.100, 0.117, -0.002, 0.95),
                      level(0.92, 0.164, 0.106, 0.120, 0.0), level(1.00, 0.152, 0.100, 0.104, 0.0),
                      level(1.04, 0.140, 0.090, 0.094, 0.0)},
          .piece   = PersonPiece::SEAT,
@@ -810,9 +811,9 @@ void addArm(CpuMesh& person, const Fineness& fine, int side)
                    ring(1.21, 0.045, 0.049, 0.050, -0.004, 0.8),
                    ring(1.29, 0.047, 0.055, 0.055, -0.006, 0.8),
                    ring(1.345, 0.048, 0.058, 0.060, -0.008, 0.9),
-                   cap(1.380, 0.182, 0.045, 0.054, -0.010), cap(1.404, 0.172, 0.038, 0.045, -0.012),
-                   cap(1.420, 0.158, 0.028, 0.034, -0.013), cap(1.430, 0.146, 0.010, 0.014, -0.014),
-                   cap(1.431, 0.142, 0.002, 0.002, -0.014)},
+                   cap(1.374, 0.182, 0.045, 0.054, -0.010), cap(1.396, 0.172, 0.038, 0.045, -0.012),
+                   cap(1.411, 0.158, 0.028, 0.034, -0.013), cap(1.420, 0.146, 0.010, 0.014, -0.014),
+                   cap(1.421, 0.142, 0.002, 0.002, -0.014)},
          .piece = PersonPiece::SLEEVE,
          .side  = side,
          .columns = fine.arm,
@@ -861,9 +862,9 @@ void addLeg(CpuMesh& person, const Fineness& fine, int side)
                    ring(0.13, 0.056, 0.061, 0.063, 0.000), ring(0.25, 0.058, 0.058, 0.067, -0.006),
                    ring(0.38, 0.060, 0.060, 0.070, -0.006), ring(0.48, 0.061, 0.067, 0.064, 0.000),
                    ring(0.60, 0.070, 0.077, 0.076, 0.000, 0.9),
-                   ring(0.72, 0.078, 0.086, 0.089, 0.000, 0.75),
-                   ring(0.82, 0.083, 0.092, 0.101, -0.002, 0.7),
-                   ring(0.90, 0.079, 0.090, 0.104, -0.002, 0.8),
+                   ring(0.72, 0.078, 0.086, 0.089, 0.000, 0.88),
+                   ring(0.82, 0.083, 0.092, 0.101, -0.002, 0.9),
+                   ring(0.90, 0.079, 0.090, 0.104, -0.002, 0.9),
                    ring(0.95, 0.056, 0.066, 0.076, -0.002, 0.8)},
          .piece = PersonPiece::TROUSERS,
          .side  = side,
@@ -1025,9 +1026,11 @@ PersonLook lookOf(const Person& person)
             look.pieces |= bit(PersonPiece::BUN);
         }
     }
-    if (cap || wool)
+    if (hat || cap || wool)
     {
-        look.accent = glm::mix(look.accent, Vec3f(0.065F, 0.062F, 0.060F), 0.55F);
+        // Leather, straw, loden and felt.
+        const std::array<Vec3f, 4> plain{kAccents[0], kAccents[1], kAccents[2], kAccents[3]};
+        look.accent = faded(pick(plain, rng), rng);
     }
     look.pieces |= hat    ? bit(PersonPiece::HAT)
                    : cap  ? bit(PersonPiece::CAP)
@@ -1038,7 +1041,8 @@ PersonLook lookOf(const Person& person)
     const double over = rng.uniform();
     const bool   coat = !dress && over < 0.17;
     look.open         = !dress && over < 0.44;
-    look.pieces |= coat ? bit(PersonPiece::COAT) : 0U;
+    // Somebody sitting has their coat open and its tails behind them.
+    look.pieces |= coat && person.doing != Activity::SITTING ? bit(PersonPiece::COAT) : 0U;
     if (!look.open)
     {
         const double sleeves = rng.uniform();

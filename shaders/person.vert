@@ -153,11 +153,11 @@ Point shaped(Point at, uint piece)
         float waist = smoothstep(0.94, 1.10, y);
         float chest = smoothstep(1.10, 1.34, y);
         float woman = float((inLook.z >> 30) & 1u);
-        at.p.x *= mix(mix(inBuild.z, 1.0 - 0.06 * woman, waist), inBuild.y, chest) * (1.0 + 0.09 * stout);
+        at.p.x *= mix(mix(inBuild.z, 1.05 - 0.11 * woman, waist), inBuild.y, chest) * (1.0 + 0.09 * stout);
         at.p.z *= 1.0 + 0.11 * stout;
         float front = smoothstep(0.0, 0.08, at.p.z);
         at.p.z += front * (0.075 * max(stout, 0.0) * hill(y - 1.04, 0.13) +
-                           0.030 * woman * hill(y - 1.265, 0.055) * smoothstep(0.17, 0.09, abs(at.p.x)));
+                           0.022 * woman * hill(y - 1.262, 0.070) * smoothstep(0.17, 0.09, abs(at.p.x)));
         at.p.z -= (1.0 - front) * 0.016 * woman * hill(y - 0.93, 0.08);
         if (piece == PIECE_TOP)
         {
