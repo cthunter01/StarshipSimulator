@@ -22,7 +22,8 @@ constexpr double kUpResponseTime = 0.4;   // s: how fast the view re-aligns afte
 // With a mover the body stands on the collision terrain, which can differ from the analytic ground
 // by a few centimetres: this ground only catches a fall through the world.
 constexpr double kFallThroughM   = 1.0;
-constexpr double kCeilingMarginM = 0.6;  // the eye keeps this far from a ceiling or a wall
+constexpr double kCeilingMarginM = 0.6;   // the eye keeps this far from a ceiling or a wall
+constexpr double kOverWaterM     = 0.25;  // and crouching in the shallows, this far above the water
 
 /// Limits a direction built from stick inputs to unit length, so diagonals are not faster.
 Vec3d clampLength(const Vec3d& v)
@@ -60,6 +61,7 @@ void PlayerController::placeOnGround(const HabitatGeometry& geometry, double z, 
     const Vec3d  ground  = geometry.surfacePoint(clamped, theta);
     eye_                 = ground + (HabitatGeometry::localUp(ground) * settings.eyeHeight);
     velocity_            = Vec3d(0.0);
+    lowered_             = 0.0;
     viewUp_              = HabitatGeometry::localUp(ground);
     grounded_            = locomotion_ == Locomotion::WALK;
 }
@@ -69,6 +71,7 @@ void PlayerController::teleport(const Vec3d& eyePosition)
     eye_      = eyePosition;
     velocity_ = Vec3d(0.0);
     grounded_ = false;
+    lowered_  = 0.0;
     if (std::hypot(eye_.x, eye_.y) > kAxisZoneRadius)
     {
         viewUp_ = HabitatGeometry::localUp(eye_);
@@ -81,6 +84,48 @@ void PlayerController::setLocomotion(Locomotion locomotion)
     grounded_   = false;
 }
 
+void PlayerController::setLowEye(double eyeHeight)
+{
+    lowered_ = std::max(0.0, settings.eyeHeight - eyeHeight);
+}
+
+Vec3d PlayerController::feetPosition() const
+{
+    return eye_ - (HabitatGeometry::localUp(eye_) * eyeHeight());
+}
+
+void PlayerController::easeCrouch(const MoveIntent& intent, const HabitatGeometry& geometry,
+                                  double dt)
+{
+    double wanted = 0.0;
+    if (locomotion_ == Locomotion::FLY)
+    {
+        const bool still = intent.forward == 0.0 && intent.right == 0.0 && intent.up == 0.0;
+        wanted           = still ? lowered_ : 0.0;
+    }
+    else if (intent.crouch && !grounded_)
+    {
+        wanted = lowered_;  // in the air there is nothing to get down to
+    }
+    else if (intent.crouch)
+    {
+        double       lowest = settings.crouchHeight;
+        const double theta  = HabitatGeometry::angleOf(eye_);
+        if (geometry.waterDepth(eye_.z, theta) > 0.0)
+        {
+            // The water's surface over the feet, which on a bridge is under them.
+            const double surface = geometry.floorRadiusAt(eye_.z) - geometry.waterLevelAt(eye_.z);
+            const Vec3d  feet    = feetPosition();
+            lowest = std::max(lowest, std::hypot(feet.x, feet.y) - surface + kOverWaterM);
+        }
+        wanted = std::max(0.0, settings.eyeHeight - lowest);
+    }
+    double next = lowered_ + ((wanted - lowered_) * responseFactor(dt, settings.crouchTime));
+    next        = std::abs(next - wanted) < 1e-3 ? wanted : next;
+    eye_ -= HabitatGeometry::localUp(eye_) * (next - lowered_);
+    lowered_ = next;
+}
+
 void PlayerController::step(const MoveIntent& intent, const LookRig& look,
                             const HabitatGeometry& geometry, double dt)
 {
@@ -88,6 +133,7 @@ void PlayerController::step(const MoveIntent& intent, const LookRig& look,
     {
         return;
     }
+    easeCrouch(intent, geometry, dt);
     if (locomotion_ == Locomotion::FLY)
     {
         stepFlying(intent, look, geometry, dt);
@@ -110,8 +156,9 @@ void PlayerController::step(const MoveIntent& intent, const LookRig& look,
 void PlayerController::stepWalking(const MoveIntent& intent, const LookRig& look,
                                    const HabitatGeometry& geometry, double dt)
 {
-    const Vec3d  up    = HabitatGeometry::localUp(eye_);
-    const double speed = intent.fast ? settings.runSpeed : settings.walkSpeed;
+    const Vec3d  up     = HabitatGeometry::localUp(eye_);
+    const double onFeet = intent.fast ? settings.runSpeed : settings.walkSpeed;
+    const double speed  = intent.crouch ? settings.crouchSpeed : onFeet;
     const Vec3d  heading =
         clampLength((look.horizontalForward() * intent.forward) + (look.right() * intent.right));
     Vec3d walk = removeComponent(velocity_, up);
@@ -149,8 +196,8 @@ void PlayerController::stepWalking(const MoveIntent& intent, const LookRig& look
         return;
     }
 
-    const double eyeRadius = there.groundRadius - settings.eyeHeight;
-    if (there.heightAboveGround - settings.eyeHeight > settings.stepDown)
+    const double eyeRadius = there.groundRadius - eyeHeight();
+    if (there.heightAboveGround - eyeHeight() > settings.stepDown)
     {
         // Walked off a ledge: keep going as a free body.
         eye_      = proposed;
@@ -304,8 +351,8 @@ CharacterMove PlayerController::moveBody(const Vec3d& velocity, const HabitatGeo
     const Vec3d         up      = HabitatGeometry::localUp(eye_);
     const double        gravity = geometry.gravityAt(std::hypot(eye_.x, eye_.y));
     const CharacterMove moved =
-        mover_->move(eye_ - (up * settings.eyeHeight), velocity, up, gravity, dt, mode);
-    eye_ = moved.feet + (HabitatGeometry::localUp(moved.feet) * settings.eyeHeight);
+        mover_->move(eye_ - (up * eyeHeight()), velocity, up, gravity, dt, mode);
+    eye_ = moved.feet + (HabitatGeometry::localUp(moved.feet) * eyeHeight());
     constrain(geometry);
     return moved;
 }
@@ -336,11 +383,11 @@ bool PlayerController::constrain(const HabitatGeometry& geometry)
         ground.heightAboveGround -= built;
     }
     const double slack = mover_ != nullptr ? kFallThroughM : 0.0;
-    if (ground.heightAboveGround >= settings.eyeHeight - slack)
+    if (ground.heightAboveGround >= eyeHeight() - slack)
     {
         return false;
     }
-    eye_ = atRadius(eye_, std::max(0.0, ground.groundRadius - settings.eyeHeight));
+    eye_ = atRadius(eye_, std::max(0.0, ground.groundRadius - eyeHeight()));
     return true;
 }
 

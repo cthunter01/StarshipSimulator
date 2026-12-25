@@ -155,6 +155,7 @@ void Application::enterPhotoMode()
                          .simTime          = simTime_,
                          .spinPhase        = spinPhase_,
                          .animationSeconds = animationSeconds_,
+                         .gustDriftM       = gustDriftM_,
                          .clouds           = cloudSettings_,
                          .hud              = hudSettings_,
                          .normalFovDeg     = normalFovDeg_,
@@ -209,6 +210,7 @@ void Application::leavePhotoMode()
     simTime_          = before.simTime;
     spinPhase_        = before.spinPhase;
     animationSeconds_ = before.animationSeconds;
+    gustDriftM_       = before.gustDriftM;
     cloudSettings_    = before.clouds;
     normalFovDeg_     = before.normalFovDeg;
     seat_             = before.seat;
@@ -253,7 +255,7 @@ void Application::shiftMoment(double seconds)
     simTime_          = simTime_.plusSeconds(seconds);
     animationSeconds_ = std::fmod(animationSeconds_ + seconds + kHourS, kHourS);
     spinPhase_        = std::fmod(spinPhase_ + (geometry_->omega() * seconds), 2.0 * kPi);
-    updateWeather(seconds);  // the clouds blow on, or back
+    updateWeather(seconds);  // the clouds and the gusts blow on, or back
     photo_->momentS += seconds;
 }
 
@@ -332,7 +334,7 @@ void Application::applyPhotoInput(const InputFrame& input, const HudActions& act
 {
     if (photo_->taking)
     {
-        if (input.screenshot || actions.screenshot || input.togglePhoto)
+        if (input.screenshot || actions.screenshot || input.togglePhoto || actions.leavePhoto)
         {
             photo_->taking.reset();
             status_ = "The picture was not taken";
@@ -377,6 +379,7 @@ void Application::applyPhotoInput(const InputFrame& input, const HudActions& act
         player_.settings.eyeHeight = photo_->before.player.settings.eyeHeight;  // standing there
         applyBookmark(scenario_.bookmarks[static_cast<std::size_t>(*input.bookmark)]);
         player_.setLocomotion(Locomotion::FLY);
+        player_.teleport(player_.eyePosition());  // the lens goes by its own clearance from here
         photo_->rollRad           = 0.0;
         photo_->orientation       = look_.orientation();
         photo_->momentS           = 0.0;
@@ -399,10 +402,12 @@ void Application::takePicture(const std::filesystem::path& path, bool byCapture)
 {
     const int scale =
         byCapture && options_.captureScale ? *options_.captureScale : hudSettings_.captureScale;
+    const glm::uvec2 size = windowSize();
     photo_->taking.emplace(
         PictureTaking{.stack     = {},
                       .offsets   = subpixelOffsets(std::clamp(hudSettings_.photoExposures, 1, 256)),
                       .path      = path,
+                      .size      = size,
                       .scale     = std::clamp(scale, 1, 4),
                       .byCapture = byCapture});
 }
@@ -415,7 +420,7 @@ void Application::pictureTaken()
     }
 }
 
-Postcard Application::postcard(int scale, int exposures) const
+Postcard Application::postcard(const glm::uvec2& size, int scale, int exposures) const
 {
     const Camera now = camera();
     Postcard     card;
@@ -427,6 +432,7 @@ Postcard Application::postcard(int scale, int exposures) const
     card.time             = simTime_;
     card.animationSeconds = animationSeconds_;
     card.spinPhaseRad     = spinPhase_;
+    card.gustDriftM       = gustDriftM_;
     card.cloudDriftM      = cloudSettings_.driftM;
     card.cloudTurnRad     = cloudSettings_.turnRad;
     card.mirrorAngleDeg   = hudSettings_.mirrorAngleDeg;
@@ -447,7 +453,6 @@ Postcard Application::postcard(int scale, int exposures) const
     card.grade            = hudSettings_.grade;
     card.quality          = hudSettings_.lightQuality.level;
     card.cornerShade      = hudSettings_.lightQuality.ambientOcclusion;
-    const glm::uvec2 size = windowSize();
     card.width            = static_cast<int>(size.x);
     card.height           = static_cast<int>(size.y);
     card.scale            = scale;
@@ -497,9 +502,18 @@ Postcard Application::postcard(int scale, int exposures) const
     return card;
 }
 
-void Application::writePostcard(const std::filesystem::path& picture, int scale, int exposures)
+void Application::writePostcard(const std::filesystem::path& picture, const glm::uvec2& size,
+                                int scale, int exposures)
 {
-    Postcard card = postcard(scale, exposures);
+    if (!scenarioIsHere_)
+    {
+        // The habitat in the picture is already on its way out, under the next one's sky and day:
+        // no file would bring that back, and the next one's would lead somewhere else.
+        status_ += ". No postcard: another habitat is taking this one's place";
+        log::info("No postcard for it: another habitat is taking this one's place");
+        return;
+    }
+    Postcard card = postcard(size, scale, exposures);
     if (habitatFile_)
     {
         card.habitatFile = habitatFileName(*habitatFile_);
@@ -541,34 +555,51 @@ void Application::applyPostcard(const Postcard& card)
     journey_.reset();
     touring_.reset();
     seat_.reset();
-    HudSettings& hud                  = hudSettings_;
-    simTime_                          = card.time;
-    animationSeconds_                 = card.animationSeconds;
-    spinPhase_                        = card.spinPhaseRad;
-    hud.fieldOfViewDeg                = card.fovDeg;
-    normalFovDeg_                     = card.fovDeg;
-    hud.mirrorAngleDeg                = card.mirrorAngleDeg;
-    hud.followSchedule                = card.mirrorsFollowDay;
-    hud.forceWeather                  = card.weatherHeld;
-    hud.cloudCover                    = card.cloudCover;
-    hud.rain                          = card.rain;
-    hud.wetness                       = card.wetness;
-    hud.mist                          = card.mist;
-    hud.windSpeedMS                   = card.windMS;
-    hud.forceSeason                   = card.seasonHeld;
-    hud.season                        = card.season;
-    hud.exposure                      = card.exposure;
-    hud.autoExposure                  = card.autoExposure;
-    hud.haze                          = card.haze;
-    hud.starBrightness                = card.starBrightness;
-    hud.milkyWay                      = card.milkyWay;
-    hud.grade                         = card.grade;
-    hud.lightQuality                  = LightQuality::forLevel(card.quality);
-    hud.lightQuality.ambientOcclusion = card.cornerShade;
-    hud.captureScale                  = std::clamp(card.scale, 1, 4);
-    hud.photoExposures                = std::clamp(card.exposures, 1, 256);
-    cloudSettings_.driftM             = card.cloudDriftM;
-    cloudSettings_.turnRad            = card.cloudTurnRad;
+    HudSettings& hud       = hudSettings_;
+    animationSeconds_      = card.animationSeconds;
+    gustDriftM_            = card.gustDriftM;
+    spinPhase_             = card.spinPhaseRad;
+    hud.forceSeason        = card.seasonHeld;
+    hud.season             = card.season;
+    hud.exposure           = card.exposure;
+    hud.autoExposure       = card.autoExposure;
+    hud.haze               = card.haze;
+    hud.starBrightness     = card.starBrightness;
+    hud.milkyWay           = card.milkyWay;
+    hud.grade              = card.grade;
+    hud.captureScale       = std::clamp(card.scale, 1, 4);
+    hud.photoExposures     = std::clamp(card.exposures, 1, 256);
+    cloudSettings_.driftM  = card.cloudDriftM;
+    cloudSettings_.turnRad = card.cloudTurnRad;
+    // What the command line asked for stands: the same picture at another hour, or in finer detail.
+    if (!options_.startTime)
+    {
+        simTime_ = card.time;
+    }
+    if (!options_.fieldOfViewDeg)
+    {
+        hud.fieldOfViewDeg = card.fovDeg;
+        normalFovDeg_      = card.fovDeg;
+    }
+    if (!options_.mirrorAngleDeg)
+    {
+        hud.mirrorAngleDeg = card.mirrorAngleDeg;
+        hud.followSchedule = card.mirrorsFollowDay;
+    }
+    if (!options_.weather)
+    {
+        hud.forceWeather = card.weatherHeld;
+        hud.cloudCover   = card.cloudCover;
+        hud.rain         = card.rain;
+        hud.wetness      = card.wetness;
+        hud.mist         = card.mist;
+        hud.windSpeedMS  = card.windMS;
+    }
+    if (!options_.quality)
+    {
+        hud.lightQuality                  = LightQuality::forLevel(card.quality);
+        hud.lightQuality.ambientOcclusion = card.cornerShade;
+    }
     updateWeather(0.0);
     updateSky();
     for (const MovedProp& prop : card.moved)
@@ -585,9 +616,12 @@ void Application::applyPostcard(const Postcard& card)
                                             prop.velocity));
     }
 
-    // Taken from where someone stands: on foot is how to go on from here.
+    // Taken from where someone stands, or crouches: on foot is how to go on from here.
     const SurfaceSpot spot{.z = card.position.z, .theta = HabitatGeometry::angleOf(card.position)};
-    const bool        standing = glm::distance(standingEye(spot), card.position) < 0.5;
+    const Vec3d       up = HabitatGeometry::localUp(card.position);
+    const double      eyeOver =
+        player_.settings.eyeHeight + glm::dot(card.position - standingEye(spot), up);  // the ground
+    const bool standing = eyeOver > 0.0 && eyeOver < player_.settings.eyeHeight + 0.5;
     player_.setLocomotion(Locomotion::FLY);
     player_.teleport(card.position);
     faceExactly(card.orientation);
@@ -596,6 +630,7 @@ void Application::applyPostcard(const Postcard& card)
     if (standing)
     {
         photo_->before.player.setLocomotion(Locomotion::WALK);
+        photo_->before.player.setLowEye(eyeOver);  // and stands up
     }
     photo_->before.viewRoll = 0.0;
     status_ = card.longExposure ? "Star trails take time to draw: turn on the long exposure again"

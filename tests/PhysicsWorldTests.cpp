@@ -1,5 +1,6 @@
 #include "StarshipSimulator/physics/PhysicsWorld.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -300,6 +301,47 @@ TEST(PhysicsWorld, ThePlayerStaysDownInACutting)
     EXPECT_GT(player.eyePosition().z, 0.5);
     EXPECT_NEAR(std::hypot(player.eyePosition().x, player.eyePosition().y),
                 kRadius + kDugM - player.settings.eyeHeight, 0.05);
+}
+
+TEST(PhysicsWorld, CrouchingInTheShallowsKeepsTheEyeOverTheWater)
+{
+    TestWorld   world(true);
+    const Lake& lake = world.geometry->landscape().lakes().front();
+    // From the shore on into the lake, crouched: down by the stones, and up as the bed falls away.
+    double z = lake.z;
+    while (world.geometry->waterDepth(z, lake.theta) > 0.0)
+    {
+        z -= 0.5;
+    }
+    PlayerController player;
+    player.setMover(&world.physics.character());
+    player.setTerrain(world.terrain);
+    player.placeOnGround(*world.geometry, z - 1.0, lake.theta);
+    const LookRig look(HabitatGeometry::localUp(player.eyePosition()), Vec3d(0.0, 0.0, 1.0));
+    const auto    crouchFor = [&](double seconds, double forward) {
+        for (int i = 0; i < static_cast<int>(seconds / kStep); ++i)
+        {
+            player.step({.forward = forward, .crouch = true}, look, *world.geometry, kStep);
+            world.physics.step(kStep, player.feetPosition());
+        }
+    };
+    crouchFor(1.5, 0.0);
+    EXPECT_NEAR(world.geometry->ground(player.eyePosition()).heightAboveGround,
+                player.settings.crouchHeight, 0.06);
+    EXPECT_TRUE(player.grounded());
+    double deepest = 0.0;
+    for (int i = 0; i < 100; ++i)
+    {
+        crouchFor(0.25, 1.0);
+        const Vec3d  eye   = player.eyePosition();
+        const double depth = world.geometry->waterDepth(eye.z, HabitatGeometry::angleOf(eye));
+        deepest            = std::max(deepest, depth);
+        if (depth < player.settings.eyeHeight - 0.4)
+        {
+            EXPECT_GT(world.geometry->ground(eye).heightAboveGround, depth + 0.1);
+        }
+    }
+    EXPECT_GT(deepest, 0.6) << "deep enough to have gone under otherwise";
 }
 
 TEST(PhysicsWorld, PushedCrateSlidesAndSettles)

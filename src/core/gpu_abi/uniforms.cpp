@@ -59,7 +59,8 @@ double planetColorKelvin(astro::Body body)
 }  // namespace
 
 FrameUniforms makeFrameUniforms(const Camera& camera, std::uint32_t width, std::uint32_t height,
-                                double animationSeconds, double localHour, QualityLevel quality)
+                                double animationSeconds, double localHour, QualityLevel quality,
+                                double gustDriftM)
 {
     const double safeWidth      = std::max(1.0, static_cast<double>(width));
     const double safeHeight     = std::max(1.0, static_cast<double>(height));
@@ -71,7 +72,7 @@ FrameUniforms makeFrameUniforms(const Camera& camera, std::uint32_t width, std::
     frame.cameraPosition        = Vec4f(Vec4d(camera.position, camera.nearPlaneMeters));
     frame.viewport = Vec4f(Vec4d(safeWidth, safeHeight, 1.0 / safeWidth, 1.0 / safeHeight));
     frame.time     = Vec4f(Vec4d(std::fmod(animationSeconds, 3600.0), localHour * 3600.0,
-                                 static_cast<double>(quality), 0.0));
+                                 static_cast<double>(quality), gustDriftM));
     return frame;
 }
 

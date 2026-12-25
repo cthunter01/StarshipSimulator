@@ -30,6 +30,7 @@ Postcard sample()
     card.time.microseconds += 123457;
     card.animationSeconds = 286.6 + (1.0 / 60.0);
     card.spinPhaseRad     = 0.1 + 0.2;
+    card.gustDriftM       = 1000.0 / 7.0;
     card.cloudDriftM      = 1.0e-7 / 3.0;
     card.mirrorAngleDeg   = 47.3F;
     card.mirrorsFollowDay = false;
@@ -76,6 +77,7 @@ TEST(Postcard, ComesBackToTheLastBit)
     EXPECT_EQ(read->time, card.time);
     EXPECT_EQ(read->animationSeconds, card.animationSeconds);
     EXPECT_EQ(read->spinPhaseRad, card.spinPhaseRad);
+    EXPECT_EQ(read->gustDriftM, card.gustDriftM);
     EXPECT_EQ(read->cloudDriftM, card.cloudDriftM);
     EXPECT_EQ(read->mirrorAngleDeg, card.mirrorAngleDeg);
     EXPECT_FALSE(read->mirrorsFollowDay);
@@ -104,6 +106,18 @@ TEST(Postcard, HoldsTheViewAsABookmarkToCopy)
     const std::string text = serializePostcard(card);
     EXPECT_NE(text.find("# [[bookmarks]]\n# name = \"mine\"\n"), std::string::npos);
     EXPECT_NE(text.find("# along_m = -160.0\n"), std::string::npos);
+}
+
+TEST(Postcard, AnOlderOneHasTheGustsWhereTheyWere)
+{
+    // Before the gusts' way was added up it was the wind at the time by the seconds gone by.
+    std::string       text = serializePostcard(sample());
+    const std::size_t line = text.find("gust_drift_m");
+    ASSERT_NE(line, std::string::npos);
+    text.erase(line, text.find('\n', line) + 1 - line);
+    const auto read = parsePostcard(text);
+    ASSERT_TRUE(read.has_value()) << read.error().describe();
+    EXPECT_NEAR(read->gustDriftM, 3.0 * sample().animationSeconds, 1e-9);
 }
 
 TEST(Postcard, SaysWhatIsWrongWithAFile)

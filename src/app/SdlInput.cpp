@@ -223,6 +223,7 @@ InputFrame SdlInput::poll(ImGuiLayer& imgui, double seconds)
         frame.move.right   = axis(keys, SDL_SCANCODE_D, SDL_SCANCODE_A);
         frame.move.up      = axis(keys, SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL);
         frame.move.jump    = keys[SDL_SCANCODE_SPACE];
+        frame.move.crouch  = keys[SDL_SCANCODE_LCTRL];
         frame.roll         = axis(keys, SDL_SCANCODE_E, SDL_SCANCODE_Q);
         frame.move.fast    = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
     }

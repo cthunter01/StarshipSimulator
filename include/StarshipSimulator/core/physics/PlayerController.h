@@ -28,6 +28,7 @@ struct MoveIntent
     double up      = 0.0;  // -1..1, fly mode and zero-g manoeuvring
     bool   fast    = false;
     bool   jump    = false;
+    bool   crouch  = false;  // on foot
 };
 
 struct PlayerSettings
@@ -36,7 +37,10 @@ struct PlayerSettings
     double runSpeed       = 5.0;    // m/s
     double flySpeed       = 60.0;   // m/s, adjustable with the mouse wheel
     double fastMultiplier = 10.0;   // fly speed multiplier while "fast" is held
-    double eyeHeight      = 1.7;    // m
+    double eyeHeight      = 1.7;    // m, standing: PlayerController::eyeHeight() is as it is now
+    double crouchHeight   = 0.6;    // m, the eye's with "crouch" held: beside a stone, by a rail
+    double crouchSpeed    = 0.7;    // m/s, shuffling along down there
+    double crouchTime     = 0.15;   // s, how quickly one gets down and up again
     double jumpSpeed      = 3.5;    // m/s
     double maxSlopeDeg    = 38.0;   // steeper ground cannot be walked up
     double stepDown       = 0.8;    // m of drop followed while walking before becoming airborne
@@ -78,8 +82,14 @@ public:
         grounded_ = false;
     }
     void setLocomotion(Locomotion locomotion);
+    /// Says that the eye, where it has been put, is only this high above the feet. Flying it stays
+    /// so until it is moved, then comes up to where a whole body has room; on foot one stands up.
+    void setLowEye(double eyeHeight);
 
     [[nodiscard]] const Vec3d& eyePosition() const { return eye_; }
+    /// How high the eye is above the feet: less than settings.eyeHeight while crouched.
+    [[nodiscard]] double       eyeHeight() const { return settings.eyeHeight - lowered_; }
+    [[nodiscard]] Vec3d        feetPosition() const;
     [[nodiscard]] const Vec3d& velocity() const { return velocity_; }
     [[nodiscard]] Locomotion   locomotion() const { return locomotion_; }
     [[nodiscard]] bool         grounded() const { return grounded_; }
@@ -99,6 +109,8 @@ public:
     PlayerSettings settings;
 
 private:
+    /// Gets down or up a little, with the feet where they are.
+    void easeCrouch(const MoveIntent& intent, const HabitatGeometry& geometry, double dt);
     void stepWalking(const MoveIntent& intent, const LookRig& look, const HabitatGeometry& geometry,
                      double dt);
     void stepAirborne(const MoveIntent& intent, const LookRig& look,
@@ -121,6 +133,7 @@ private:
     Vec3d                              viewUp_{1.0, 0.0, 0.0};
     Locomotion                         locomotion_ = Locomotion::WALK;
     bool                               grounded_   = false;
+    double                             lowered_    = 0.0;  // the eye, from standing height (m)
     WingState                          wings_;
     CharacterMover*                    mover_ = nullptr;
     std::shared_ptr<const TerrainGrid> terrain_;

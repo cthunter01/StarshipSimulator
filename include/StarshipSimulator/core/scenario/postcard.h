@@ -50,6 +50,7 @@ struct Postcard
     astro::SimTime time;
     double         animationSeconds = 0.0;  // the wind, the water, the train, the birds, the people
     double         spinPhaseRad     = 0.0;
+    double         gustDriftM       = 0.0;  // how far the wind has carried the gusts (gusts.h)
     double         cloudDriftM      = 0.0;
     double         cloudTurnRad     = 0.0;
     float          mirrorAngleDeg   = 45.0F;

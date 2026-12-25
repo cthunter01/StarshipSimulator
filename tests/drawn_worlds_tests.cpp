@@ -228,6 +228,37 @@ TEST_P(DrawnWorld, ItsTownsAreLevelWhereTheFloorIsNot)
     }
 }
 
+TEST_P(DrawnWorld, ABenchmarkFindsTheWatersEdgeByTheShore)
+{
+    const World&           w        = world();
+    const Bookmark&        shore    = w.mark("shore");
+    const LandBand&        band     = w.bandOf(shore);
+    const HabitatGeometry& geometry = w.geometry;
+    const auto             builtOn  = [&](const SurfaceSpot& spot) {
+        return nearTrack(w.lines, spot.z, spot.theta, 12.0);
+    };
+    const auto edge =
+        watersEdgeNear(geometry, w.grid, band, Vec2d(shore.acrossM, shore.alongM), builtOn);
+    ASSERT_TRUE(edge.has_value());
+    EXPECT_LT(edge->awayM, 60.0);
+    EXPECT_FALSE(builtOn(edge->spot));
+    // Dry feet, and a couple of steps out along the way it looks, wet ones: the ground as drawn.
+    const auto depth = [&](const Vec3d& p) {
+        const double theta = HabitatGeometry::angleOf(p);
+        return geometry.waterLevelAt(p.z) - w.grid.groundHeight(p.z, theta);
+    };
+    const Vec3d here = geometry.surfacePoint(edge->spot.z, edge->spot.theta);
+    EXPECT_LT(depth(here), 0.0);
+    EXPECT_GT(depth(here), -0.6) << "low, by the water";
+    EXPECT_GT(depth(here + (edge->outward * 1.5)), 0.0);
+    EXPECT_NEAR(glm::length(edge->outward), 1.0, 1e-9);
+    EXPECT_NEAR(glm::dot(edge->outward, HabitatGeometry::localUp(here)), 0.0, 1e-9);
+    // With everything built on there is no such place.
+    EXPECT_FALSE(watersEdgeNear(geometry, w.grid, band, Vec2d(shore.acrossM, shore.alongM),
+                                [](const SurfaceSpot&) { return true; })
+                     .has_value());
+}
+
 TEST_P(DrawnWorld, ABenchmarkFindsATrainAsItPassesTheShore)
 {
     const SurfaceSpot     shore = world().spotOf(world().mark("shore"));

@@ -2,12 +2,16 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "StarshipSimulator/core/habitat/HabitatGeometry.h"
+#include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/math.h"
+#include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/transit.h"
 
 // Short walks for measuring frame times. A route takes the same number of frames whatever the
@@ -23,12 +27,16 @@ struct RouteLeg
     std::string              name;
     std::vector<std::string> bookmarks;  // where to stand: the first of these the habitat has
     double                   seconds = 5.0;
-    std::optional<double>    aboveM;  // the eye's height over the ground there (default: standing)
-    bool                     followTrain = false;  // timed so that it passes, and watching it go by
-    double                   trainAtS    = 0.0;    // how far into the leg it is nearest
-    // Otherwise the view turns this far from the bookmark's own heading, and tilts from one pitch
-    // to another (unset: the bookmark's).
-    double                turnDeg = 0.0;
+    // Goes on from there to the nearest edge of the water (watersEdgeNear), and looks out over it.
+    bool                  atWater = false;
+    std::optional<double> aboveM;  // the eye's height over the ground there (default: standing)
+    bool                  followTrain = false;  // timed so that it passes, and watching it go by
+    double                trainAtS    = 0.0;    // how far into the leg it is nearest
+    // Otherwise the view turns from so far off the bookmark's own heading, or the straight way out
+    // over the water, to so far off it, and tilts from one pitch to another (unset: the
+    // bookmark's).
+    double                turnFromDeg = 0.0;
+    double                turnDeg     = 0.0;
     std::optional<double> pitchFromDeg;
     std::optional<double> pitchToDeg;
 };
@@ -62,6 +70,20 @@ struct RouteMoment
 
 /// Nothing once the route is done.
 [[nodiscard]] std::optional<RouteMoment> routeAt(const BenchmarkRoute& route, int frame);
+
+/// A place to stand with the water at one's feet.
+struct WatersEdge
+{
+    SurfaceSpot spot;          // on the dry side of the edge
+    Vec3d       outward{0.0};  // level, one long: the shortest way to the water and on over it
+    double      awayM = 0.0;   // how far it is from where the search began
+};
+/// The nearest edge of a river or a lake to a place on a band's plan, by the ground as it is drawn;
+/// nothing where there is no water within a short walk. `builtOn` says where something stands, a
+/// viaduct's pier or a boathouse: not there.
+[[nodiscard]] std::optional<WatersEdge> watersEdgeNear(
+    const HabitatGeometry& geometry, const TerrainGrid& terrain, const LandBand& band,
+    const Vec2d& from, const std::function<bool(const SurfaceSpot&)>& builtOn);
 
 /// When the middle of a train next comes nearest to a place, at or after `fromS` on the clock
 /// tramsAt goes by (s), and which one. Nothing where no train runs.

@@ -55,6 +55,7 @@
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/cloud_deck.h"
 #include "StarshipSimulator/core/habitat/day_schedule.h"
+#include "StarshipSimulator/core/habitat/gusts.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/habitat/metrics.h"
@@ -564,7 +565,8 @@ Application::Application(AppOptions options)
     simTime_ = options_.startTime.value_or(scenario_.sky.start);
     hudSettings_.fieldOfViewDeg =
         static_cast<float>(options_.fieldOfViewDeg.value_or(kNormalFovDeg));
-    hudSettings_.lightQuality = LightQuality::forLevel(options_.quality);
+    hudSettings_.lightQuality =
+        LightQuality::forLevel(options_.quality.value_or(QualityLevel::STANDARD));
     loadDraft(editor_, scenario_);
     refreshScenarioList();
     for (const std::string& panel : options_.panels)
@@ -645,9 +647,10 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     {
         throw std::runtime_error("the habitat's terrain was not generated");
     }
-    photo_.reset();  // what it would have put back is gone
-    hudSettings_.photoMode = false;
-    auto gpuWorld          = std::make_unique<GpuWorld>(device_.get(), world.meshes);
+    // Out of photo mode while the world it goes back to is still here: with it go the body on foot,
+    // the height of the eyes, the lens and the look of things as they were.
+    leavePhotoMode();
+    auto gpuWorld = std::make_unique<GpuWorld>(device_.get(), world.meshes);
     auto gpuLandscape =
         std::make_unique<GpuLandscape>(device_.get(), *world.terrain, std::move(*world.lod));
     gpuLandscape->setViaducts(device_.get(), gpu::imageViaducts(world.tramLines));
@@ -675,8 +678,8 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     gpuSettlements_              = std::move(gpuSettlements);
     gpuTransit_                  = std::move(gpuTransit);
     tramLines_                   = std::move(world.tramLines);
-    animationSeconds_            = 0.0;  // a visit begins: timetables may be set by it
-    terrain_                     = std::move(world.terrain);
+    setVisitSeconds(0.0);  // a visit begins: timetables may be set by it
+    terrain_     = std::move(world.terrain);
     settlements_ = std::make_shared<const Settlements>(std::move(world.settlements));
     physics_     = std::move(world.physics);
     player_.setMover(&physics_->character());
@@ -724,6 +727,7 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     {
         player_.teleport(eye);  // the next step keeps it inside the new habitat
     }
+    scenarioIsHere_ = true;
 }
 
 void Application::startGeneration(const HabitatSpec& spec, bool placeAtStartPoint)
@@ -770,8 +774,9 @@ void Application::loadScenarioFile(const std::filesystem::path& path)
         status_ = loaded.error().describe();
         return;
     }
-    scenario_    = std::move(*loaded);
-    habitatFile_ = path;
+    scenario_       = std::move(*loaded);
+    habitatFile_    = path;
+    scenarioIsHere_ = false;
     loadDraft(editor_, scenario_);
     hudSettings_.mirrorAngleDeg = static_cast<float>(scenario_.habitat.mirrors.openingAngleDeg);
     hudSettings_.followSchedule = scenario_.day.enabled;
@@ -810,7 +815,8 @@ void Application::buildDraft()
 {
     const astro::SimTime wasStarting = scenario_.sky.start;
     const std::string    title(editor_.saveName.data());
-    scenario_ = editor_.draft;
+    scenario_       = editor_.draft;
+    scenarioIsHere_ = false;
     habitatFile_.reset();
     scenario_.title             = title.empty() ? editor_.draft.title : title;
     scenario_.description       = std::string(editor_.description.data());
@@ -1145,6 +1151,7 @@ void Application::applyBookmark(const Bookmark& mark)
         flyTo(
             stand + (HabitatGeometry::localUp(stand) * (mark.aboveM - player_.settings.eyeHeight)),
             bandYaw(mark.headingDeg), mark.pitchDeg);
+        player_.setLowEye(mark.aboveM);
     }
     // What the command line asked for stands.
     if (!options_.fieldOfViewDeg)
@@ -1163,7 +1170,7 @@ void Application::applyBookmark(const Bookmark& mark)
     }
     if (mark.visitS)
     {
-        animationSeconds_ = *mark.visitS;
+        setVisitSeconds(*mark.visitS);
     }
     status_ = mark.caption;
     say(mark.caption);
@@ -1711,6 +1718,14 @@ void Application::updateWeather(double realSeconds)
     // The clouds blow with the wind in real time, like the spin: the sky is not a clock.
     blowClouds(cloudSettings_, *geometry_, scenario_.climate, weather_, animationSeconds_,
                realSeconds);
+    gustDriftM_ = blowGusts(gustDriftM_, weather_.windAlongMS, realSeconds);
+}
+
+void Application::setVisitSeconds(double seconds)
+{
+    animationSeconds_ = seconds;
+    // The wind the slider shows is the one that blows, held or not.
+    gustDriftM_ = blowGusts(0.0, static_cast<double>(hudSettings_.windSpeedMS), seconds);
 }
 
 audio::SoundMix Application::soundMix() const
@@ -2159,8 +2174,8 @@ void Application::startJourney(double seconds)
     }
     journey_.emplace(end(from, scenario_.journey->fromLandmark),
                      end(to, scenario_.journey->toLandmark), JourneyPace{}, tube);
-    journeySeconds_   = seconds;
-    animationSeconds_ = seconds;  // the train is on its way as the journey begins
+    journeySeconds_ = seconds;
+    setVisitSeconds(seconds);  // the train is on its way as the journey begins
     stepJourney(0.0);
 }
 
@@ -2259,6 +2274,11 @@ void Application::stepTour(double realSeconds)
 
 glm::uvec2 Application::windowSize() const
 {
+    if (photo_ && photo_->taking)
+    {
+        // However the window is pulled about meanwhile, every exposure has the size of the first.
+        return photo_->taking->size;
+    }
     // Captures and benchmarks come out at the size asked for, whatever the compositor made of the
     // window. (The HUD is laid out for the window, so a picture with the HUD keeps its size.)
     if ((options_.capturePath || options_.benchmark) && options_.windowSize && !options_.captureUi)
@@ -2388,7 +2408,7 @@ Camera Application::camera() const
         {
             // Each exposure looks through another part of every pixel.
             const PictureTaking& taking = *photo_->taking;
-            const Vec2d          size   = Vec2d(windowSize() * static_cast<unsigned>(taking.scale));
+            const Vec2d          size   = Vec2d(taking.size * static_cast<unsigned>(taking.scale));
             camera.lensShift = taking.offsets.at(taking.next) * 2.0 / glm::max(size, Vec2d(1.0));
         }
     }
@@ -2655,14 +2675,15 @@ void Application::simulate(const MoveIntent& intent, double realSeconds)
     physics_->setTrams(seat_ ? std::span<const Tram>{} : trams_, player_.eyePosition());
     for (int step = 0; step < steps; ++step)
     {
-        if (!photo_)  // else the camera has moved already (movePhotoCamera)
+        // In photo mode the camera has moved already (movePhotoCamera), and on a benchmark's route
+        // it is held where the leg put it, lower than a body could stand.
+        if (!photo_ && !route_)
         {
             followUp();
             player_.step(intent, look_, *geometry_, dt);
         }
-        spinPhase_      = std::fmod(spinPhase_ + (geometry_->omega() * dt), 2.0 * kPi);
-        const Vec3d eye = player_.eyePosition();
-        physics_->step(dt, eye - (HabitatGeometry::localUp(eye) * player_.settings.eyeHeight));
+        spinPhase_ = std::fmod(spinPhase_ + (geometry_->omega() * dt), 2.0 * kPi);
+        physics_->step(dt, player_.feetPosition());
     }
 }
 
@@ -2836,8 +2857,10 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         takePicture(*frameOptions.screenshot, captureNow);
         frameOptions.screenshot.reset();
     }
-    // Photo mode holds a long exposure and takes the picture larger than the window.
-    frameOptions.trails      = hudSettings_.photoMode && hudSettings_.trails;
+    const bool ofTaking = photo_ && photo_->taking;
+    // Photo mode holds a long exposure and takes the picture larger than the window. Never both at
+    // once: exposures laid over each other must each be the scene, not the brightest it has been.
+    frameOptions.trails      = hudSettings_.photoMode && hudSettings_.trails && !ofTaking;
     frameOptions.trailsReset = hudSettings_.trailsReset;
     if (frameOptions.trails && photo_)
     {
@@ -2856,9 +2879,9 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
     {
         frameOptions.captureScale = static_cast<std::uint32_t>(*options_.captureScale);
     }
-    const bool ofTaking  = photo_ && photo_->taking;
-    const bool byCapture = captureNow || (ofTaking && photo_->taking->byCapture);
-    int        exposures = 1;
+    const bool       byCapture   = captureNow || (ofTaking && photo_->taking->byCapture);
+    const glm::uvec2 pictureSize = windowSize();
+    int              exposures   = 1;
     if (ofTaking)
     {
         PictureTaking& taking     = *photo_->taking;
@@ -2870,10 +2893,11 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
             frameOptions.screenshot = taking.path;
         }
     }
-    if ((options_.capturePath || options_.benchmark) && options_.windowSize && !options_.captureUi)
+    if (ofTaking || ((options_.capturePath || options_.benchmark) && options_.windowSize &&
+                     !options_.captureUi))
     {
-        frameOptions.sceneWidth  = windowSize().x;
-        frameOptions.sceneHeight = windowSize().y;
+        frameOptions.sceneWidth  = pictureSize.x;
+        frameOptions.sceneHeight = pictureSize.y;
     }
 
     gpu::LightingSettings lighting;
@@ -2932,7 +2956,7 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         .peoplePoses = peoplePoses_,
         .transit     = gpuTransit_.get(),
         .trams       = trams_,
-        .coverTuning = {.windMS = std::clamp(weather_.windAlongMS, 1.5, 12.0)},
+        .coverTuning = {.windMS = gustWindMS(weather_.windAlongMS)},
         .habitat     = habitat,
         .clouds      = gpu::makeCloudUniforms(
             weather_, cloudSettings_,
@@ -2950,6 +2974,7 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         .eye      = eyeSettings(),
         .grade    = hudSettings_.grade,
         .animationSeconds = animationSeconds_,
+        .gustDriftM       = gustDriftM_,
         .localHour        = astro::hourOfDay(simTime_, scenario_.sky.utcOffsetHours),
         .geometry         = geometry_.get(),
         .shadowLight      = gpu::shadowLight(*geometry_, mirrorAngle(), player_.eyePosition()),
@@ -2983,8 +3008,8 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         // Every photograph can be gone back to; a plain --capture is only a picture.
         if (photo_ || !byCapture)
         {
-            writePostcard(result.screenshot->value(), static_cast<int>(frameOptions.captureScale),
-                          exposures);
+            writePostcard(result.screenshot->value(), pictureSize,
+                          static_cast<int>(frameOptions.captureScale), exposures);
         }
     }
     else
@@ -3113,6 +3138,8 @@ int Application::run()
         imgui_.beginFrame();
         const HudActions actions = drawUi();
         ImDrawData*      ui      = imgui_.endFrame();
+        // The press that stops a picture half way must not begin the next one.
+        const bool shutterWasOpen = photo_ && photo_->taking;
         applyInput(input, actions);
         simulate(benchmark_ || route_ ? MoveIntent{} : input.move, realSeconds);
         advanceClock(realSeconds);
@@ -3130,7 +3157,8 @@ int Application::run()
         stepTour(realSeconds);
         stepJourney(realSeconds);
 
-        if (const auto exitCode = render(frame, input.screenshot || actions.screenshot, ui))
+        const bool wanted = (input.screenshot || actions.screenshot) && !shutterWasOpen;
+        if (const auto exitCode = render(frame, wanted, ui))
         {
             return *exitCode;
         }

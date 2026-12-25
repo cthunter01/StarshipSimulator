@@ -10,6 +10,7 @@
 
 #include "StarshipSimulator/core/astro/astro_time.h"
 #include "StarshipSimulator/core/habitat/day_schedule.h"
+#include "StarshipSimulator/core/habitat/gusts.h"
 
 namespace
 {
@@ -194,6 +195,29 @@ TEST(Weather, ClimatesAreChecked)
     EXPECT_FALSE(validClimate(ClimateSpec{.cloudiness = 1.4}));
     EXPECT_FALSE(validClimate(ClimateSpec{.raininess = -0.2}));
     EXPECT_FALSE(validClimate(ClimateSpec{.yearDays = 0.0}));
+}
+
+TEST(Gusts, AreCarriedStepByStepHoweverTheWindChanges)
+{
+    // A quarter of an hour into a visit the wind freshens a little from one frame to the next: the
+    // pattern goes on from where it is, a frame's way and no more.
+    constexpr double kFrameS = 1.0 / 60.0;
+    double           drift   = 0.0;
+    for (int frame = 0; frame < 15 * 60 * 60; ++frame)
+    {
+        const double wind   = 4.0 + (2.0 * std::sin(frame * 0.01));
+        const double before = drift;
+        drift               = blowGusts(drift, wind, kFrameS);
+        ASSERT_NEAR(drift - before, wind * kFrameS, 1e-9);
+    }
+    EXPECT_NEAR(drift, 3600.0, 10.0);  // by the wind there was on the way: 4 m/s, all in all
+    // Photo mode takes the moment back again.
+    EXPECT_NEAR(blowGusts(blowGusts(drift, 3.0, 60.0), 3.0, -60.0), drift, 1e-6);
+    // In a steady wind it is the wind by the time, which is what sets a view up the same each time.
+    EXPECT_NEAR(blowGusts(0.0, 3.0, 288.6), 865.8, 1e-9);
+    // It never stands quite still, and starts again before single precision runs out.
+    EXPECT_GT(blowGusts(0.0, 0.0, 1.0), 1.0);
+    EXPECT_LT(blowGusts(kGustLapM - 1.0, 12.0, 1.0), 12.0);
 }
 
 }  // namespace

@@ -89,6 +89,9 @@ TEST(BenchmarkRoute, IsTheSamePicturesEveryTime)
             EXPECT_DOUBLE_EQ(moment->turnDeg, route->legs[leg].turnDeg);
         }
     }
+    // One of its places is down at the water, lower than anyone stands.
+    EXPECT_TRUE(std::ranges::any_of(
+        route->legs, [](const RouteLeg& low) { return low.atWater && low.aboveM < 1.0; }));
     EXPECT_EQ(arrivals, static_cast<int>(route->legs.size()));
     EXPECT_EQ(measured, route->measuredFrames());
     EXPECT_FALSE(routeAt(*route, route->frames()).has_value());

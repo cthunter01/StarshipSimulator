@@ -164,7 +164,9 @@ TEST(AppOptions, SequencePicturesAreNumbered)
 TEST(AppOptions, LighterForSlowerMachines)
 {
     EXPECT_EQ(parse({"--lighter"})->quality, QualityLevel::LIGHTER);
-    EXPECT_EQ(parse({})->quality, QualityLevel::STANDARD);
+    // Not the same as asking for the standard one: a postcard has its own, unless told otherwise.
+    EXPECT_FALSE(parse({})->quality.has_value());
+    EXPECT_EQ(parse({"--quality", "standard"})->quality, QualityLevel::STANDARD);
 }
 
 TEST(AppOptions, QualityHasThreeNamedLevels)

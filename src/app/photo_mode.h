@@ -32,6 +32,7 @@ struct BeforePhoto
     astro::SimTime             simTime;
     double                     spinPhase        = 0.0;
     double                     animationSeconds = 0.0;
+    double                     gustDriftM       = 0.0;
     gpu::CloudSettings         clouds;
     HudSettings                hud;
     float                      normalFovDeg = 70.0F;
@@ -52,6 +53,7 @@ struct PictureTaking
     std::vector<Vec2d>    offsets;  // where in a pixel each looks
     std::size_t           next = 0;
     std::filesystem::path path;
+    glm::uvec2            size{0U};  // of the window when it began
     int                   scale = 1;
     bool byCapture              = false;  // asked for on the command line: then the program ends
 };

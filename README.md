@@ -113,7 +113,8 @@ cmake --workflow --preset dev-msvc     # configure + build + test, MSVC Debug
 Controls: click the view to capture the mouse (Esc releases it). J sets off on the habitat's guided crossing and
 1 to 9 go to its bookmarked views, where it has them (every habitat that comes with the program does). T takes a seat on the train and gets off
 again. WASD to move, Shift to run, Space to jump
-(walk), rise (fly) or flap (wings), Ctrl to descend, F toggles walking/flying, V straps on a pair of wings,
+(walk), rise (fly) or flap (wings), Ctrl held to crouch (walk) or descend (fly), F toggles walking/flying, V straps
+on a pair of wings,
 K opens the almanac (what this place is, in numbers), F2 is photo mode (below),
 G throws a ball (its path is compared with the
 same throw on a planet), E kicks whatever is in front of you, C toggles comfort mode (no Coriolis force on you), mouse wheel sets fly speed, Tab opens
@@ -134,7 +135,8 @@ hides) sets it going. F2 again puts you back where you were, at the time it was,
 
 Beside every such picture is a postcard, a small `.toml` file with the habitat, the place, the lens, the light
 and the moment. `StarshipSimulator --postcard FILE.toml` goes back there in photo mode; with `--capture` as well
-it takes the picture again.
+it takes the picture again. `--time`, `--fov`, `--weather`, `--mirror`, `--quality` and `--size` given with it
+change just that: the same picture at dusk, or a laptop's in high detail.
 
 Useful options (`--help` lists all):
 ```sh
@@ -167,7 +169,9 @@ StarshipSimulator --postcard picture.toml             # back to where a photogra
 ```
 
 `--route up_close` is the one to compare machines, settings and changes with: about 20 seconds along the same
-600 or so frames every time, at 1920x1080 in Kalpana One and not held to the display. It prints the median, 95th
+600 or so frames every time, at 1920x1080 in Kalpana One and not held to the display. A train goes by, then the
+camera is down at the water's edge (found from the ground, so it is there in every habitat), half a metre up, and
+last it looks up at the land overhead. It prints the median, 95th
 and 99th percentile frame times of each part and of the whole, the graphics card, the resolution and the
 quality, whether anything held the frames back, and the graphics memory where `nvidia-smi` can say. Add
 `--quality`, `--size` or `--scenario` to measure something else, and have no other copy running.

@@ -13,7 +13,8 @@ layout(std140, set = UNIFORM_SET, binding = 0) uniform Frame
     vec4 cameraPosition;         // xyz: camera in the habitat frame, w: near plane (m)
     vec4 viewport;               // xy: size in pixels, zw: 1 / size
     vec4 time;                   // x: seconds for animation, wraps every hour, y: time of day (s),
-                                 // z: how much detail to draw: 0 lighter, 1 standard, 2 high
+                                 // z: how much detail to draw: 0 lighter, 1 standard, 2 high,
+                                 // w: how far the wind has carried the gusts so far (m)
 }
 frame;
 
