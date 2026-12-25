@@ -398,8 +398,8 @@ void addFlowers(PlantBuilder& plant, SplitMix64& random, std::uint32_t variant,
                 std::uint32_t detail)
 {
     const bool   fine  = detail == 0;
-    const double fat   = detail == 0 ? 1.0 : 2.0;
     const bool   seeds = variant == 4;
+    const double fat   = detail == 0 ? 1.0 : (seeds ? 1.35 : 2.0);
     const int    stems = seeds ? 5 : (variant == 5 ? 1 : 3);
     for (int s = 0; s < stems; ++s)
     {
@@ -413,7 +413,7 @@ void addFlowers(PlantBuilder& plant, SplitMix64& random, std::uint32_t variant,
                          .lean   = lean,
                          .droop  = droop,
                          .length = length};
-        const double thick = (variant == 5 ? 0.0058 : 0.0036) * fat;
+        const double thick = (variant == 5 ? 0.0058 : (seeds ? 0.0024 : 0.0036)) * fat;
         plant.stem(arc, thick, thick * 0.6, fine ? 4 : 2, fine, cover_material::kStem);
         const Vec3d  top  = arc.at(1.0);
         const Vec3d  axis = arc.tangent(1.0);

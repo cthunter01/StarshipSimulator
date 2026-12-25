@@ -48,7 +48,9 @@ float sunFlecks(vec3 at, float own, float reached, float distance)
 
 void main()
 {
-    vec4  texel    = texture(leafAtlas, inUv);
+    // Farther off a little blurred: leaves smaller than a pixel or two crawl against the sky if they
+    // are sharp.
+    vec4  texel    = texture(leafAtlas, inUv, 0.8 * smoothstep(12.0, 35.0, length(inCameraRelative)));
     // The edge of a leaf falls where alpha crosses a half; sharpen it to about a pixel.
     float coverage = clamp((texel.a - 0.5) / max(fwidth(texel.a), 0.06) + 0.5, 0.0, 1.0);
     // Seen along its edge a card would be a bright line: thin it out before that.

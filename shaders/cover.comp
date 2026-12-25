@@ -187,7 +187,7 @@ Growth growthAt(int kind, int variant, CoverSpot spot, vec3 pick)
         // Each kind has its own patches; feet and shade keep them away.
         float here = valueNoise(spot.uv / 5.5 + float(variant) * 17.3) + 0.35 * (valueNoise(spot.uv / 1.4 + float(variant) * 5.1) - 0.5);
         float rare = variant == 4 ? 0.36 : (variant == 1 ? 0.52 : (variant == 5 ? 0.70 : 0.60));
-        g.chance   = smoothstep(rare, rare + 0.22, here) * (variant == 4 ? 0.9 : (variant == 5 ? 0.3 : 0.55));
+        g.chance   = smoothstep(rare, rare + 0.22, here) * (variant == 4 ? 0.55 : (variant == 5 ? 0.3 : 0.55));
         g.chance *= smoothstep(-0.2, 1.0, -beach) * smoothstep(0.35, 1.6, path) * (1.0 - 0.9 * woods);
         const float TALL[6] = float[](0.46, 0.38, 0.48, 0.30, 0.62, 0.86);
         g.height = TALL[variant] * mix(0.75, 1.15, pick.y);

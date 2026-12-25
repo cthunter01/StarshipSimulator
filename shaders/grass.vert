@@ -128,7 +128,9 @@ void main()
     // is painted with, and it goes over into that before it goes.
     vec3  ground = tuft.ground;
     float far    = tuft.far;
-    vec3  albedo = ground * tuftTint * mix(0.78, 1.26, b.y);
+    // Blades a pixel wide that differ as much as those at one's feet would crawl as one walks.
+    float calm   = 1.0 - 0.65 * smoothstep(5.0, 20.0, tuft.distance);
+    vec3  albedo = ground * tuftTint * mix(1.0, mix(0.78, 1.26, b.y), calm);
     float dry    = stalk ? 0.70 : (clover ? 0.0 : 0.70 * step(0.86, b.x) * smoothstep(0.35, 0.9, t));
     albedo       = mix(albedo, STRAW * (1.0 - 0.3 * habitat.weather.z) * mix(0.8, 1.15, a.z), dry);
     if (clover)
@@ -141,17 +143,17 @@ void main()
         albedo = mix(ground * vec3(1.15, 1.02, 0.95), mix(vec3(0.160, 0.120, 0.078), vec3(0.138, 0.092, 0.084), step(0.55, b.x)),
                      smoothstep(0.55, 0.75, t));
     }
-    albedo *= mix(0.80, 1.16, t);
+    albedo *= mix(1.0, mix(0.80, 1.16, t), calm);
     albedo = mix(albedo, ground, far * 0.92);
 
     float above = high / max(height, 0.05);
-    float open  = mix(0.36, 1.0, smoothstep(0.0, 0.80, above));
+    float open  = mix(mix(0.62, 0.36, calm), 1.0, smoothstep(0.0, 0.80, above));
 
     outNormal         = normalize(cross(across, tangent) + across * side * 0.55);
     outCameraRelative = relative;
     outAlbedo         = albedo;
     outLeaf           = vec4(mix(open, 1.0, far), stalk ? 0.25 : 1.0, mix(0.35, 1.0, habitat.weather.z) * (1.0 - far),
-                             mix(0.42, 1.0, far));
+                             mix(mix(0.62, 0.42, calm), 1.0, far));
     outSun            = tuft.sun;
     outTowardSun      = tuft.towardSun;
     outFill           = tuft.fill;
