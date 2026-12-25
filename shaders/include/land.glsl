@@ -218,7 +218,7 @@ vec3 stoneSkin(Stones s, float size, float footprint)
     float broad  = valueNoise(s.on * 2.6 + 31.0 * s.pick);
     float middle = mix(0.5, valueNoise(s.on * 9.0 + 57.0 * s.grey), detail(footprint, 0.11 * size));
     float speck  = mix(0.5, valueNoise(s.on * size * 420.0), detail(footprint, 0.0024));
-    albedo *= (0.66 + 0.40 * broad + 0.26 * middle) * (0.88 + 0.24 * speck);
+    albedo *= (0.66 + 0.40 * broad + 0.26 * middle) * (0.80 + 0.40 * speck);
     float band   = abs(fract(s.on.x * 1.7 + 0.6 * s.on.y + 0.5 * broad + s.grey) - 0.5);
     float vein   = step(0.86, fract(s.pick * 23.0)) * (1.0 - smoothstep(0.02, 0.05, band)) * detail(footprint, 0.14 * size);
     return mix(albedo, vec3(0.38, 0.37, 0.34), 0.55 * vein);
@@ -263,6 +263,12 @@ void stony(vec2 uv, vec3 p, float footprint, vec4 many, inout Ground ground)
         if (cover > 0.0)
         {
             color += cover * stoneSkin(s, size, footprint);
+            if (i < 2)
+            {
+                // The big ones are not polished: dented, and rough to the touch.
+                s.slope += 0.085 * detail(footprint, 0.022) * gradientNoise(s.on * size / 0.026).yz +
+                           0.105 * detail(footprint, 0.0055) * gradientNoise(s.on * size / 0.0066 + 9.0).yz;
+            }
             slope += cover * s.slope;
             open += cover * mix(1.0, s.open, fine) * shut;
             left -= cover;
@@ -398,6 +404,46 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     return ground;
 }
 
+// Where the water has left cobbles in drifts, 0 .. 1: how much of a spot they may cover.
+float cobbleDrifts(vec2 uv)
+{
+    float drifts = 0.55 * valueNoise(uv / 2.7 + 9.0) + 0.45 * valueNoise(uv / 9.0 + 71.0);
+    return 0.62 * smoothstep(0.42, 0.66, drifts);
+}
+
+// Twigs, stalks and scraps of bark that the water has left behind: x: how much of the pixel one
+// covers, y: which, 0 .. 1, z: how much light reaches the ground beside it.
+vec3 scraps(vec2 uv, float size, float many, float footprint)
+{
+    vec2 p    = uv / size;
+    vec2 from = floor(p - 0.5);
+    vec3 seen = vec3(0.0, 0.0, 1.0);
+    for (int k = 0; k < 4; ++k)
+    {
+        vec2 cell = from + vec2(float(k & 1), float(k >> 1));
+        vec4 a;
+        vec4 b;
+        cellRandom(cell + 517.0, a, b);
+        if (b.w >= many)
+        {
+            continue;
+        }
+        float turn  = PI * a.w;
+        vec2  axis  = vec2(cos(turn), sin(turn));
+        vec2  d     = p - (cell + 0.5 + 0.3 * (2.0 * a.xy - 1.0));
+        float on    = dot(axis, d);
+        float reach = mix(0.16, 0.56, a.z * a.z);
+        float bent  = axis.x * d.y - axis.y * d.x + 0.5 * (b.x - 0.5) * on * on;
+        float thick = mix(0.012, 0.035, b.y * b.y) * (1.0 - 0.5 * abs(on) / reach);
+        float gap   = max(abs(bent) - thick, abs(on) - reach) * size;
+        float cover = clamp(0.5 - gap / max(footprint, 1e-4), 0.0, 1.0) * min(1.0, 2.0 * thick * size / footprint);
+        seen.y      = cover > seen.x ? b.z : seen.y;
+        seen.x      = max(seen.x, cover);
+        seen.z *= 1.0 - 0.5 * exp(-max(gap, 0.0) / (0.05 * size));
+    }
+    return seen;
+}
+
 // Round a drawn lake: the stony beach, wet where the waves reach, the lake bed, and the gravel
 // path with puddles in its hollows. rough: the depth from the height map; shore as above.
 void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Ground ground)
@@ -413,7 +459,6 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         // Water sorts what it carries. The waves throw cobbles up in drifts and leave lines of grit
         // along the shore, parallel to it; silt settles where the water is deep or slack.
         float lines  = valueNoise(vec2(shore / 0.52 + 2.6 * valueNoise(uv / 3.7 + 4.0), 0.5));
-        float drifts = 0.55 * valueNoise(uv / 2.7 + 9.0) + 0.45 * valueNoise(uv / 9.0 + 71.0);
         float slack  = 0.60 * valueNoise(uv / 4.3 + 17.0) + 0.40 * valueNoise(uv / 1.35 + 3.0);
         float deep   = smoothstep(0.8, 3.0, depth);
         float under  = smoothstep(-0.02, 0.10, depth);
@@ -453,7 +498,7 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
             ground.albedo *= 1.0 + 0.16 * ripple * crest;
         }
 
-        vec4 many = vec4(0.62 * smoothstep(0.42, 0.66, drifts), mix(1.0, 0.62, smoothstep(0.55, 0.8, lines)),
+        vec4 many = vec4(cobbleDrifts(uv), mix(1.0, 0.62, smoothstep(0.55, 0.8, lines)),
                          mix(0.80, 1.0, lines), 0.95);
         many *= mix(vec4(1.0), vec4(0.16, 0.18, 0.45, 0.70), fine);
         many *= loose * (1.0 - 0.9 * deep);
@@ -463,6 +508,21 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         many *= smoothstep(0.80, 0.92, flat_);
         many.x *= 1.0 - 0.75 * earthy;
         stony(uv, p, footprint, many, ground);
+
+        // Along the lines the water has stood at, what it carried there.
+        float height = -depth;
+        float strand = smoothstep(0.02, 0.07, height) * (1.0 - smoothstep(0.16, 0.42, height)) * beach *
+                       smoothstep(0.46, 0.70, valueNoise(vec2(shore / 0.42 + 3.0 * valueNoise(uv / 5.1 + 11.0), 7.5)) * 0.7 + valueNoise(uv / 1.9 + 3.0) * 0.4);
+        if (strand > 0.0 && footprint < 0.02)
+        {
+            vec3 stalks   = scraps(uv, 0.135, 0.85 * strand, footprint);
+            vec3 bits     = scraps(uv + 5.0, 0.052, strand, footprint);
+            vec3 straw    = mix(vec3(0.052, 0.036, 0.022), vec3(0.205, 0.165, 0.098), stalks.y * stalks.y);
+            vec3 bark     = mix(vec3(0.040, 0.028, 0.018), vec3(0.150, 0.112, 0.062), bits.y);
+            ground.albedo = mix(mix(ground.albedo, bark, bits.x), straw, stalks.x);
+            ground.slope *= 1.0 - max(bits.x, stalks.x);
+            ground.shade *= mix(bits.z, 1.0, bits.x) * mix(stalks.z, 1.0, stalks.x);
+        }
 
         // What is always under water wears a brown and green slime, some of it more than the rest.
         // (Under water nothing shines, but it is as dark as when it has just come out.)
