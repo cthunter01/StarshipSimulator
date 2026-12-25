@@ -343,13 +343,19 @@ vec3 lineBoard(vec2 p, vec2 aa)
     const uint TEXT[11] = uint[](1u, BLANK, LETTER_R, LETTER_I, LETTER_N, LETTER_G, BLANK, LETTER_L, LETTER_I, LETTER_N, LETTER_E);
     vec2  grid   = vec2(68.0, 9.0);
     vec2  at     = vec2(p.x, 1.0 - p.y) * grid;
-    ivec2 dots   = ivec2(floor(at)) - ivec2(1, 1);
-    float on     = 0.0;
-    if (dots.x >= 0 && dots.x < 66)
-    {
-        on = dot_(TEXT[dots.x / 6], ivec2(dots.x % 6, dots.y));
-    }
     float pixel  = max(aa.x * grid.x, aa.y * grid.y);
+    // Dots smaller than a pixel run together into the shapes of the letters, instead of some of
+    // them being missed.
+    vec2  apart  = 0.27 * min(aa * grid, vec2(6.0, 4.0)) * smoothstep(0.4, 0.8, pixel);
+    float on     = 0.0;
+    for (int k = 0; k < 4; ++k)
+    {
+        ivec2 dots = ivec2(floor(at + apart * vec2(k % 2 == 0 ? -1.0 : 1.0, k < 2 ? -1.0 : 1.0))) - ivec2(1, 1);
+        if (dots.x >= 0 && dots.x < 66)
+        {
+            on += 0.25 * dot_(TEXT[dots.x / 6], ivec2(dots.x % 6, dots.y));
+        }
+    }
     float round_ = mix(1.0 - smoothstep(0.34, 0.46, length(fract(at) - 0.5)), 0.55, saturate(pixel * 1.6 - 0.4));
     float edge   = step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0);
     return vec3(1.0, 0.40, 0.045) * ((0.012 + 1.8 * on) * round_ * edge);
