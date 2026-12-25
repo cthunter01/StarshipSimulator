@@ -260,6 +260,10 @@ std::expected<void, std::string> applyValueOption(AppOptions& options, std::stri
     {
         options.scenarioPath = pathFromUtf8(value);
     }
+    else if (name == "--postcard")
+    {
+        options.postcardPath = pathFromUtf8(value);
+    }
     else if (name == "--view")
     {
         options.view = std::string(value);
@@ -338,9 +342,10 @@ bool takesValue(std::string_view name)
 {
     return name == "--size" || name == "--camera" || name == "--capture" ||
            name == "--capture-frames" || name == "--capture-scale" || name == "--capture-count" ||
-           name == "--capture-every" || name == "--scenario" || name == "--view" ||
-           name == "--mirror" || name == "--weather" || name == "--panel" || name == "--tour" ||
-           name == "--journey" || name == "--keys" || name == "--quality" || isSkyOption(name);
+           name == "--capture-every" || name == "--scenario" || name == "--postcard" ||
+           name == "--view" || name == "--mirror" || name == "--weather" || name == "--panel" ||
+           name == "--tour" || name == "--journey" || name == "--keys" || name == "--quality" ||
+           isSkyOption(name);
 }
 
 }  // namespace
@@ -453,6 +458,8 @@ Options:
                            street, rooftops, tram, lift, hub, endcap, ramp, sunward, axis,
                            overview, pole (a sphere's polar window), spoke (half way up
                            a torus's spoke)
+  --postcard FILE.toml     Go back to where a photograph was taken, and when: the file photo mode
+                           (F2) writes beside each picture. With --capture it takes it again
   --camera x,y,z,yaw,pitch Start at this eye position (m, habitat frame) and view (degrees)
   --mirror DEG             Hold the mirrors at this angle instead of following the day schedule:
                            45 = noon, 90 = sunset, over 90 = night

@@ -3,6 +3,7 @@ add_executable(StarshipSimulator
     Application.cpp
     hud.cpp
     main.cpp
+    photo_mode.cpp
     SdlInput.cpp
     sky_loader.cpp)
 target_link_libraries(StarshipSimulator

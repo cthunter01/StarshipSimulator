@@ -109,6 +109,8 @@ struct HudModel
     bool                       touring     = false;
     std::uint32_t              photoWidth  = 0;  // what a picture would come out at
     std::uint32_t              photoHeight = 0;
+    int                        photoTaken  = 0;  // exposures so far of the picture being taken
+    int                        photoOf     = 0;  // and how many it takes; 0: none is
     double                     cloudBaseM  = 0.0;
     double                     cloudTopM   = 0.0;
 };
@@ -144,11 +146,18 @@ struct HudSettings
     // How finely shadows are drawn, and how dark corners are.
     LightQuality lightQuality;
     // Photo mode: the HUD out of the way, and a long exposure to draw star trails with.
-    bool                 photoMode    = false;
-    bool                 trails       = false;
-    bool                 trailsReset  = false;  // cleared once the renderer has acted on it
-    int                  captureScale = 2;      // 1, 2, 3 or 4: how much bigger the picture is
-    bool                 showCredits  = false;
+    bool                 photoMode      = false;
+    bool                 trails         = false;
+    bool                 trailsReset    = false;  // cleared once the renderer has acted on it
+    int                  captureScale   = 2;      // 1, 2, 3 or 4: how much bigger the picture is
+    int                  photoExposures = 16;     // laid over each other for one picture
+    bool                 photoHold      = true;   // everything but the camera stands still
+    float                photoMomentS   = 0.0F;   // the held moment, moved forward or back (s)
+    float                photoRollDeg   = 0.0F;
+    float                photoSpeedMS   = 3.0F;   // of the camera
+    bool                 photoPanel     = true;   // the controls are showing
+    bool                 photoThirds    = false;  // lines to compose by
+    bool                 showCredits    = false;
     std::array<char, 32> dateText{};  // the "go to" date being typed
 };
 
@@ -180,6 +189,7 @@ struct HudActions
     bool                                 toggleWings      = false;
     bool                                 toggleAlmanac    = false;
     bool                                 screenshot       = false;
+    bool                                 leavePhoto       = false;
     std::optional<std::size_t>           startTour;  // which tour to set off on
     bool                                 stopTour       = false;
     bool                                 throwBall      = false;

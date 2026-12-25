@@ -50,6 +50,7 @@ struct AppOptions
     std::optional<WindowSize>            windowSize;
     std::optional<CameraPose>            camera;
     std::optional<std::filesystem::path> scenarioPath;    // default: the Island Three preset
+    std::optional<std::filesystem::path> postcardPath;    // a place and moment to go back to
     std::optional<std::string>           view;            // a named viewpoint, see appUsage()
     std::optional<double>                mirrorAngleDeg;  // fixed mirror angle (no day schedule)
     std::optional<astro::SimTime>        startTime;       // overrides the scenario's start
