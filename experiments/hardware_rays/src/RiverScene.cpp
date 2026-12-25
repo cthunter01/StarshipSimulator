@@ -135,8 +135,8 @@ CpuMesh RiverScene::groundMesh(bool fine) const
             mesh.vertices.push_back(
                 {.position = Vec3f(here - centre_),
                  .normal   = Vec3f(normal),
-                 .uv       = Vec2f(static_cast<float>(static_cast<double>(c) * layout.cellArcM),
-                                   static_cast<float>(layout.arc(static_cast<double>(r)))),
+                 .uv = Vec2f(static_cast<float>(static_cast<double>(c - middle) * layout.cellArcM),
+                             static_cast<float>(layout.arc(static_cast<double>(r)))),
                  .material = kGroundMaterial});
         }
     }

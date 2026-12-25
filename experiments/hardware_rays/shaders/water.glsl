@@ -33,7 +33,7 @@ vec3 waves(vec3 p, vec3 up, vec3 view, float px)
         float angle = 0.52 + (0.35 + 0.075 * float(i)) * (hash12(vec2(float(i), 2.3)) * 2.0 - 1.0) * 2.0;
         vec2  dir   = vec2(cos(angle), sin(angle));
         float k     = 2.0 * PI / length_;
-        float bend  = 5.5 * valueNoise(uv / (length_ * 3.1) + float(i) * 13.7);
+        float bend  = 5.5 * steadyNoise(uv / (length_ * 3.1) + float(i) * 13.7);
         float phase = k * dot(dir, uv) - sqrt(9.81 * k) * frame.time.x + bend;
         float seen  = k * (abs(dot(dir, ahead)) * along + abs(dir.x * ahead.y - dir.y * ahead.x) * px);
         slope += dir * (sqrt(2.0 * test.water.w / float(WAVES)) * exp(-0.30 * seen * seen) * cos(phase));

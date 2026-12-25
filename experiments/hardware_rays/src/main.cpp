@@ -44,15 +44,15 @@ struct Options
                                .acrossM    = -44.0,
                                .aboveM     = 1.7,
                                .headingDeg = 62.0,
-                               .pitchDeg   = -24.0,
-                               .fovDeg     = 36.0,
+                               .pitchDeg   = -16.0,
+                               .fovDeg     = 22.0,
                                .visitS     = 8.0};
     VkExtent2D            size{1920, 1080};
     double                localHour  = 9.0;
     double                exposure   = 1.0;
-    double                wind       = 0.0006;  // the waves' mean square slope
-    int                   cars       = 0;       // to a train; 0: as the habitat's file has it
-    int                   frames     = 300;     // timed, for each way of doing it
+    double                wind       = 0.00015;  // the waves' mean square slope
+    int                   cars       = 0;        // to a train; 0: as the habitat's file has it
+    int                   frames     = 300;      // timed, for each way of doing it
     int                   warmUp     = 120;
     bool                  validation = false;
     bool                  check      = false;

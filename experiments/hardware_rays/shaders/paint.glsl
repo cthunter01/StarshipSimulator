@@ -26,16 +26,35 @@ float lines(float x, float step_, float w, float px)
     return mix(inside(d - w, px), 2.0 * w / step_, clamp(2.0 * px / step_ - 0.5, 0.0, 1.0));
 }
 
+// valueNoise with whole numbers for a hash. noise.glsl's rounds differently in the two cells that share
+// a corner, and now and then the two sides of an edge disagree: on ground this plain that shows as a
+// dash.
+float steadyHash(ivec2 i)
+{
+    uint h = uint(i.x) * 1597334677u ^ uint(i.y) * 3812015801u;
+    h      = (h ^ (h >> 15u)) * 2246822519u;
+    return float((h ^ (h >> 13u)) >> 8u) / 16777216.0;
+}
+
+float steadyNoise(vec2 p)
+{
+    ivec2 i = ivec2(floor(p));
+    vec2  f = fract(p);
+    vec2  u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(steadyHash(i), steadyHash(i + ivec2(1, 0)), u.x),
+               mix(steadyHash(i + ivec2(0, 1)), steadyHash(i + ivec2(1, 1)), u.x), u.y);
+}
+
 Paint ground(vec2 uv, vec3 n, vec3 up, vec3 p, float px)
 {
     float above = test.water.x - length(p.xy);  // over the lake
     float level = dot(n, up);
-    float broad = valueNoise(uv / 9.0);
-    float fine  = mix(valueNoise(uv / 0.7), 0.5, clamp(px / 0.5, 0.0, 1.0));
-    float grain = mix(valueNoise(uv / 0.11), 0.5, clamp(px / 0.08, 0.0, 1.0));
+    float broad = steadyNoise(uv / 9.0);
+    float fine  = mix(steadyNoise(uv / 0.7), 0.5, clamp(px / 0.5, 0.0, 1.0));
+    float grain = mix(steadyNoise(uv / 0.11), 0.5, clamp(px / 0.08, 0.0, 1.0));
     vec3  grass = mix(vec3(0.052, 0.092, 0.024), vec3(0.105, 0.125, 0.045), broad) * (0.72 + 0.56 * fine) * (0.8 + 0.4 * grain);
     vec3  stone = mix(vec3(0.150, 0.142, 0.128), vec3(0.235, 0.222, 0.198), fine) * (0.75 + 0.5 * grain);
-    vec3  bed   = mix(vec3(0.085, 0.082, 0.066), vec3(0.190, 0.178, 0.150), fine) * (0.7 + 0.6 * grain);
+    vec3  bed   = mix(vec3(0.030, 0.030, 0.024), vec3(0.082, 0.077, 0.062), fine) * (0.6 + 0.8 * grain);
     vec3  c     = mix(stone, grass, smoothstep(0.62, 0.84, level + 0.10 * (fine - 0.5)));
     c           = mix(stone * 0.8, c, smoothstep(0.15, 0.75, above + 0.35 * (fine - 0.5)));
     c           = mix(bed, c, smoothstep(-0.05, 0.10, above));

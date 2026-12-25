@@ -5,8 +5,8 @@
 // there: the same known view twice. And some of the lake's mirrored rays written down with what
 // they hit, for the processor to work out again triangle by triangle.
 #include "scene.glsl"
-#include "water.glsl"
 #include "paint.glsl"
+#include "water.glsl"
 #include "light.glsl"
 #include "rays.glsl"
 
