@@ -87,8 +87,6 @@ earlier build. The small habitats take 1 to 3 s to generate and 51 to 92 MB of g
 ## Known problems
 
 - Leaves seen from right underneath look like cards, and a few thin boughs are too straight.
-- People are simple block figures, plain next to the town.
-- Some grass grows through the back edge of station platforms.
 - Birds are dark specks from a distance.
 - At the blue hour the near grass is very dark.
 - The train's inside is plain.
@@ -96,7 +94,7 @@ earlier build. The small habitats take 1 to 3 s to generate and 51 to 92 MB of g
 
 ## Next most useful experiment
 
-People: better figures in the square and on the path would do most for the sense of scale.
+Done since: people, and much else. `UP-CLOSE.md` goes on from here.
 
 ## Checking it
 
