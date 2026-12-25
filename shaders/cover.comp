@@ -260,6 +260,7 @@ bool placeStone(int kind, CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, 
         // Kicked off the path into its edges, and a few left lying on it.
         float edge = smoothstep(-0.42, -0.08, path) * (1.0 - smoothstep(-0.02, 0.26, path));
         chance     = max(chance, path < 9.0 ? max(0.50 * edge, 0.20 * (1.0 - smoothstep(-0.2, 0.0, path))) : 0.0);
+        chance *= 0.55;  // the ground is painted with as many again
         size       = mix(0.011, 0.050, small * small);
     }
     else if (kind == KIND_COBBLES)
@@ -290,6 +291,16 @@ bool placeStone(int kind, CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, 
     if (pick.x * 0.98 >= chance)
     {
         return false;
+    }
+
+    if (kind == KIND_GRAVEL && beach > -0.5)
+    {
+        // Not inside a cobble that is painted on the ground (stony in land.glsl).
+        float cobbles = cobbleDrifts(spot.uv);
+        if (cobbles > 0.0 && stonesAt(spot.uv, STONE_M.x, cobbles, 0.001, Slant(vec2(0.0), vec2(0.0)), false).seen > 0.0)
+        {
+            return false;
+        }
     }
 
     // Lying as the ground lies, a little askew.

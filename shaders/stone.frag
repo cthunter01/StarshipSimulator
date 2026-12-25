@@ -106,7 +106,7 @@ void main()
         float pits   = smoothstep(0.26, 0.10, dents.x) * rough;
         albedo       = stoneColor(inStone.x, inStone.y);
         albedo *= 0.66 + 0.40 * broad + 0.26 * dents.x;
-        albedo *= (0.86 + 0.28 * mix(grains.x, speck, 0.5)) * (1.0 - 0.25 * pits);
+        albedo *= (0.74 + 0.52 * mix(grains.x, speck, 0.5)) * (1.0 - 0.25 * pits);
         // Bands of another mineral through some of them.
         if (inStone.z > 0.80)
         {
@@ -116,7 +116,7 @@ void main()
             albedo       = mix(albedo, vec3(0.38, 0.37, 0.34), 0.55 * vein * resolved(footprint, 0.02));
         }
         rise = size * scale * (0.050 * lumps.yzw + mix(0.016, 0.022, rough) * 3.7 * dents.yzw) +
-               mix(0.045, 0.16, rough) * grains.yzw;
+               mix(0.085, 0.17, rough) * grains.yzw;
         // Moss and lichen on the bigger ones, on top and out of the water's reach.
         float mossy  = smoothstep(0.22, 0.5, size) * smoothstep(0.35, 0.8, dot(n, inUp)) * smoothstep(0.25, 0.6, inPlace.y);
         float patchy = smoothstep(0.56, 0.72, 0.6 * broad + 0.55 * rockNoise(inOn * 21.0).x - 0.05);
@@ -140,7 +140,7 @@ void main()
     // Where it meets the ground little light gets in.
     float tucked = smoothstep(-0.02 * size, min(0.32 * size, 0.16), inPlace.x);
     float under  = 0.5 + 0.5 * dot(n, inUp);
-    float open   = mix(0.30, 1.0, tucked) * mix(0.55, 1.0, smoothstep(0.05, 0.55, under));
+    float open   = mix(mix(0.52, 0.30, smoothstep(0.03, 0.15, size)), 1.0, tucked) * mix(0.55, 1.0, smoothstep(0.05, 0.55, under));
 
     vec3  p      = inCameraRelative + frame.cameraPosition.xyz;
     vec3  toward = inTowardSun.xyz;

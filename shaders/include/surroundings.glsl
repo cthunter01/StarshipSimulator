@@ -39,8 +39,9 @@ vec3 tubeSurroundings(sampler2D coverMap, sampler2D arcMap, vec3 p, vec3 dir, fl
 }
 
 // What a piece of land looks like from afar, or in a rippled mirror: the colours land.glsl paints, on
-// average, with fields too coarse to matter. n: its normal; spread: how much of it is seen (m).
-vec3 landLight(sampler2D coverMap, sampler2D shoreMap, sampler2D cloudMap, vec3 q, vec3 n, vec2 uv, float spread)
+// average, with fields too coarse to matter. dir: the way one looks; n: its normal; spread: how much of
+// it is seen (m).
+vec3 landLight(sampler2D coverMap, sampler2D shoreMap, sampler2D cloudMap, vec3 q, vec3 dir, vec3 n, vec2 uv, float spread)
 {
     float lod    = clamp(log2(max(spread, 1.0) / (2.0 * landscape.grid.z)), 0.0, 8.0);
     vec4  cover  = textureLod(coverMap, uv, lod);
@@ -56,8 +57,11 @@ vec3 landLight(sampler2D coverMap, sampler2D shoreMap, sampler2D cloudMap, vec3 
     {
         direct += beamLight(q, n, i) * cloudShade(cloudMap, q, beamDirection(q, i));
     }
-    vec3 water = habitat.ambientUp.rgb * 0.10 + skyGlassOpacity() * vec3(0.010, 0.018, 0.030);
-    return mix(water, land * (direct + ambientLight(q, n)), smoothstep(-2.0 - spread, 2.0 + spread, shore));
+    land *= direct + ambientLight(q, n);
+    // Other water, itself a mirror: looked along, of the land behind it; looked down on, of the sky.
+    float along  = pow(1.0 - abs(dot(dir, localUp(q))), 5.0);
+    vec3  water  = mix(habitat.ambientUp.rgb * 0.10 + skyGlassOpacity() * vec3(0.010, 0.018, 0.030), 0.85 * land, along);
+    return mix(water, land, smoothstep(-2.0 - spread, 2.0 + spread, shore));
 }
 
 // How high (m) the woods stand at a spot, clumped into crowns.
@@ -154,7 +158,7 @@ vec4 landMet(sampler2D heightMap, sampler2D profileMap, sampler2D coverMap, samp
     vec3  n     = normalize(up - vec3(up.y, -up.x, 0.0) * (round_ / (2.0 * reach * landscape.heights.w * landscape.grid.w)) -
                          vec3(0.0, 0.0, 1.0) * (along / (2.0 * reach * landscape.grid.z)));
     n           = normalize(mix(n, normalize(up - 0.8 * dir), smoothstep(0.3, 0.6, woods)));
-    vec3  light = landLight(coverMap, shoreMap, cloudMap, q, n, heightUv(cell), met * blur);
+    vec3  light = landLight(coverMap, shoreMap, cloudMap, q, dir, n, heightUv(cell), met * blur);
     light *= mix(1.0, 0.55 + 0.75 * valueNoise3(q / 1.9), smoothstep(0.3, 0.6, woods) * (1.0 - smoothstep(0.4, 1.6, met * blur)));
     Haze haze = aerialPerspective(p, q);
     away      = met;
@@ -208,7 +212,7 @@ vec3 surroundings(sampler2D coverMap, sampler2D shoreMap, sampler2D arcMap, samp
     {
         float u    = textureLod(arcMap, vec2((q.z - landscape.extent.x) / (landscape.extent.y - landscape.extent.x), 0.5), 0.0).r;
         vec2  uv   = heightUv(vec2(atan(q.y, q.x) / landscape.grid.w, u / landscape.grid.z));
-        light += (1.0 - outside) * landLight(coverMap, shoreMap, cloudMap, q, localUp(q), uv, t * blur);
+        light += (1.0 - outside) * landLight(coverMap, shoreMap, cloudMap, q, dir, localUp(q), uv, t * blur);
     }
     Haze haze = aerialPerspective(p, q);
     return light * haze.transmittance + haze.inscatter;
