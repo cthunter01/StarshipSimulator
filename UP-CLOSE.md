@@ -37,7 +37,7 @@ this is the place that fits its description best, not a match to a photograph.
 - **Towns.** Squares and streets laid with stones, worn and stained, moss in the joints.
 - **Light.** Walls are lit by the glowing glass they face, sunlit gravel lights the stones on it, shade has a shape.
 - **Green.** Real blades out to 130 m instead of 75, in tussocks, with clover, straw and seed; leaves in the
-  colours of leaves.
+  colours of leaves. From some 60 m on, a tree's cards wear whole boughs, not leaves the size of doors.
 - **Photo mode.** 10 to 800 mm lenses, tilt, any moment, up to 64 exposures. Each picture gets a postcard, a small
   file that goes back to it: `--postcard FILE.toml`.
 - It is all made by the same rules in all six habitats. Nothing is placed for a camera.
@@ -61,19 +61,21 @@ was using the processor. The graphics card is what limits it.
 
 | Average (ms), standard | Before | Now |
 | --- | --- | --- |
-| 1, shore | 62.8, 64.0 | 33.0, 33.2 |
-| 2, reveal | 35.3, 35.5 | 28.7, 28.6 |
-| 3, other shore | 34.8, 35.0 | 30.9, 30.9 |
-| 4, crossing | 31.7, 31.8 | 28.0, 27.9 |
-| 5, blue hour | 24.7, 24.8 | 19.3, 19.3 |
-| 6, river cut | 57.9, 58.6 | 44.3, 44.1 |
-| 7, far bank | 51.1, 51.5 | 44.8, 45.0 |
+| 1, shore | 61.5, 63.0 | 33.1, 33.2 |
+| 2, reveal | 34.7, 36.3 | 28.6, 28.8 |
+| 3, other shore | 34.1, 37.1 | 31.0, 31.1 |
+| 4, crossing | 31.1, 34.4 | 26.9, 27.9 |
+| 5, blue hour | 24.3, 23.9 | 19.4, 19.5 |
+| 6, river cut | 59.0, 58.8 | 45.1, 44.8 |
+| 7, far bank | 51.7, 51.4 | 45.5, 45.4 |
 
 | `--route up_close` | Median | 95% under | Worst frame | Graphics memory |
 | --- | --- | --- | --- | --- |
-| lighter | 21.1 ms | 24.1 ms | 33 ms | 738 MB |
-| standard | 40.7 ms | 44.5 ms | 67 ms | 889 MB |
-| high | 49.1 ms | 53.0 ms | 69 ms | 1335 MB |
+| lighter | 21.4 ms | 24.3 ms | 66 ms | 743 MB |
+| standard | 41.5 ms | 45.4 ms | 81 ms | 902 MB |
+| high | 49.8 ms | 53.9 ms | 65 ms | 1350 MB |
+
+The worst frame is a single one and changes from run to run (48 and 81 ms in two runs at standard).
 
 On this laptop `--quality lighter` is the one to walk about with, and standard the one for pictures.
 
@@ -88,11 +90,12 @@ the rest.
 
 ## Known problems
 
-- Tree crowns are still clumps of leaves on cards, most of all poplars, and from right underneath.
+- Tree crowns are still leaves on cards: from right underneath, and on spruces some way off, one sees them.
 - Houses, masts and wires are missing from the water when they are out of the picture themselves.
 - At night the train's windows throw no light on the ballast. In every habitat its board says "1 RING LINE".
 - People share one face. There are no children. You yourself do not get shorter when you crouch.
 - Thin reeds and far leaves still shimmer a little.
+- On steep parts of a lake's bed the pebbles are drawn out into streaks.
 - In a wind, flocks of birds still come and go suddenly at the ends of the short habitats.
 - Older builds do not open postcards from this one.
 - Not tried: a Mac, any desktop, the high level on a fast card, and moving shadows with the clock running fast.
