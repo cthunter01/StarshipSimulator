@@ -108,7 +108,7 @@ void Application::arriveAtLeg(const RouteLeg& leg)
         run.pass = nextTrainPast(tramLines_, player_.eyePosition(), leg.trainAtS);
         if (run.pass)
         {
-            animationSeconds_ = std::fmod(run.pass->atS - leg.trainAtS, kClockSeconds);
+            setVisitSeconds(std::fmod(run.pass->atS - leg.trainAtS, kClockSeconds));
             record.where +=
                 std::format(", the train {:.0f} m away as it passes", run.pass->nearestM);
         }

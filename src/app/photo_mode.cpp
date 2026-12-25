@@ -155,6 +155,7 @@ void Application::enterPhotoMode()
                          .simTime          = simTime_,
                          .spinPhase        = spinPhase_,
                          .animationSeconds = animationSeconds_,
+                         .gustDriftM       = gustDriftM_,
                          .clouds           = cloudSettings_,
                          .hud              = hudSettings_,
                          .normalFovDeg     = normalFovDeg_,
@@ -209,6 +210,7 @@ void Application::leavePhotoMode()
     simTime_          = before.simTime;
     spinPhase_        = before.spinPhase;
     animationSeconds_ = before.animationSeconds;
+    gustDriftM_       = before.gustDriftM;
     cloudSettings_    = before.clouds;
     normalFovDeg_     = before.normalFovDeg;
     seat_             = before.seat;
@@ -253,7 +255,7 @@ void Application::shiftMoment(double seconds)
     simTime_          = simTime_.plusSeconds(seconds);
     animationSeconds_ = std::fmod(animationSeconds_ + seconds + kHourS, kHourS);
     spinPhase_        = std::fmod(spinPhase_ + (geometry_->omega() * seconds), 2.0 * kPi);
-    updateWeather(seconds);  // the clouds blow on, or back
+    updateWeather(seconds);  // the clouds and the gusts blow on, or back
     photo_->momentS += seconds;
 }
 
@@ -429,6 +431,7 @@ Postcard Application::postcard(const glm::uvec2& size, int scale, int exposures)
     card.time             = simTime_;
     card.animationSeconds = animationSeconds_;
     card.spinPhaseRad     = spinPhase_;
+    card.gustDriftM       = gustDriftM_;
     card.cloudDriftM      = cloudSettings_.driftM;
     card.cloudTurnRad     = cloudSettings_.turnRad;
     card.mirrorAngleDeg   = hudSettings_.mirrorAngleDeg;
@@ -553,6 +556,7 @@ void Application::applyPostcard(const Postcard& card)
     seat_.reset();
     HudSettings& hud       = hudSettings_;
     animationSeconds_      = card.animationSeconds;
+    gustDriftM_            = card.gustDriftM;
     spinPhase_             = card.spinPhaseRad;
     hud.forceSeason        = card.seasonHeld;
     hud.season             = card.season;

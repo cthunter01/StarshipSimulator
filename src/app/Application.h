@@ -192,6 +192,9 @@ private:
     /// Where this habitat points its spin axis.
     [[nodiscard]] astro::SpinAxis spinAxis() const;
     void                          updateWeather(double realSeconds);
+    /// Goes to this moment of the visit: the timetables run by it, and the gusts have come as far
+    /// as this wind would have carried them, so that a view shows the same thing each time.
+    void                          setVisitSeconds(double seconds);
     void                          updateSound(double realSeconds);
     [[nodiscard]] audio::SoundMix soundMix() const;
     void                          setTime(astro::SimTime time);
@@ -322,6 +325,7 @@ private:
     SimClock                  clock_;
     double                    spinPhase_        = 0.0;
     double                    animationSeconds_ = 0.0;  // wall clock, for ripples, rain and birds
+    double                    gustDriftM_       = 0.0;  // how far the wind has carried the gusts
     std::optional<ThrownBall> ball_;
     Weather                   weather_;
     std::unique_ptr<AudioDevice> audio_;         // null when silent

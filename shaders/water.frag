@@ -41,9 +41,9 @@ const vec3 SCATTERING = vec3(0.0042, 0.0150, 0.0150);  // light scattered back o
 // The wind's work at a place: its slope variance (mean square), in moving cat's paws with calm
 // lanes between: the same gusts as go through the grass (gust in cover.glsl). Quieter near a shore,
 // and quietest behind the one the wind comes over.
-float windVariance(vec2 uv, vec2 cell, float t, float shore)
+float windVariance(vec2 uv, vec2 cell, float shore)
 {
-    vec2  back    = WIND_WAY * landscape.mode.y * t;
+    vec2  back    = WIND_WAY * frame.time.w;
     float broad   = evenNoise((uv - 1.15 * back) / 17.0);
     float small   = evenNoise((uv - 0.85 * back) / 4.1);
     float lanes   = 0.5 + 0.7 * evenGradient((uv - 0.25 * back) / vec2(118.0, 67.0)).x;
@@ -191,7 +191,7 @@ void main()
     float t        = frame.time.x;
 
     float unseen;
-    float variance = windVariance(uv, inCell, t, shore) * smoothstep(0.0, 0.25, depth);
+    float variance = windVariance(uv, inCell, shore) * smoothstep(0.0, 0.25, depth);
     vec2  slope    = waveSlope(uv, t, variance, unseen);
     vec3  n        = normalize(level - slope.x * around - slope.y * along);
     // A wave facing away from the eye cannot be seen: lean it back until it can.

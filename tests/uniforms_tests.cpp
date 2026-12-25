@@ -61,6 +61,9 @@ TEST(FrameUniforms, ViewportAndCamera)
     const gpu::FrameUniforms fine =
         gpu::makeFrameUniforms(camera, 1600, 900, 0.0, 0.0, StarshipSimulator::QualityLevel::HIGH);
     EXPECT_FLOAT_EQ(fine.time.z, 2.0F);
+    const gpu::FrameUniforms windy = gpu::makeFrameUniforms(
+        camera, 1600, 900, 0.0, 0.0, StarshipSimulator::QualityLevel::STANDARD, 1234.5);
+    EXPECT_FLOAT_EQ(windy.time.w, 1234.5F);                                   // the gusts' way
     const gpu::FrameUniforms empty = gpu::makeFrameUniforms(Camera{}, 0, 0);  // minimized window
     EXPECT_TRUE(std::isfinite(empty.viewProjection[0][0]));
 }

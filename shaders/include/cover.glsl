@@ -229,7 +229,7 @@ vec4 coverTown(CoverSpot spot)
 // travel with the wind, with smaller ones on their backs.
 float gust(vec2 uv)
 {
-    vec2  back  = cover.wind.xy * cover.wind.z * frame.time.x;
+    vec2  back  = cover.wind.xy * frame.time.w;
     float broad = valueNoise((uv - back * 1.15) / 17.0);
     float small = valueNoise((uv - back * 0.85) / 4.1);
     return smoothstep(0.25, 0.9, broad) * (0.55 + 0.7 * small);

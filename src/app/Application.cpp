@@ -55,6 +55,7 @@
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/cloud_deck.h"
 #include "StarshipSimulator/core/habitat/day_schedule.h"
+#include "StarshipSimulator/core/habitat/gusts.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/habitat/metrics.h"
@@ -677,8 +678,8 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     gpuSettlements_              = std::move(gpuSettlements);
     gpuTransit_                  = std::move(gpuTransit);
     tramLines_                   = std::move(world.tramLines);
-    animationSeconds_            = 0.0;  // a visit begins: timetables may be set by it
-    terrain_                     = std::move(world.terrain);
+    setVisitSeconds(0.0);  // a visit begins: timetables may be set by it
+    terrain_     = std::move(world.terrain);
     settlements_ = std::make_shared<const Settlements>(std::move(world.settlements));
     physics_     = std::move(world.physics);
     player_.setMover(&physics_->character());
@@ -1168,7 +1169,7 @@ void Application::applyBookmark(const Bookmark& mark)
     }
     if (mark.visitS)
     {
-        animationSeconds_ = *mark.visitS;
+        setVisitSeconds(*mark.visitS);
     }
     status_ = mark.caption;
     say(mark.caption);
@@ -1716,6 +1717,14 @@ void Application::updateWeather(double realSeconds)
     // The clouds blow with the wind in real time, like the spin: the sky is not a clock.
     blowClouds(cloudSettings_, *geometry_, scenario_.climate, weather_, animationSeconds_,
                realSeconds);
+    gustDriftM_ = blowGusts(gustDriftM_, weather_.windAlongMS, realSeconds);
+}
+
+void Application::setVisitSeconds(double seconds)
+{
+    animationSeconds_ = seconds;
+    // The wind the slider shows is the one that blows, held or not.
+    gustDriftM_ = blowGusts(0.0, static_cast<double>(hudSettings_.windSpeedMS), seconds);
 }
 
 audio::SoundMix Application::soundMix() const
@@ -2164,8 +2173,8 @@ void Application::startJourney(double seconds)
     }
     journey_.emplace(end(from, scenario_.journey->fromLandmark),
                      end(to, scenario_.journey->toLandmark), JourneyPace{}, tube);
-    journeySeconds_   = seconds;
-    animationSeconds_ = seconds;  // the train is on its way as the journey begins
+    journeySeconds_ = seconds;
+    setVisitSeconds(seconds);  // the train is on its way as the journey begins
     stepJourney(0.0);
 }
 
@@ -2945,7 +2954,7 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         .peoplePoses = peoplePoses_,
         .transit     = gpuTransit_.get(),
         .trams       = trams_,
-        .coverTuning = {.windMS = std::clamp(weather_.windAlongMS, 1.5, 12.0)},
+        .coverTuning = {.windMS = gustWindMS(weather_.windAlongMS)},
         .habitat     = habitat,
         .clouds      = gpu::makeCloudUniforms(
             weather_, cloudSettings_,
@@ -2963,6 +2972,7 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         .eye      = eyeSettings(),
         .grade    = hudSettings_.grade,
         .animationSeconds = animationSeconds_,
+        .gustDriftM       = gustDriftM_,
         .localHour        = astro::hourOfDay(simTime_, scenario_.sky.utcOffsetHours),
         .geometry         = geometry_.get(),
         .shadowLight      = gpu::shadowLight(*geometry_, mirrorAngle(), player_.eyePosition()),
