@@ -312,8 +312,8 @@ bool checkRays(ReflectionTest& test, const RiverScene& scene, const FrameSetting
     std::println("  {} hit something in both ({} of them a train), {} miss in both", hits.load(),
                  moving.load(), missed.load());
     std::println(
-        "  same distance: {} of {}; same triangle: {} (the rest strike an edge two "
-        "triangles share)",
+        "  same distance: {} of {}; same triangle: {} (two that meet at an edge, or lie one on the "
+        "other, are as good as each other)",
         sameDistance.load(), hits.load(), sameTriangle.load());
     std::println("  difference in distance: median {:.6f} m, largest {:.6f} m",
                  errors.empty() ? 0.0 : errors[errors.size() / 2],
@@ -391,35 +391,45 @@ void measure(Gpu& gpu, const RayWorld& world, ReflectionTest& test, const Option
     vkDestroyQueryPool(gpu.device(), pool, nullptr);
     print(std::format("build all meshes ({} triangles), once", world.triangles()), builds);
 
-    // The trains move as they would at sixty frames a second.
-    const auto series = [&](Reflection reflection, bool afresh) {
-        FrameSettings settings{.view       = options.view,
-                               .seconds    = options.view.visitS,
-                               .reflection = reflection,
-                               .afresh     = afresh};
-        for (int n = 0; n < options.warmUp + options.frames; ++n)
-        {
-            if (n == options.warmUp)
-            {
-                static_cast<void>(test.takeTimes());
-            }
-            settings.seconds = options.view.visitS + (n / 60.0);
-            test.submitFrame(settings);
-        }
-        return test.takeTimes();
+    // The ways take turns, a frame each. One after the other they could not be compared: a laptop's
+    // GPU changes its clock from one second to the next, by more than they differ. Each round is
+    // of one moment, and the trains move from one to the next as at sixty frames a second.
+    struct Way
+    {
+        Reflection reflection = Reflection::PICTURE;
+        bool       afresh     = false;
     };
-    const auto column = [](const std::vector<FrameTimes>& times, double FrameTimes::* part) {
+    constexpr std::array<Way, 4> kWays{{{Reflection::RAYS, false},
+                                        {Reflection::RAYS, true},
+                                        {Reflection::PICTURE, false},
+                                        {Reflection::BOTH, false}}};
+    const int                    turns = static_cast<int>(kWays.size());
+    for (int n = 0; n < (options.warmUp + options.frames) * turns; ++n)
+    {
+        if (n == options.warmUp * turns)
+        {
+            static_cast<void>(test.takeTimes());
+        }
+        const Way& way = kWays.at(static_cast<std::size_t>(n % turns));
+        test.submitFrame({.view       = options.view,
+                          .seconds    = options.view.visitS + ((n / turns) / 60.0),
+                          .reflection = way.reflection,
+                          .afresh     = way.afresh});
+    }
+    std::array<std::vector<FrameTimes>, kWays.size()> times;
+    for (std::size_t n = 0; const FrameTimes& frame : test.takeTimes())
+    {
+        times.at(n++ % kWays.size()).push_back(frame);
+    }
+    const auto column = [](const std::vector<FrameTimes>& all, double FrameTimes::* part) {
         std::vector<double> values;
-        for (const FrameTimes& time : times)
+        for (const FrameTimes& time : all)
         {
             values.push_back(time.*part);
         }
         return values;
     };
-    const std::vector<FrameTimes> adjusted = series(Reflection::RAYS, false);
-    const std::vector<FrameTimes> rebuilt  = series(Reflection::RAYS, true);
-    const std::vector<FrameTimes> marched  = series(Reflection::PICTURE, false);
-    const std::vector<FrameTimes> both     = series(Reflection::BOTH, false);
+    const auto& [adjusted, rebuilt, marched, both] = times;
     print("top level for this frame, adjusted", column(adjusted, &FrameTimes::instances));
     print("top level for this frame, built afresh", column(rebuilt, &FrameTimes::instances));
     print("the lake, off: marching the picture", column(marched, &FrameTimes::reflection));
