@@ -36,6 +36,8 @@ layout(set = 2, binding = 7) uniform sampler2D shoreMap;   // distance to the ne
 
 // How far out blades of grass are drawn (m; kGrassM in GroundCover).
 const float COVER_GRASS_M = 75.0;
+// Bare rock is drawn ledge by ledge until a pixel covers this much of it (m).
+const float ROCK_LOST_M = 0.75;
 
 layout(location = 0) out vec4 outColor;
 
@@ -76,6 +78,8 @@ void main()
     vec2  uv    = vec2(theta * landscape.heights.w, inCell.y * cellU);  // metres: around, along
     float shore = texture(shoreMap, heightUv(inCell)).r * SHORE_REACH;  // metres, < 0 in the water
     float depth = waterLevel(profile) - h;                               // below the water, < 0 above
+    float seen  = max(length(fwidth(at)), 1e-4);                         // how much a pixel covers (m)
+    measureGround(uv, p, shore);
     Ground ground;
     if (onFloor)
     {
@@ -99,7 +103,7 @@ void main()
     vec3 plan      = vec3(theta * landscape.heights.w, profile.x, uv.y);  // around, z, arc
     vec3 planDx    = dFdx(plan);
     vec3 planDy    = dFdy(plan);
-    float metres   = length(fwidth(uv));
+    float metres   = groundStep.footprint;
     vec4 town      = vec4(4.0, 0.0, 0.0, 0.0);
     if (onFloor && cover.b > 0.0)
     {
@@ -142,12 +146,14 @@ void main()
         // grass know nothing of lawns: where they make a ledge there has to be rock to see.)
         float fall  = length(slope);
         float lawn  = smoothstep(0.15, 0.6, town.z) * (1.0 - smoothstep(0.55, 0.64, fall));
-        float bare  = rockBare(fall, at) * (1.0 - lawn) * smoothstep(-0.02, 0.05, town.x);
+        // (From where its ledges are lost in a pixel, the rock landGround has painted is as good.)
+        float bare  = seen < ROCK_LOST_M ? rockBare(fall, at) * (1.0 - lawn) * smoothstep(-0.02, 0.05, town.x) *
+                                              (1.0 - smoothstep(0.55 * ROCK_LOST_M, ROCK_LOST_M, seen))
+                                         : 0.0;
         if (bare > 0.0)
         {
             // Turf ends in tufts and tongues, not in a haze.
             float ragged = 0.62 * (valueNoise3(at / 0.42) - 0.5) + 0.38 * (valueNoise3(at / 0.13) - 0.5);
-            float seen   = max(length(fwidth(at)), 1e-4);
             bare         = mix(bare, smoothstep(0.40, 0.60, bare + ragged * detail(seen, 0.5)), detail(seen, 0.8));
             vec3 lean = rockGround(vec3(uv, h), at, slope, bare, -depth, seen, ground);
             fine      = normalize(mix(fine, normalize(lean.x * around + lean.y * alongUp - lean.z * radial), bare));
@@ -171,7 +177,7 @@ void main()
                                   0.5 + 0.004 * length(inCameraRelative), hillReach(at, i)) *
                     treeShadow(inCameraRelative, n, i) *
                     cloudShade(cloudMap, at, towardSun);
-            if (rocky > 0.0)
+            if (rocky > 0.0 && max(beam.r, max(beam.g, beam.b)) > 0.0)
             {
                 vec3 light = vec3(dot(towardSun, around), dot(towardSun, alongUp), -dot(towardSun, radial));
                 beam *= mix(1.0, rockShadow(vec3(uv, h), rockSlope, light), 0.80 * rocky);

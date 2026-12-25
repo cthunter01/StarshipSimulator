@@ -935,8 +935,9 @@ void main()
                     vec3(0.0), 0.0, 1.0, 1.0);
     }
 
-    vec3 ambient = ambientLight(p, n) + groundGlow(p, n);
-    vec3 direct  = surfaceLight(heightMap, profileMap, arcMap, cloudMap, p, n, inCameraRelative) - ambient;
+    vec3 even    = ambientLight(p, n);
+    vec3 ambient = even + groundGlow(p, n);
+    vec3 direct  = surfaceLight(heightMap, profileMap, arcMap, cloudMap, p, n, inCameraRelative) - even;
     // How much of the sun gets here, whatever the surface's own small relief makes of it.
     vec3 open_   = sunlight(p, n);
     vec3 reaches = clamp(direct / max(open_, vec3(1e-6)), 0.0, 1.0) * s.sun;

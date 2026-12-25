@@ -106,10 +106,21 @@ vec2 rockJointed(mat3 turn, vec2 outward, float steep)
     return smoothstep(vec2(0.25), vec2(0.55), across);
 }
 
+// The distance round starts again from nothing along one line, and beds laid out by it would tear
+// apart there. So the ones that begin on its near side go on a few paces over it, to an old fault
+// that wanders up the face: a crag may well have one.
+vec3 rockPlace(vec3 q)
+{
+    float round_ = 2.0 * PI * landscape.heights.w;
+    float fault  = 1.0 + 3.5 * valueNoise(q.yz / vec2(4.7, 2.9));
+    return q.x > round_ - fault ? vec3(q.x - round_, q.yz) : q;
+}
+
 // The rock as the terrain is shaped by it: its blocks, on buttresses several times their size.
 // slope: d(height) / d(round, along).
 RockBlock rockShape(vec3 q, vec2 slope)
 {
+    q                 = rockPlace(q);
     float     steep   = max(length(slope), 1e-3);
     float     run     = 1.0 / max(steep, 0.6);
     vec2      jointed = rockJointed(mat3(1.0), -slope / steep, steep);

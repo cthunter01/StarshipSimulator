@@ -71,8 +71,8 @@ bool placeGrass(CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, inout Cove
     // Where it may grow, and how tall: not on the path or the streets, short where feet go, long
     // and lush by the water, thin in the woods.
     float clump  = valueNoise(spot.uv / 0.55);
-    float middle = ringNoise(spot.uv, 3.9, 31.0);
-    float broad  = ringNoise(spot.uv, 19.0, 7.0);
+    float middle = ringNoise(spot.uv, 3.9, 31);
+    float broad  = ringNoise(spot.uv, 19.0, 7);
     float woods  = smoothstep(0.35, 0.7, spot.cover.r);
     float lush   = 1.0 - smoothstep(3.0, 17.0, spot.shore);
     Meadow sward = meadowAt(spot.uv, 0.0);
@@ -81,14 +81,14 @@ bool placeGrass(CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, inout Cove
                    mix(0.82, 1.25, broad) * mix(1.0, 1.35, lush) * mix(1.15, 0.72, sward.fine);
     float turf   = smoothstep(0.03, 0.16, -spot.depth);
     float trod   = 0.0;  // by the feet that keep to the path's edge, more or less
-    if (spot.shore < 12.0)
+    if (spot.strand < 12.0)
     {
-        float beach = insideBeach(spot.uv, spot.shore, spot.depth);
+        float beach = insideBeach(spot.uv, spot.strand, spot.depth);
         turf *= 1.0 - smoothstep(-0.75, 0.55, beach);
     }
-    if (cover.kind.w > 0.5 && spot.shore < SHORE_PATH + 4.0)
+    if (cover.kind.w > 0.5 && spot.strand < SHORE_PATH + 4.0)
     {
-        float outside = pathEdge(spot.uv, spot.shore);
+        float outside = pathEdge(spot.uv, spot.strand);
         turf *= smoothstep(-0.12, 0.06, outside);
         trod = 1.0 - smoothstep(0.0, 1.5, outside + 1.1 * (middle - 0.5));
         height *= mix(1.0, 0.24, trod);
@@ -97,7 +97,7 @@ bool placeGrass(CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, inout Cove
     turf *= smoothstep(0.0, 0.25, paving);
     // Lawns are mown, but for corners left to grow.
     float mown = smoothstep(0.2, 0.6, town.z) *
-                 smoothstep(0.40, 0.46, ringNoise(spot.uv, 12.0, 23.0) + 0.10 * (clump - 0.5));
+                 smoothstep(0.40, 0.46, ringNoise(spot.uv, 12.0, 23) + 0.10 * (clump - 0.5));
     height     = mix(height, mix(0.085, 0.17, 0.6 * middle + 0.4 * clump), mown);
     // No scythe comes near a trunk; right against it little grows.
     float foot = treeFoot(spot);
@@ -161,9 +161,9 @@ float reedBed(vec2 uv)
 Growth growthAt(int kind, int variant, CoverSpot spot, vec3 pick)
 {
     Growth g    = Growth(0.0, 0.0, 0.0);
-    float beach = insideBeach(spot.uv, spot.shore, spot.depth);
+    float beach = insideBeach(spot.uv, spot.strand, spot.depth);
     float woods = smoothstep(0.35, 0.7, spot.cover.r);
-    float path  = cover.kind.w > 0.5 ? pathEdge(spot.uv, spot.shore) : 10.0;
+    float path  = cover.kind.w > 0.5 ? pathEdge(spot.uv, spot.strand) : 10.0;
     if (kind == KIND_REEDS)
     {
         // From just above the waterline to waist depth, thickest in the shallows.
@@ -251,8 +251,8 @@ bool placeStone(int kind, CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, 
     vec3 more = coverRandomOf(seed.who, 1u);
 
     // Bigger stones have the lower ranks: the small ones are the first to go with distance.
-    float beach  = insideBeach(spot.uv, spot.shore, spot.depth);
-    float path   = cover.kind.w > 0.5 ? pathEdge(spot.uv, spot.shore) : 10.0;
+    float beach  = insideBeach(spot.uv, spot.strand, spot.depth);
+    float path   = cover.kind.w > 0.5 ? pathEdge(spot.uv, spot.strand) : 10.0;
     float small  = 1.0 - seed.rank;
     float chance = 0.0;
     float size   = 0.0;
@@ -285,7 +285,7 @@ bool placeStone(int kind, CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, 
     else
     {
         // Left where the water last stood high.
-        chance = smoothstep(0.0, 0.7, beach) * smoothstep(0.3, 1.0, spot.shore) * (1.0 - smoothstep(2.6, 4.2, spot.shore));
+        chance = smoothstep(0.0, 0.7, beach) * smoothstep(0.3, 1.0, spot.strand) * (1.0 - smoothstep(2.6, 4.2, spot.strand));
         size   = mix(0.55, 2.3, small * small);
         sunk   = 0.0;
     }

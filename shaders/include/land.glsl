@@ -5,6 +5,29 @@
 #include "meadow.glsl"
 #include "shore_edge.glsl"
 
+// How the ground changes from this pixel to the next. A derivative means nothing inside a branch that
+// the pixel beside this one does not take, and much of the ground is worked out only where it
+// shows, so main() takes them all first, with measureGround.
+struct GroundStep
+{
+    vec2  uvX;  // the metres round and along, to the next pixel across and to the next one down
+    vec2  uvY;
+    vec2  shore;      // the distance to the shore, likewise (across, down)
+    float footprint;  // how much ground a pixel covers (m)
+    float level;      // how nearly level the drawn surface lies: 1 flat, 0 upright
+};
+GroundStep groundStep;
+
+void measureGround(vec2 uv, vec3 p, float shore)
+{
+    vec3 face            = cross(dFdx(p), dFdy(p));
+    groundStep.uvX       = dFdx(uv);
+    groundStep.uvY       = dFdy(uv);
+    groundStep.shore     = vec2(dFdx(shore), dFdy(shore));
+    groundStep.footprint = length(fwidth(uv));
+    groundStep.level     = abs(dot(face, localUp(p))) / max(length(face), 1e-12);
+}
+
 // What a piece of ground is made of, for lighting.
 struct Ground
 {
@@ -315,11 +338,9 @@ float promenade(vec2 uv, float fromGlass, float footprint, inout vec3 albedo)
 // How much ground a pixel covers, for features that are not too fine for it when it is seen aslant.
 // Along the line of sight a pixel then covers many times what it does across it, and going by the
 // longer way leaves a meadow a hundred paces off as smooth as paint.
-float aslant(vec2 uv)
+float aslant()
 {
-    vec2 dx = dFdx(uv);
-    vec2 dy = dFdy(uv);
-    return max(sqrt(abs(dx.x * dy.y - dx.y * dy.x)), 0.22 * length(fwidth(uv)));
+    return max(sqrt(abs(groundStep.uvX.x * groundStep.uvY.y - groundStep.uvX.y * groundStep.uvY.x)), 0.22 * groundStep.footprint);
 }
 
 // The unevenness of a meadow's top, stand by stand: how much lighter or darker (to multiply by).
@@ -328,8 +349,8 @@ float meadowStands(vec2 uv, float footprint, out vec2 relief)
 {
     float a     = detail(footprint, 3.6);
     float b     = detail(footprint, 1.4);
-    vec3  wide  = a > 0.0 ? gradientNoise(uv / 3.7 + 1.7) * a : vec3(0.0);
-    vec3  close = b > 0.0 ? gradientNoise(uv / 1.45 + 9.1) * b : vec3(0.0);
+    vec3  wide  = a > 0.0 ? ringGradient(uv, 3.7, 1) * a : vec3(0.0);
+    vec3  close = b > 0.0 ? ringGradient(uv, 1.45, 9) * b : vec3(0.0);
     relief      = 0.34 / 3.7 * wide.yz + 0.17 / 1.45 * close.yz;
     return 1.0 + 0.34 * (wide.x + 0.55 * close.x);
 }
@@ -337,7 +358,7 @@ float meadowStands(vec2 uv, float footprint, out vec2 relief)
 Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetness, float shore,
                   float depth)
 {
-    float footprint = length(fwidth(uv));
+    float footprint = groundStep.footprint;
     float steep     = 1.0 - clamp(dot(n, localUp(p)), 0.0, 1.0);
     float slope     = sqrt(max(1.0 / max((1.0 - steep) * (1.0 - steep), 1e-3) - 1.0, 0.0));  // rise / run
     float broad     = landNoise(uv, p, 260.0);
@@ -351,7 +372,7 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     vec3 grass = mix(GRASS, DRY, smoothstep(0.35, 0.8, 0.6 * broad + 0.4 * middling));
     grass      = mix(grass, DAMP, smoothstep(0.5, 0.95, wetness) * (0.4 + 0.5 * middling));
     grass *= 0.86 + 0.28 * small;
-    float  seen  = aslant(uv);
+    float  seen  = aslant();
     Meadow sward = meadowAt(uv, seen);
     vec2   stands;
     grass = meadowColor(grass, sward) * meadowStands(uv, seen, stands);
@@ -408,8 +429,9 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     {
         float strata = valueNoise3(vec3(p.xy / 60.0, p.z / 60.0) + vec3(0.0, 0.0, length(p.xy) / 5.5));
         float crack  = fbm3(p / 9.0);
-        vec3  rock   = mix(vec3(0.098, 0.094, 0.088), vec3(0.205, 0.196, 0.178), strata) * (0.62 + 0.76 * crack);
-        rock         = mix(rock, vec3(0.060, 0.072, 0.034), 0.45 * smoothstep(0.55, 0.75, middling));  // moss
+        // (On average what rock_surface.glsl makes of it from close by.)
+        vec3  rock   = mix(vec3(0.070, 0.069, 0.066), vec3(0.156, 0.147, 0.130), strata) * (0.60 + 0.76 * crack);
+        rock         = mix(rock, vec3(0.055, 0.070, 0.028), 0.14 + 0.35 * smoothstep(0.55, 0.75, middling));  // moss
         color        = mix(color, rock, bare);
     }
 
@@ -434,9 +456,9 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     float turf  = detail(footprint, 0.7) * (1.0 - bare) * (1.0 - paved);
     if (turf > 0.0)
     {
-        vec3 clump   = gradientNoise(uv / 0.62);
+        vec3 clump   = ringGradient(uv, 0.62, 0);
         float fine   = detail(footprint, 0.25);
-        vec3 tuft    = fine > 0.0 ? gradientNoise(uv / 0.21 + 5.3) : vec3(0.0);
+        vec3 tuft    = fine > 0.0 ? ringGradient(uv, 0.21, 5) : vec3(0.0);
         ground.slope += turf * (0.13 / 0.62 * clump.yz + fine * 0.035 / 0.21 * tuft.yz);
         ground.albedo *= 1.0 + turf * 0.42 * clump.x + fine * 0.40 * tuft.x;
         ground.shade   = 1.0 - turf * 0.16 * (1.0 - clump.x) ;
@@ -499,7 +521,7 @@ const float BEACH_SURE = 0.80;
 // path with puddles in its hollows. rough: the depth from the height map; shore as above.
 void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Ground ground)
 {
-    float footprint = length(fwidth(uv));
+    float footprint = groundStep.footprint;
     if (shore > SHORE_PATH + SHORE_PATH_HALF_WIDTH + 1.0)
     {
         return;  // farther up than the beach and the path ever reach
@@ -511,7 +533,7 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         // Water sorts what it carries. The waves throw cobbles up in drifts and leave lines of grit
         // along the shore, parallel to it; silt settles where the water is deep or slack.
         float lines  = evenNoise(vec2(shore / 0.52 + 2.6 * evenNoise(uv / 3.7 + 4.0), 0.5));
-        float slack  = 0.60 * evenNoise(uv / 4.3 + 17.0) + 0.40 * evenNoise(uv / 1.35 + 3.0);
+        float slack  = 0.60 * ringNoise(uv, 4.3, 17) + 0.40 * ringNoise(uv, 1.35, 3);
         float deep   = smoothstep(0.8, 3.0, depth);
         float under  = smoothstep(-0.02, 0.10, depth);
         float fine   = smoothstep(0.60, 0.80, slack + 0.34 * deep + 0.05 * under - 0.12 * lines);
@@ -527,8 +549,7 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         vec3  bed    = mix(sand, silt * (0.80 + 0.40 * mottle), max(under * 0.55, deep));
         bed          = mix(bed, vec3(0.094, 0.074, 0.050) * (0.7 + 0.6 * mottle), 0.85 * earthy);
         // At the foot of a bank lies what has come down it, not what the water has washed clean.
-        vec3  face   = cross(dFdx(p), dFdy(p));
-        float flat_  = abs(dot(face, localUp(p))) / max(length(face), 1e-12);
+        float flat_  = groundStep.level;
         float scree  = smoothstep(0.985, 0.93, flat_) * smoothstep(-0.05, 0.12, -depth);
         bed          = mix(bed, vec3(0.088, 0.080, 0.064) * (0.6 + 0.8 * mottle), 0.92 * scree);
         float coarse = detail(footprint, 0.022);
@@ -547,9 +568,10 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
             float phase = shore * (2.0 * PI / 0.115) + 5.0 * bend.x + 9.0 * evenNoise(uv / 2.1);
             float crest = sin(phase);
             // Which way the shore lies, from how the distance to it changes across the pixel.
-            vec2  ux     = dFdx(uv);
-            vec2  uy     = dFdy(uv);
-            vec2  toward = vec2(dFdx(shore) * uy.y - dFdy(shore) * ux.y, dFdy(shore) * ux.x - dFdx(shore) * uy.x) *
+            vec2  ux     = groundStep.uvX;
+            vec2  uy     = groundStep.uvY;
+            vec2  by     = groundStep.shore;
+            vec2  toward = vec2(by.x * uy.y - by.y * ux.y, by.y * ux.x - by.x * uy.x) *
                           sign(ux.x * uy.y - ux.y * uy.x);
             ground.slope += ripple * 0.30 * cos(phase) * toward / max(length(toward), 1e-12);
             ground.albedo *= 1.0 + 0.16 * ripple * crest;

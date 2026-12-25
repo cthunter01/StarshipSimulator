@@ -5,6 +5,7 @@
 
 vec3 coverGroundColor(CoverSpot spot, vec4 town)
 {
+    measureGround(spot.uv, spot.p, spot.shore);
     Ground ground = landGround(spot.uv, spot.p, spot.normal, spot.height, spot.cover.r, spot.cover.g,
                                spot.shore, spot.depth);
     wetGround(smoothstep(0.3, 0.7, spot.cover.r), ground);

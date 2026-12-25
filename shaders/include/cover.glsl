@@ -92,6 +92,7 @@ struct CoverSpot
     float height;    // above the datum (m)
     float depth;     // below the water's surface (m), negative above it
     float shore;     // to the nearest shore (m), negative in the water
+    float strand;    // the same for its beach and path, which keep off high and steep ground
     vec4  cover;     // the land-cover map; a: 0 at a tree's foot
     float distance;  // from the camera (m)
     bool  barred;    // a railway, a yard or the face of a rock: nothing may be here
@@ -159,8 +160,7 @@ CoverSpot coverSpot(vec4 tile, vec2 at)
     // The shore's stones lie low, and its path keeps off banks (shoreGround in land.glsl): there it
     // is as if the water were farther off.
     float steep = length(slope);
-    spot.shore  = -spot.depth > 1.05 ? max(spot.shore, 6.6) : spot.shore;
-    spot.shore += (steep > 0.47 && -spot.depth > 0.8) || -spot.depth > 3.3 ? 14.0 : 0.0;
+    spot.strand = spot.shore + ((steep > 0.47 && -spot.depth > 0.8) || -spot.depth > 3.3 ? 14.0 : 0.0);
 
     // On bare rock things grow on the ledges only, which stand out from the height field.
     bool  onFace = false;

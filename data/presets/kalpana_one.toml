@@ -287,7 +287,7 @@ pitch_deg = 1.0
 fov_deg = 62.0
 local_hour = 9.0
 weather = "fair"
-visit_s = 288.6
+visit_s = 284.0
 
 [[bookmarks]]
 name = "far_bank"

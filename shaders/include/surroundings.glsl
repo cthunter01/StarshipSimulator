@@ -59,7 +59,7 @@ vec3 landLight(sampler2D coverMap, sampler2D shoreMap, sampler2D cloudMap, vec3 
     }
     land *= direct + ambientLight(q, n);
     // Other water, itself a mirror: looked along, of the land behind it; looked down on, of the sky.
-    float along  = pow(1.0 - abs(dot(dir, localUp(q))), 5.0);
+    float along  = pow(max(1.0 - abs(dot(dir, localUp(q))), 0.0), 5.0);
     vec3  water  = mix(habitat.ambientUp.rgb * 0.10 + skyGlassOpacity() * vec3(0.010, 0.018, 0.030), 0.85 * land, along);
     return mix(water, land, smoothstep(-2.0 - spread, 2.0 + spread, shore));
 }

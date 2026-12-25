@@ -51,7 +51,7 @@ float rockShadow(vec3 q, vec2 slope, vec3 light)
     float leaving = dot(light.xy, outward) + light.z * run;  // how fast it gets clear of the slope
     float lit     = 1.0;
     float t       = 0.05;
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < 6 && lit > 0.0; ++i)
     {
         vec3  at    = q + vec3(side * along * t - outward * run * light.z * t, light.z * t);
         float under = rockShape(at, slope).stands - (start + leaving * t);
@@ -65,6 +65,7 @@ float rockShadow(vec3 q, vec2 slope, vec3 light)
 // above: over the water (m). Paints the ground and returns its normal, (round, along, up).
 vec3 rockGround(vec3 q, vec3 p, vec2 slope, float bare, float above, float footprint, inout Ground ground)
 {
+    q             = rockPlace(q);
     float steep   = max(length(slope), 1e-3);
     vec2  outward = -slope / steep;
     vec2  side    = vec2(-outward.y, outward.x);
