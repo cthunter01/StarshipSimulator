@@ -42,6 +42,17 @@ struct ShadowLight
 [[nodiscard]] std::optional<ShadowLight> shadowLight(const HabitatGeometry& geometry,
                                                      double openingAngle, const Vec3d& p);
 
+/// The steps the hills' shade follows the light by (radians), as shadowLight does the clock.
+inline constexpr double kHillShadeStep = 0.02 * kPi / 180.0;
+/// How many of them hillReach (shaders/include/shadow.glsl) can fall behind by, and not be wrong:
+/// shaders/hill_reach.frag leaves room for half a Sun's radius more than the disc, 6.7 steps.
+inline constexpr double kHillReachSpare = 4.0;
+inline constexpr double kHillReachMost  = 6.0;
+
+/// The most (radians) that any place in a habitat has seen the light turn by, from one state of its
+/// lighting to another. Infinite when it now gets in some other way.
+[[nodiscard]] double beamsTurned(const HabitatUniforms& from, const HabitatUniforms& to);
+
 /// How far the cascades reach and how finely they are drawn.
 struct ShadowSettings
 {

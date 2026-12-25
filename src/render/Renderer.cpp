@@ -662,11 +662,13 @@ gpu::ShadowUniforms Renderer::drawShadows(SDL_GPUCommandBuffer* commands, const 
     {
         shadowMap_.resize(settings.resolution);
         keptShadows_.reset();
+        keptHills_.reset();
     }
     if (!view.shadowLight || view.geometry == nullptr)
     {
         keptShadows_.reset();  // by the next light, what stood there may be gone
-        return {};             // no light, no shadows: the shaders will not look at the maps
+        keptHills_.reset();
+        return {};  // no light, no shadows: the shaders will not look at the maps
     }
     const gpu::ShadowLight&  light  = *view.shadowLight;
     const Vec3d&             camera = view.camera.position;
@@ -677,30 +679,16 @@ gpu::ShadowUniforms Renderer::drawShadows(SDL_GPUCommandBuffer* commands, const 
                                .aboveGroundM = view.eyeAboveGroundM},
                               settings);
 
-    // The farthest cascade and the hills' shade hold only what never moves. They are drawn when the
-    // light has moved on, or when that cascade's window has taken one of its long steps.
+    // The farthest cascade holds only what never moves. It is drawn when the light has moved on, or
+    // when its window has taken one of its long steps.
     const KeptShadows wanted{.trees       = view.trees,
                              .settlements = view.settlements,
                              .landscape   = view.landscape,
                              .light       = light,
                              .window      = windows.back()};
-    if (view.landscape != nullptr && (!keptShadows_ || !(keptShadows_->light == light) ||
-                                      keptShadows_->landscape != view.landscape))
+    if (view.landscape != nullptr)
     {
-        SDL_GPURenderPass* pass = shadowMap_.begin(commands, ShadowMap::kHillLayer);
-        passes_->hillShadow.draw(commands, pass, *view.landscape, view.habitat, light.window);
-        SDL_EndGPURenderPass(pass);
-        // How far off hills can be in its way, and in the other's where there are two suns.
-        const Vec4f& kind = view.habitat.light;  // x: 0 for beams through windows, else y: how many
-        const auto   beams = static_cast<int>(kind.x > 0.5F ? kind.y : view.habitat.strips.y);
-        for (int i = 0; i < (beams == 2 ? 2 : 1); ++i)
-        {
-            pass = shadowMap_.beginHillReach(commands, static_cast<std::uint32_t>(i));
-            passes_->hillShadow.drawReach(commands, pass, *view.landscape, view.habitat,
-                                          i == 0 ? light.window : 1 - light.window,
-                                          shadowMap_.hillReachAcross());
-            SDL_EndGPURenderPass(pass);
-        }
+        drawHills(commands, *view.landscape, view.habitat, light.window);
     }
     const std::size_t drawn = gpu::kShadowCascades - (keptShadows_ == wanted ? 1 : 0);
     for (std::size_t i = 0; i < drawn; ++i)
@@ -715,6 +703,49 @@ gpu::ShadowUniforms Renderer::drawShadows(SDL_GPUCommandBuffer* commands, const 
     passes_->shadowBounds.draw(commands, shadowMap_, static_cast<std::uint32_t>(drawn));
     keptShadows_ = wanted;
     return gpu::makeShadowUniforms(light, windows, settings, *view.geometry, camera);
+}
+
+/// The maps of the hills' shade: how high one has to stand to see over them to the light that
+/// casts, and how far off they can be in its way, or in either's where there are two suns. Each is
+/// drawn again when the light has moved on, and no two of them in one frame if that can wait.
+void Renderer::drawHills(SDL_GPUCommandBuffer* commands, const GpuLandscape& landscape,
+                         const gpu::HabitatUniforms& habitat, int casting)
+{
+    if (!keptHills_ || keptHills_->landscape != &landscape)
+    {
+        keptHills_ = KeptHills{.landscape = &landscape, .shade = {}, .reach = {}};
+    }
+    const auto stepsBehind = [&](const KeptHills::Drawn& drawn, int beam) {
+        return drawn.beam == beam ? gpu::beamsTurned(drawn.light, habitat) / gpu::kHillShadeStep
+                                  : std::numeric_limits<double>::infinity();
+    };
+    bool busy = false;
+    if (stepsBehind(keptHills_->shade, casting) > 1.0)
+    {
+        SDL_GPURenderPass* pass = shadowMap_.begin(commands, ShadowMap::kHillLayer);
+        passes_->hillShadow.draw(commands, pass, landscape, habitat, casting);
+        SDL_EndGPURenderPass(pass);
+        keptHills_->shade = {.beam = casting, .light = habitat};
+        busy              = true;
+    }
+    // habitat.light.x: 0 for beams through windows, else light.y says how many there are.
+    const Vec4f& kind = habitat.light;
+    const bool   two  = static_cast<int>(kind.x > 0.5F ? kind.y : habitat.strips.y) == 2;
+    for (std::size_t i = 0; i < (two ? 2 : 1); ++i)
+    {
+        const int    beam   = two ? static_cast<int>(i) : casting;
+        const double behind = stepsBehind(keptHills_->reach.at(i), beam);
+        if (behind > gpu::kHillReachMost || (behind > gpu::kHillReachSpare && !busy))
+        {
+            SDL_GPURenderPass* pass =
+                shadowMap_.beginHillReach(commands, static_cast<std::uint32_t>(i));
+            passes_->hillShadow.drawReach(commands, pass, landscape, habitat, beam,
+                                          shadowMap_.hillReachAcross());
+            SDL_EndGPURenderPass(pass);
+            keptHills_->reach.at(i) = {.beam = beam, .light = habitat};
+            busy                    = true;
+        }
+    }
 }
 
 /// Everything that throws a shadow in one cascade. Props and people only do so close by, and the

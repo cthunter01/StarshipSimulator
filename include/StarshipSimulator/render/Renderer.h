@@ -185,6 +185,8 @@ private:
     /// Draws the sun's shadow maps and returns what the shaders need to read them.
     gpu::ShadowUniforms drawShadows(SDL_GPUCommandBuffer* commands, const SceneView& view,
                                     const gpu::FrameUniforms& frame);
+    void                drawHills(SDL_GPUCommandBuffer* commands, const GpuLandscape& landscape,
+                                  const gpu::HabitatUniforms& habitat, int casting);
     void drawCasters(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, const SceneView& view,
                      const gpu::FrameUniforms& light, const Frustum& lightFrustum,
                      std::size_t cascade);
@@ -218,7 +220,20 @@ private:
         [[nodiscard]] bool operator==(const KeptShadows&) const = default;
     };
     std::optional<KeptShadows> keptShadows_;
-    Vec3d                      lastEye_{0.0};  // the camera, last frame
+    // What the maps of the hills' shade hold: the land, and by which light each was drawn.
+    struct KeptHills
+    {
+        struct Drawn
+        {
+            int                  beam = -1;
+            gpu::HabitatUniforms light;
+        };
+        const GpuLandscape*  landscape = nullptr;
+        Drawn                shade;
+        std::array<Drawn, 2> reach;
+    };
+    std::optional<KeptHills> keptHills_;
+    Vec3d                    lastEye_{0.0};  // the camera, last frame
     // Bound for the landscape when there are no settlements (an empty ground-map atlas).
     std::unique_ptr<GpuSettlements> noSettlements_;
     std::unique_ptr<Passes>         passes_;
