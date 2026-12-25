@@ -1,5 +1,6 @@
 #include "StarshipSimulator/render/GpuLandscape.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -13,6 +14,7 @@
 
 #include "StarshipSimulator/core/Frustum.h"
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
+#include "StarshipSimulator/core/gpu_abi/viaduct_image.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/TerrainLod.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
@@ -91,6 +93,8 @@ GpuLandscape::GpuLandscape(SDL_GPUDevice* device, const TerrainGrid& grid, Terra
                                       .pixels  = std::as_bytes(std::span(grid.arcByZ)),
                                       .mipmaps = false});
 
+    setViaducts(device, {});
+
     surfaceSampler_ = createSampler(device, SDL_GPU_SAMPLERADDRESSMODE_REPEAT);
     profileSampler_ = createSampler(device, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
 
@@ -129,6 +133,20 @@ GpuLandscape::GpuLandscape(SDL_GPUDevice* device, const TerrainGrid& grid, Terra
                                     kMaxPatches * sizeof(Vec4f));
     waterPatches_   = DynamicBuffer(device, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ,
                                     kMaxPatches * sizeof(Vec4f));
+}
+
+void GpuLandscape::setViaducts(SDL_GPUDevice* device, gpu::ViaductImage image)
+{
+    viaductImage_ = std::move(image);
+    // Never without a texture: the shader is bound to one, and told not to look.
+    std::vector<Vec4f> texels = viaductImage_.texels;
+    texels.resize(std::max<std::size_t>(texels.size(), gpu::kViaductWidth), Vec4f(0.0F));
+    viaducts_ = createTexture(
+        device, {.width   = gpu::kViaductWidth,
+                 .height  = static_cast<std::uint32_t>(texels.size() / gpu::kViaductWidth),
+                 .format  = SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,
+                 .pixels  = std::as_bytes(std::span(texels)),
+                 .mipmaps = false});
 }
 
 void GpuLandscape::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frustum& frustum)

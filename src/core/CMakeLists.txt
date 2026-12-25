@@ -22,6 +22,7 @@ add_library(StarshipSimulator_core STATIC
     gpu_abi/shadow_cascades.cpp
     gpu_abi/spirv_reflect.cpp
     gpu_abi/uniforms.cpp
+    gpu_abi/viaduct_image.cpp
     habitat/cloud_deck.cpp
     habitat/day_schedule.cpp
     habitat/Enclosure.cpp

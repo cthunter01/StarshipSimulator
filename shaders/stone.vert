@@ -18,7 +18,7 @@ layout(location = 3) in uint inMaterial;
 
 layout(location = 0) out vec3 outNormal;
 layout(location = 1) out vec3 outCameraRelative;
-layout(location = 2) out vec3 outOn;     // where on the stone, in its own axes (m)
+layout(location = 2) out vec3 outOn;     // where on the stone (m)
 layout(location = 3) out vec3 outPlace;  // x: how far above the ground (m), y: above the water (m),
                                          // z: how big the stone is (m)
 layout(location = 4) flat out vec3 outSun;
@@ -40,14 +40,15 @@ void main()
 
     outNormal         = normalize(stone.x * n.x + stone.y * n.y + stone.z * n.z);
     outCameraRelative = foot.relative + from;
-    outOn             = local + stone.more * 40.0;
+    // Wood by its own grain; stones by the habitat's axes, in which the relief leans their normals.
+    outOn             = (kind == KIND_DRIFTWOOD ? local : from) + stone.more * 9.0;
     outPlace          = vec3(dot(from, foot.normal), dot(from, foot.up) - stone.depth, foot.size);
     outSun            = foot.sun;
     outTowardSun      = foot.towardSun;
     outFill           = foot.fill;
     outTransmittance  = foot.transmittance;
     outInscatter      = foot.inscatter;
-    outStone          = vec4(stone.more.z, fract(stone.pick.y * 37.1 + stone.more.x), stone.pick.z,
+    outStone          = vec4(stone.more.z * (kind == KIND_BOULDERS ? 0.955 : 1.0), fract(stone.pick.y * 37.1 + stone.more.x), stone.pick.z,
                              kind == KIND_DRIFTWOOD ? 1.0 : 0.0);
     outUp             = foot.up;
     gl_Position       = frame.viewProjection * vec4(outCameraRelative, 1.0);

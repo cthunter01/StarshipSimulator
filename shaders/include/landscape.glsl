@@ -8,7 +8,8 @@ layout(std140, set = UNIFORM_SET, binding = 2) uniform Landscape
     vec4 grid;      // x: columns, y: rows, z: metres per row, w: 2 pi / columns
     vec4 heights;   // x: height at texel value 0, y: at 1, z: water level, w: floor radius
     vec4 morph[12];  // per level: x start (m), y end, z 1 / (end - start)
-    vec4 mode;       // x: 0 = ground, 1 = water surface; y: water pass (0 dims, 1 adds)
+    vec4 mode;       // x: 0 = ground, 1 = water surface; for the water: y: the wind (m/s), z: the
+                     // viaduct near by (viaduct.glsl; -1: none), w: where its train is (m along it)
     vec4 extent;     // x, y: z range of the profile (for arcByZ); z: 1 when the water lies at the
                      // radius w below a floor that is not level (a sphere), else 0
 }

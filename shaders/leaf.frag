@@ -5,6 +5,7 @@
 #define UNIFORM_SET 3
 #include "frame.glsl"
 #include "habitat.glsl"
+#include "noise.glsl"
 #define SHADOW_UNIFORM 2
 #define SHADOW_SAMPLER 0
 #include "shadow.glsl"
@@ -12,8 +13,9 @@
 layout(location = 0) in vec3 inNormal;
 layout(location = 1) in vec3 inCameraRelative;
 layout(location = 2) in vec3 inAlbedo;
-layout(location = 3) in vec4 inLeaf;  // x: open to the sky, y: lets light through, z: gloss, w: lit
-                                      // as a blade (0) .. as the ground (1)
+layout(location = 3) in vec4 inLeaf;  // x: open to the sky, y: lets light through (less than 0: a
+                                      // bulrush's cob, which is felt), z: gloss, w: lit as a blade
+                                      // (0) .. as the ground (1)
 layout(location = 4) flat in vec3 inSun;
 layout(location = 5) flat in vec4 inTowardSun;
 layout(location = 6) flat in vec3 inFill;
@@ -31,17 +33,28 @@ void main()
     vec3  toward   = inTowardSun.xyz;
     // Leaning the normal to the ground's keeps a meadow from sparkling.
     vec3  n        = normalize(mix(blade, inGround, inLeaf.w));
+    vec3  albedo   = inAlbedo;
+    if (inLeaf.y < 0.0)
+    {
+        // Thousands of seeds packed on end: a fine nap, worn and faded in patches, soft at the edges.
+        vec3  round_ = vec3(blade * 0.017 + 3.0) + vec3(0.0, 0.19 * length(inNormal), 0.0);  // (m)
+        float close  = 1.0 - smoothstep(0.7, 2.6, length(inCameraRelative));
+        float nap    = mix(0.5, valueNoise3(round_ * 900.0), close);
+        float worn   = valueNoise3(round_ * 85.0);
+        float rim    = 1.0 - max(dot(blade, -view), 0.0);
+        albedo *= (0.55 + 0.90 * nap) * (0.72 + 0.56 * worn) * (1.0 + 0.9 * rim * rim);
+    }
     float facing   = dot(n, toward);
     float lit      = max((facing + 0.18) / 1.18, 0.0);
-    float behind   = max((-dot(blade, toward) + 0.12) / 1.12, 0.0) * inLeaf.y * (1.0 - inLeaf.w);
+    float behind   = max((-dot(blade, toward) + 0.12) / 1.12, 0.0) * max(inLeaf.y, 0.0) * (1.0 - inLeaf.w);
     vec3  sun      = inSun * treeShadow(inCameraRelative, inGround, int(inTowardSun.w + 0.5));
 
     // Light that comes through a leaf is yellower and more saturated than what it reflects.
-    vec3 through  = inAlbedo * vec3(1.55, 1.35, 0.42) * behind * 1.25;
+    vec3 through  = albedo * vec3(1.55, 1.35, 0.42) * behind * 1.25;
     float rooted  = mix(0.35 + 0.65 * inLeaf.x, 1.0, inLeaf.w);
-    vec3 color    = (inAlbedo * lit + through) * sun * rooted;
+    vec3 color    = (albedo * lit + through) * sun * rooted;
     vec3 p        = inCameraRelative + frame.cameraPosition.xyz;
-    color += inAlbedo * (ambientLight(p, n) + inFill) * inLeaf.x;
+    color += albedo * (ambientLight(p, n) + inFill) * inLeaf.x;
 
     if (inLeaf.z > 0.0)
     {

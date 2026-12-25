@@ -63,6 +63,13 @@ double ovalWidth(double t)
     return std::pow(std::sin(kPi * std::clamp(0.04 + (0.96 * t), 0.0, 1.0)), 0.75);
 }
 
+/// How thick a bulrush's cob is along it: a sausage, as wide all the way but for its round ends.
+double cobWidth(double t)
+{
+    return std::sqrt(std::max(1.0 - std::pow(std::abs((2.0 * t) - 1.0), 7.0), 0.0)) *
+           (1.0 - (0.10 * t));
+}
+
 class PlantBuilder
 {
 public:
@@ -160,16 +167,35 @@ public:
                     {glm::length(Vec2d(centre.x, centre.z)), centre.y}, material);
             }
         }
-        for (int i = 0; i < rings; ++i)
+        tube(first, sides, rings);
+    }
+
+    /// A bulrush's cob. Its normals are 1 long at its foot and 2 at its tip: how far along it a
+    /// pixel lies, for its felt (leaf.frag).
+    void cob(const Vec3d& foot, const Vec3d& axis, double length, double radius, int sides,
+             int rings)
+    {
+        const Vec3d side  = glm::normalize(glm::cross(axis, Vec3d(0.31, 0.12, 0.94)));
+        const Vec3d front = glm::cross(side, axis);
+        const auto  first = static_cast<std::uint32_t>(mesh_.vertices.size());
+        for (int i = 0; i <= rings; ++i)
         {
+            // Closer together toward the ends, where it is rounded off.
+            const double t = 0.5 - (0.5 * std::cos(kPi * i / rings));
+            const double w = cobWidth(t);
+            const double e = std::pow(std::abs((2.0 * t) - 1.0), 5.0) * (t < 0.5 ? -1.0 : 1.0);
             for (int k = 0; k < sides; ++k)
             {
-                const auto a = first + static_cast<std::uint32_t>((i * sides) + k);
-                const auto b = first + static_cast<std::uint32_t>((i * sides) + ((k + 1) % sides));
-                quad(a, b, b + static_cast<std::uint32_t>(sides),
-                     a + static_cast<std::uint32_t>(sides));
+                const double turn    = 2.0 * kPi * k / sides;
+                const Vec3d  outward = (side * std::cos(turn)) + (front * std::sin(turn));
+                const Vec3d  centre  = foot + (axis * (length * t));
+                add(centre, outward * (radius * w),
+                    glm::normalize((outward * (1.0 - (0.75 * std::abs(e)))) + (axis * e)) *
+                        (1.0 + t),
+                    {glm::length(Vec2d(centre.x, centre.z)), centre.y}, cover_material::kCob);
             }
         }
+        tube(first, sides, rings);
     }
 
     /// Petals round a centre, each a kite, opened `open` radians from the axis.
@@ -230,6 +256,21 @@ public:
     [[nodiscard]] PlantMesh take() { return std::move(mesh_); }
 
 private:
+    /// The triangles between rings of `sides` vertices each.
+    void tube(std::uint32_t first, int sides, int rings)
+    {
+        for (int i = 0; i < rings; ++i)
+        {
+            for (int k = 0; k < sides; ++k)
+            {
+                const auto a = first + static_cast<std::uint32_t>((i * sides) + k);
+                const auto b = first + static_cast<std::uint32_t>((i * sides) + ((k + 1) % sides));
+                quad(a, b, b + static_cast<std::uint32_t>(sides),
+                     a + static_cast<std::uint32_t>(sides));
+            }
+        }
+    }
+
     void strip(const Arc& arc, double footRadius, double tipRadius, int segments,
                std::uint32_t material)
     {
@@ -324,40 +365,47 @@ void addReed(PlantBuilder& plant, SplitMix64& random, bool plume, std::uint32_t 
     }
 }
 
-/// Bulrush: a fan of long flat leaves and a cane with its brown cob.
+/// Bulrush: a fan of long flat leaves, some of them bowed right over, and a cane with its brown cob
+/// and the thin pale spike of last month's pollen above it.
 void addBulrush(PlantBuilder& plant, SplitMix64& random, std::uint32_t detail)
 {
     const double fat    = kFatness.at(detail);
-    const int    leaves = detail == 0 ? 9 : (detail == 1 ? 6 : 4);
+    const int    leaves = detail == 0 ? 10 : (detail == 1 ? 6 : 4);
     for (int i = 0; i < leaves; ++i)
     {
+        const bool   bowed  = i % 4 == 3;
         const double turn   = random.uniform(0.0, 2.0 * kPi);
-        const double out    = random.uniform(0.0, 0.035);
-        const double lean   = random.uniform(0.02, 0.16);
-        const double droop  = random.uniform(0.05, 0.6);
-        const double length = random.uniform(0.62, 1.0);
+        const double out    = random.uniform(0.0, 0.030);
+        const double lean   = random.uniform(0.02, 0.15);
+        const double droop  = bowed ? random.uniform(1.0, 2.1) : random.uniform(0.08, 0.65);
+        const double length = random.uniform(0.58, 1.0);
         plant.leaf({.foot   = heading(turn) * out,
                     .angle  = turn,
                     .lean   = lean,
                     .droop  = droop,
                     .length = length},
-                   0.0052 * std::sqrt(fat) * (detail == 2 ? 1.5 : 1.0), detail == 0 ? 5 : 2,
-                   cover_material::kLeaf);
+                   random.uniform(0.0040, 0.0056) * std::sqrt(fat) * (detail == 2 ? 1.5 : 1.0),
+                   detail == 0 ? 6 : 2, cover_material::kLeaf);
     }
-    const Arc cane{
-        .angle = random.uniform(0.0, 2.0 * kPi), .lean = 0.02, .droop = 0.05, .length = 0.90};
-    plant.stem(cane, 0.0030 * fat, 0.0020 * fat, detail == 0 ? 3 : 1, detail == 0,
+    const Arc    cane{.angle  = random.uniform(0.0, 2.0 * kPi),
+                      .lean   = 0.02,
+                      .droop  = random.uniform(0.04, 0.10),
+                      .length = 0.86};
+    const Vec3d  axis = cane.tangent(1.0);
+    const Vec3d  foot = cane.at(1.0) - (axis * 0.004);
+    const double cob  = 0.100;
+    plant.stem(cane, 0.0030 * fat, 0.0020 * fat, detail == 0 ? 4 : 1, detail == 0,
                cover_material::kStem);
-    plant.spindle(cane.at(0.86), cane.tangent(1.0), 0.105, 0.0095 * std::sqrt(fat),
-                  detail == 0 ? 7 : 4, detail == 0 ? 5 : 2, cover_material::kCob, [](double t) {
-                      return std::pow(std::max(1.0 - std::pow(std::abs((2.0 * t) - 1.0), 5.0), 0.0),
-                                      0.5);
-                  });
-    if (detail == 0)
+    plant.cob(foot, axis, cob, 0.0086 * std::sqrt(fat), detail == 0 ? 11 : 5, detail == 0 ? 8 : 4);
+    if (detail < 2)
     {
-        plant.stem(
-            {.foot = cane.at(1.05), .angle = 0.0, .lean = 0.02, .droop = 0.02, .length = 0.07},
-            0.0022, 0.0009, 1, true, cover_material::kStem);
+        plant.stem({.foot   = foot + (axis * (0.96 * cob)),
+                    .angle  = cane.angle,
+                    .lean   = cane.tilt(1.0),
+                    .droop  = 0.12,
+                    .length = 0.075},
+                   0.0024 * fat, 0.0006 * fat, detail == 0 ? 2 : 1, detail == 0,
+                   cover_material::kPlume);
     }
 }
 

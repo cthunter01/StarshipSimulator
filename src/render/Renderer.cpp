@@ -381,7 +381,9 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
                                            .cloudMap       = passes_->clouds.shade(),
                                            .cloudSampler   = passes_->clouds.shadeSampler(),
                                            .solid          = targets_.solid(),
-                                           .solidSampler   = passes_->solidSampler.get()};
+                                           .solidSampler   = passes_->solidSampler.get(),
+                                           .windMS         = view.coverTuning.windMS,
+                                           .trams          = view.trams};
     if (view.landscape != nullptr && view.cover != nullptr)
     {
         passes_->cover.place(commands, *view.cover, *view.landscape,

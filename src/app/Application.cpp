@@ -48,6 +48,7 @@
 #include "StarshipSimulator/core/camera.h"
 #include "StarshipSimulator/core/gpu_abi/shadow_cascades.h"
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
+#include "StarshipSimulator/core/gpu_abi/viaduct_image.h"
 #include "StarshipSimulator/core/habitat/Enclosure.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
@@ -628,6 +629,7 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     auto gpuWorld = std::make_unique<GpuWorld>(device_.get(), world.meshes);
     auto gpuLandscape =
         std::make_unique<GpuLandscape>(device_.get(), *world.terrain, std::move(*world.lod));
+    gpuLandscape->setViaducts(device_.get(), gpu::imageViaducts(world.tramLines));
     auto gpuCover = std::make_unique<GpuGroundCover>(device_.get(), groundCoverOf(world));
     auto gpuTrees = std::make_unique<GpuTrees>(device_.get(), *world.trees);
     auto gpuSettlements =

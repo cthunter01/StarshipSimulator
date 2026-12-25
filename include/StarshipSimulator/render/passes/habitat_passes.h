@@ -9,6 +9,7 @@
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/star_field.h"
+#include "StarshipSimulator/core/procgen/transit.h"
 #include "StarshipSimulator/render/GpuBirds.h"
 #include "StarshipSimulator/render/GpuHandle.h"
 #include "StarshipSimulator/render/GpuLandscape.h"
@@ -42,6 +43,9 @@ struct HabitatFrame
     // see-through passes, which are drawn after it.
     SDL_GPUTexture* solid        = nullptr;
     SDL_GPUSampler* solidSampler = nullptr;
+    // For the water: the wind that ripples it, and the trains it mirrors.
+    double                windMS = 4.0;
+    std::span<const Tram> trams;
 };
 
 struct DrawStats

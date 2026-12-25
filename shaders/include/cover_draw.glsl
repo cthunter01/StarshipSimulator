@@ -74,8 +74,7 @@ float swayed(float push, float phase)
     return (0.18 + push) * (1.0 + 0.22 * sway) + 0.07 * sway;
 }
 
-// Which way the wind blows, round and along. Must match cover.comp's gusts (GpuGroundCover).
-const vec2 WIND_WAY = vec2(0.45, 0.893);
+#include "wind.glsl"
 
 // A half-width (m) kept from getting so thin on screen that it would crawl and break into dashes.
 // `pixels`: the least it may be.
