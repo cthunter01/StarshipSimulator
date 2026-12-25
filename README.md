@@ -12,6 +12,10 @@ it is made and what is still rough are in `AFTER-RAIN.md`. Every other habitat t
 Three, Kalpana One, Island One, the Stanford Torus and the Coriolis Playground) has its own lakes, towns, railways,
 views and crossing, on the same keys: choose one in the gallery (Tab), or with `--scenario`.
 
+**Up close:** in Kalpana One, key 6 puts you in the shallows among the bulrushes where the railway runs along a crag,
+a few seconds before a train. Hold Ctrl to crouch. Notes on that, on photo mode, on what it all costs and on what is
+still rough are in `UP-CLOSE.md`.
+
 **Island Three (M7: share the vision).** Walk the valleys of Gerard O'Neill's Island Three, an 8 km wide, 32 km long
 cylinder at the Earth-Moon L5 point: farmland curving up overhead through blue haze, three window strips, three
 mirrors bringing in the sunlight, mountain ramps at one end and a dome at the other. The physics is real:
@@ -144,6 +148,7 @@ StarshipSimulator                                     # After Rain, on the shore
 StarshipSimulator --journey 0                         # ... and set off across at once
 StarshipSimulator --view blue_hour                    # one of its views (or shore, reveal, other_shore, crossing)
 StarshipSimulator --view train                        # in a seat on the train
+StarshipSimulator --scenario data/presets/kalpana_one.toml --view river_cut   # among the bulrushes (or far_bank)
 StarshipSimulator --quality lighter                   # for a slower machine: fewer pixels, coarser shadows (or standard, high)
 StarshipSimulator --scenario data/presets/island_three.toml   # three valleys; same views, and promenade
 StarshipSimulator --view lookup                       # start looking up at the far side (or river, lake, ...)

@@ -477,11 +477,11 @@ Options:
                            island_three, kalpana_one, island_one, stanford_torus and
                            coriolis_playground)
   --view NAME              Start at one of the habitat's bookmarks (shore, reveal, other_shore,
-                           crossing, blue_hour; Island Three: promenade), on its train
-                           (train), or at a viewpoint: valley, lookup, window, river, lake, town,
-                           street, rooftops, tram, lift, hub, endcap, ramp, sunward, axis,
-                           overview, pole (a sphere's polar window), spoke (half way up
-                           a torus's spoke)
+                           crossing, blue_hour; Kalpana One: river_cut, far_bank; Island
+                           Three: promenade), on its train (train), or at a viewpoint: valley,
+                           lookup, window, river, lake, town, street, rooftops, tram, lift, hub,
+                           endcap, ramp, sunward, axis, overview, pole (a sphere's polar
+                           window), spoke (half way up a torus's spoke)
   --postcard FILE.toml     Go back to where a photograph was taken, and when: the file photo mode
                            (F2) writes beside each picture. With --capture it takes it again.
                            --time, --fov, --weather, --mirror, --quality and --size change just
