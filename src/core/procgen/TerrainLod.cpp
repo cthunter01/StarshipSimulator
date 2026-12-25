@@ -297,8 +297,11 @@ bool TerrainLod::select(std::uint32_t level, std::uint32_t x, std::uint32_t y, c
     const double        finer = level > 0 ? ranges_[level - 1] : 0.0;
     if (level == 0 || distanceSquaredToBox(camera, n.boxMin, n.boxMax) > finer * finer)
     {
-        const TerrainPatch whole{
-            .column = x * cells, .row = y * cells, .level = level, .water = n.water};
+        const TerrainPatch whole{.column = x * cells,
+                                 .row    = y * cells,
+                                 .level  = level,
+                                 .water  = n.water,
+                                 .nearM2 = distanceSquaredToBox(camera, n.boxMin, n.boxMax)};
         if (level == 0 && n.rock > 0 &&
             distanceSquaredToBox(camera, n.boxMin, n.boxMax) <= fineRange(1) * fineRange(1))
         {
@@ -326,7 +329,8 @@ bool TerrainLod::select(std::uint32_t level, std::uint32_t x, std::uint32_t y, c
                 out.push_back({.column = cx * childCells,
                                .row    = cy * childCells,
                                .level  = level - 1,
-                               .water  = child.water});
+                               .water  = child.water,
+                               .nearM2 = distanceSquaredToBox(camera, child.boxMin, child.boxMax)});
             }
         }
     }
@@ -347,6 +351,7 @@ std::vector<TerrainPatch> TerrainLod::select(const Vec3d& camera, const Frustum&
             static_cast<void>(select(top, x, y, camera, frustum, patches));
         }
     }
+    std::ranges::stable_sort(patches, {}, &TerrainPatch::nearM2);
     return patches;
 }
 

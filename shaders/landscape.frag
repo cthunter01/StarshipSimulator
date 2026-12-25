@@ -44,10 +44,12 @@ void main()
     float theta   = inCell.x * landscape.grid.w;
     bool  onFloor = profile.x >= habitat.shape.y && profile.x <= habitat.shape.z;
     vec3  p       = inCameraRelative + frame.cameraPosition.xyz;
+#ifdef WINDOWS_IN_FLOOR
     if (onFloor && distanceToWindow(p) <= 0.0)
     {
         discard;  // window glass: the glass pass draws it
     }
+#endif
 
     // The surface S(column, row) = (r(u) - h) * radial + z(u) * axis, differentiated per cell.
     float footprint = max(length(dFdx(inCell)), length(dFdy(inCell)));

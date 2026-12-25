@@ -24,6 +24,7 @@ struct TerrainPatch
     // by fineRangeM.
     std::uint32_t finer      = 0;
     double        fineRangeM = 0.0;
+    double        nearM2     = 0.0;  // how near the eye it comes, squared
 };
 
 /// Distances (m) over which a level's vertices morph into the next coarser level's grid.
@@ -42,7 +43,8 @@ public:
     /// baseRangeM: distance out to which the finest level is used; each level doubles it.
     TerrainLod(const TerrainGrid& grid, const HabitatGeometry& geometry, double baseRangeM);
 
-    /// The patches to draw for a camera (habitat frame) and a camera-relative frustum.
+    /// The patches to draw for a camera (habitat frame) and a camera-relative frustum, the nearest
+    /// first, so that hills hide what lies behind them before it is shaded.
     [[nodiscard]] std::vector<TerrainPatch> select(const Vec3d&   camera,
                                                    const Frustum& frustum) const;
 
