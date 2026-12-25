@@ -434,9 +434,9 @@ std::string appUsage()
 Options:
   -h, --help               Show this help
   --scenario FILE.toml     Habitat to load (default: data/presets/after_rain.toml;
-                           data/presets/island_three.toml is the original)
-  --view NAME              Start at one of the habitat's bookmarks (After Rain: shore, reveal,
-                           other_shore, crossing, blue_hour), in a seat on its train
+                           data/presets/island_three.toml has three valleys)
+  --view NAME              Start at one of the habitat's bookmarks (shore, reveal, other_shore,
+                           crossing, blue_hour; Island Three: promenade), on its train
                            (train), or at a viewpoint: valley, lookup, window, river, lake, town,
                            street, rooftops, tram, lift, hub, endcap, ramp, sunward, axis,
                            overview, pole (a sphere's polar window), spoke (half way up

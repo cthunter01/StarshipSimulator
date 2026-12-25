@@ -8,8 +8,8 @@ toward the axis) and real stars and planets outside.
 **It opens on *After Rain*:** the shore of a lake just after a shower, in a cylinder four kilometres across. Look
 up, and there is a second lake overhead with a forked island. Press **J** to cross to it, land, and look back at
 where you were standing. Keys 1 to 5 are the composed views; any movement key gives you the controls. Notes on how
-it is made and what is still rough are in `AFTER-RAIN.md`. Island Three, below, is still here:
-`--scenario data/presets/island_three.toml`, or the gallery.
+it is made and what is still rough are in `AFTER-RAIN.md`. Island Three, below, has the same views, crossing and
+trains in its valleys: `--scenario data/presets/island_three.toml`, or the gallery.
 
 **Island Three (M7: share the vision).** Walk the valleys of Gerard O'Neill's Island Three, an 8 km wide, 32 km long
 cylinder at the Earth-Moon L5 point: farmland curving up overhead through blue haze, three window strips, three
@@ -25,11 +25,11 @@ cylinder, 80 km away. Press I to name the star or planet under the crosshair, B 
 editor lets you design your own cylinder and save it as a small TOML file.
 
 The valleys are alive: a river meanders down each one, widening into lakes, between patchwork fields, meadows
-and woods of 2.7 million trees (oaks, pines and riverside poplars) that cast soft shadows, as do the hills. The
+and woods of 2.4 million trees (oaks, pines and riverside poplars) that cast soft shadows, as do the hills. The
 land stays sharp from your feet to the far side 8 km overhead without popping as you move, and a colour grade
 gives it the warm light of the 1970s habitat paintings (the "Painted colours" slider in the HUD).
 
-Towns line the rivers: a dozen villages of plastered houses under terracotta roofs, with shuttered windows,
+Towns line the rivers: two dozen villages of plastered houses under terracotta roofs, with shuttered windows,
 shops with striped awnings on tree-lined main streets, a square with a fountain and a hall with a bell tower,
 stone bridges and a lamp-lit river front; farmsteads stand out in the fields. At night the windows and street
 lamps light up. Everything is solid (Jolt Physics, in the habitat's spinning frame): you bump into walls and
@@ -47,8 +47,8 @@ all synthesised on the fly rather than played from files.
 
 The habitat is inhabited. People walk the streets of its towns, stand about the square and the market stalls
 and sit on the benches, fewer of them out after dark and in the rain; you bump into them rather than walking
-through. A tramway runs the length of every valley on a ballasted track, calling at each town and at halts out
-in the fields; stand on a tram and it carries you along. The lines are engineered rather than draped
+through. A railway runs in a ring down every valley on a ballasted track (T for a seat on the nearest train),
+with a viaduct over the narrows of the lake; stand on a tram and it carries you along. The lines are engineered rather than draped
 over the land: each alignment is smoothed until it could be built, the ground is cut and filled to
 meet it with embankments and cuttings sloped at a constant angle, and where the land falls away the
 track crosses it on a braced timber trestle. At the antisunward end a funicular climbs seven
@@ -128,7 +128,7 @@ StarshipSimulator --journey 0                         # ... and set off across a
 StarshipSimulator --view blue_hour                    # one of its views (or shore, reveal, other_shore, crossing)
 StarshipSimulator --view train                        # in a seat on the train
 StarshipSimulator --lighter                           # for a slower machine: fewer pixels, coarser shadows
-StarshipSimulator --scenario data/presets/island_three.toml   # the original valley
+StarshipSimulator --scenario data/presets/island_three.toml   # three valleys; same views, and promenade
 StarshipSimulator --view lookup                       # start looking up at the far side (or river, lake, ...)
 StarshipSimulator --view town                         # on a town square (or street, rooftops)
 StarshipSimulator --view tram                         # on a tram platform (or lift, hub)

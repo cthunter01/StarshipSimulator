@@ -56,6 +56,9 @@ floodplain_m = 60.0
 rim_height_m = 300.0
 rim_width_m = 800.0
 
+# What is drawn by hand: a lake in two basins with a narrows between them in valley 1, and in valley 0 a
+# larger one round an island with three arms, so that each is known at sight from the other's shore.
+# Strokes are x0, y0, r0, x1, y1, r1 in metres from the lake's middle.
 [[habitat.terrain.lakes]]
 band = 1
 along_m = 5276
@@ -150,6 +153,7 @@ half_width_m = 145.0
 landing_along_m = 5030
 landing_across_m = -765
 
+# A railway in a ring down each valley, by way of the narrows in valley 1.
 [[habitat.railway]]
 band = 1
 route = [[960, 6500], [560, 5900], [60, 5740], [-390, 5593], [-616, 5362], [-719, 5256], [-823, 5245], [-949, 5298], [-1101, 5411], [-1217, 5555], [-1230, 6300], [-1180, 7300], [-1080, 8300], [-700, 9150], [0, 9500], [700, 9150], [980, 8300], [1020, 7300]]
@@ -208,6 +212,9 @@ along_m = 9300.0
 across_m = -700.0
 radius_m = 450.0
 
+# A sky arranged for the first minutes, each cloud where it stands as the visit (or the journey) begins:
+# lanes kept open over both lakes, for the light on them and for the way between, and heaps over the
+# glass beyond the town. tests/cloud_deck_tests.cpp checks that they do their work.
 [[climate.clouds]]
 band = 1
 along_m = 4300.0
@@ -248,6 +255,7 @@ half_along_m = 700.0
 half_across_m = 800.0
 amount = 0.6
 
+# The views worth coming back to: the number keys, or --view NAME.
 [[bookmarks]]
 name = "shore"
 caption = "The Hourglass, a few minutes after the rain. Now look up."
@@ -307,6 +315,18 @@ heading_deg = -69.0
 pitch_deg = 10.0
 fov_deg = 60.0
 local_hour = 20.25
+weather = "after_rain"
+visit_s = 3.0
+
+[[bookmarks]]
+name = "promenade"
+caption = "The walk along the glass. The panes clear round you: beyond them the mirrors, the stars, and the other cylinder."
+along_m = 5000.0
+across_m = -2076.0
+heading_deg = -24.0
+pitch_deg = 4.0
+fov_deg = 65.0
+local_hour = 16.25
 weather = "after_rain"
 visit_s = 3.0
 

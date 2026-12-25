@@ -2854,6 +2854,7 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         .eye      = eyeSettings(),
         .grade    = hudSettings_.grade,
         .animationSeconds = animationSeconds_,
+        .localHour        = astro::hourOfDay(simTime_, scenario_.sky.utcOffsetHours),
         .geometry         = geometry_.get(),
         .shadowLight      = gpu::shadowLight(*geometry_, mirrorAngle(), player_.eyePosition()),
         .eyeAboveGroundM  = geometry_->ground(player_.eyePosition()).heightAboveGround,

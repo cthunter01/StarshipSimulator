@@ -152,7 +152,7 @@ Look wall(uint material, vec3 n, vec3 view)
             float r     = length(inBay - vec2(0.0, 1.7));
             float face  = 1.0 - smoothstep(0.75 - aa.x, 0.75 + aa.x, r);
             float rim   = face * smoothstep(0.62, 0.66, r);
-            float t     = frame.time.x;
+            float t     = frame.time.y;
             vec2  d     = inBay - vec2(0.0, 1.7);
             float hands = 0.0;
             for (int h = 0; h < 2; ++h)

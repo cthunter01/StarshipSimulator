@@ -652,8 +652,8 @@ void clockFace(vec2 uv, inout Surface s)
     float mins = (fract(turn / (2.0 * PI) * 60.0 + 0.5) - 0.5) * 2.0 * PI / 60.0 * r;
     float ink  = max(stroke(hour, 0.035, aa) * step(0.68, r) * step(r, 0.93),
                      stroke(mins, 0.013, aa) * step(0.85, r) * step(r, 0.93));
-    float now  = frame.time.x;
-    vec3  at   = vec3(10.0 / 12.0 + now / 43200.0, floor(now / 60.0) / 60.0, fract(now / 60.0)) * 2.0 * PI;
+    float now  = frame.time.y;
+    vec3  at   = vec3(now / 43200.0, floor(now / 60.0) / 60.0, fract(now / 60.0)) * 2.0 * PI;
     for (int hand = 0; hand < 3; ++hand)
     {
         vec2  way   = vec2(sin(at[hand]), cos(at[hand]));

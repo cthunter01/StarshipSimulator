@@ -362,7 +362,7 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
                          std::uint32_t height, FrameResult& result)
 {
     const gpu::FrameUniforms frame =
-        gpu::makeFrameUniforms(view.camera, width, height, view.animationSeconds);
+        gpu::makeFrameUniforms(view.camera, width, height, view.animationSeconds, view.localHour);
     const Mat4d viewProjection = cameraRelativeViewProjection(
         view.camera, static_cast<double>(width) / static_cast<double>(height));
     const Frustum frustum(viewProjection);

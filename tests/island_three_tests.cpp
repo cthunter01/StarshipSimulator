@@ -134,11 +134,15 @@ TEST(IslandThree, ItsBookmarksStandOnDryLandInTheirOwnValleys)
         EXPECT_FALSE(mark.caption.empty()) << mark.name;
         if (mark.aboveM == 0.0)
         {
-            const double shore = shoreAt(band, mark.acrossM, mark.alongM);
-            EXPECT_GT(shore, 0.5) << mark.name;
-            EXPECT_LT(shore, 60.0) << mark.name;
+            EXPECT_GT(shoreAt(band, mark.acrossM, mark.alongM), 0.5) << mark.name;
+            const SurfaceSpot at =
+                geometry().band(band).toSurface(Vec2d(mark.acrossM, mark.alongM));
+            EXPECT_GT(geometry().distanceToWindow(at.z, at.theta, geometry().radius()), 5.0)
+                << mark.name;
         }
     }
+    const Bookmark& shore = island().bookmarks.front();
+    EXPECT_LT(shoreAt(island().start.band, shore.acrossM, shore.alongM), 40.0);
     EXPECT_GE(elsewhere, 1);
 }
 

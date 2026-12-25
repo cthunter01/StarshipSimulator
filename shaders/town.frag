@@ -443,7 +443,7 @@ Surface wall(Wall w, vec3 p, vec3 n, vec3 view)
             float angle = atan(d.x, d.y);
             float hours = seen(foot, 0.22) * within(r, 0.80 * size, 0.93 * size, foot) *
                           stripes(angle + 0.05, 2.0 * PI / 12.0, 0.18, foot / max(r, 0.1));
-            float t     = frame.time.x + 38000.0;
+            float t     = frame.time.y;
             float hands = 0.0;
             for (int h = 0; h < 2; ++h)
             {

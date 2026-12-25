@@ -89,6 +89,7 @@ struct SceneView
     EyeSettings                    eye;           // how it adapts to what is in view
     float                          grade = 1.0F;  // strength of the painterly colour grade
     double                         animationSeconds = 0.0;  // real time, for ripples and the like
+    double                         localHour        = 0.0;  // what the clocks show
     // For the shadows: the habitat's shape, the beam that casts them (if any), how high the eye is
     // over the ground, and how finely to draw them.
     const HabitatGeometry*          geometry = nullptr;

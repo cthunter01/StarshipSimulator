@@ -27,7 +27,7 @@ namespace
 
 constexpr double kSteepest   = 1.0;   // tangent: only pines stand on anything near it
 constexpr double kDryM       = 0.25;  // the least a tree stands above the water
-constexpr double kFromGlassM = 14.0;  // or from the edge of a window, along its promenade
+constexpr double kFromGlassM = 24.5;  // or from the edge of a window: behind the promenade
 constexpr double kPathClearM = 2.6;   // trunks keep this far from the middle of the shore path
 
 /// Picks one of a few species by weight, from a draw in [0, 1).

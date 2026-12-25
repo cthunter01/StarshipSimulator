@@ -171,6 +171,35 @@ void stony(vec2 uv, float footprint, float big, vec3 bed, inout Ground ground, f
 
 // The land's surface. n: its normal; height: above the datum (m); shore: signed distance to the
 // nearest shore (m); depth: how far below the water level it lies (m).
+// The promenade along the windows: flagstones in staggered rows with a darker course now and then,
+// and a kerb where the grass begins. How much of it there is here, 0 to 1.
+const float PROMENADE_WIDTH = 22.0;
+
+float promenade(vec2 uv, float fromGlass, float footprint, inout vec3 albedo)
+{
+    float paved = clamp((PROMENADE_WIDTH - fromGlass) / max(footprint, 0.03) + 0.5, 0.0, 1.0);
+    if (paved <= 0.0)
+    {
+        return 0.0;
+    }
+    vec2  slabs = uv / vec2(1.05, 1.6);
+    slabs.y += 0.43 * mod(floor(slabs.x), 2.0) + 0.11 * hash12(vec2(floor(slabs.x), 3.0));
+    vec2  cell  = floor(slabs);
+    vec2  in_   = fract(slabs) * vec2(1.05, 1.6);
+    float edge  = min(min(in_.x, 1.05 - in_.x), min(in_.y, 1.6 - in_.y));
+    float joint = detail(footprint, 0.5) * (1.0 - smoothstep(0.006, 0.006 + max(footprint, 0.012), edge));
+    float tone  = mix(0.5, hash12(cell), detail(footprint, 1.3));
+    float grain = mix(0.5, valueNoise(uv * 23.0), detail(footprint, 0.06)) +
+                  0.5 * (mix(0.5, valueNoise(uv / 0.31), detail(footprint, 0.4)) - 0.5);
+    vec3  stone = STONE * (0.74 + 0.22 * tone + 0.16 * (grain - 0.5)) * (1.0 - 0.55 * joint);
+    // The darker course, every ninth row, and the kerb.
+    float course = step(8.0, mod(cell.x, 9.0)) * detail(footprint, 2.0);
+    stone *= 1.0 - 0.30 * course;
+    stone *= 1.0 - 0.22 * smoothstep(PROMENADE_WIDTH - 0.32, PROMENADE_WIDTH - 0.28, fromGlass) * detail(footprint, 0.4);
+    albedo = mix(albedo, stone, paved);
+    return paved;
+}
+
 Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetness, float shore,
                   float depth)
 {
@@ -243,14 +272,15 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     color        = mix(color, mix(floorColor, canopy, smoothstep(0.35, 2.2, footprint)), forest);
 
     Ground ground;
-    ground.albedo = seasoned(mix(STONE, color, smoothstep(22.0, 32.0, distanceToWindow(p))));
+    ground.albedo = seasoned(color);
     ground.slope  = vec2(0.0);
     ground.gloss  = 0.0;
     ground.puddle = 0.0;
     ground.shade  = 1.0;
 
     // Uneven turf, clump by clump.
-    float turf = detail(footprint, 0.7) * (1.0 - bare);
+    float paved = promenade(uv, distanceToWindow(p), footprint, ground.albedo);
+    float turf  = detail(footprint, 0.7) * (1.0 - bare) * (1.0 - paved);
     if (turf > 0.0)
     {
         vec3 clump   = gradientNoise(uv / 0.62);

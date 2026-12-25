@@ -281,7 +281,7 @@ void main()
     CoverSeed seed = coverSeed(number);
     CoverSpot spot = coverSpot(seed.tile, seed.at);
     float presence = coverPresence(seed.rank, spot.distance);
-    if (presence <= 0.0 || spot.barred || !inView(spot.relative, kind == KIND_REEDS ? 3.6 : 1.5) || distanceToWindow(spot.p) < 34.0)
+    if (presence <= 0.0 || spot.barred || !inView(spot.relative, kind == KIND_REEDS ? 3.6 : 1.5) || distanceToWindow(spot.p) < 23.0)
     {
         return;
     }

@@ -33,6 +33,7 @@ void main()
     float ribs   = gridLines(inUv / 80.0, 0.005);
     float solid  = max(frames, ribs);
     float glow   = 0.0;
+    float scatter  = 1.0;  // how much of its scattering layer a pane shows
     float pixel  = length(fwidth(p));
     if (habitat.air.y > 0.0 && !pointImages())
     {
@@ -43,7 +44,9 @@ void main()
         vec2  bars   = clamp((HALF + 0.5 * pixel - metres) / max(pixel, 1e-3), 0.0, 1.0) *
                     min(vec2(1.0), 2.0 * HALF / max(pixel, 1e-3));
         solid        = max(max(bars.x, bars.y), 0.7 * solid);
-        glow         = skyGlassOpacity();
+        // The panes clear round whoever comes up to them, to look out at the mirrors and the stars.
+        scatter        = smoothstep(90.0, 420.0, length(inCameraRelative));
+        glow         = skyGlassOpacity() * scatter;
     }
     else if (habitat.air.y > 0.0)
     {
@@ -73,7 +76,7 @@ void main()
             vec3  view = normalize(inCameraRelative);
             float blur = 0.7 * length(fwidth(view));
             light += (1.0 - 0.8 * solid) *
-                     (skyGlass(p, view) + sunDisc(frame.cameraPosition.xyz, p, view, blur));
+                     (skyGlass(p, view) + sunDisc(frame.cameraPosition.xyz, p, view, blur)) * scatter;
         }
         outColor = vec4(haze.inscatter + light * haze.transmittance, 1.0);
     }

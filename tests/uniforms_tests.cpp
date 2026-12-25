@@ -52,6 +52,11 @@ TEST(FrameUniforms, ViewportAndCamera)
     EXPECT_NEAR(static_cast<double>(frame.cameraPosition.x), -3998.3, 1e-3);
     EXPECT_FLOAT_EQ(frame.cameraPosition.w, static_cast<float>(camera.nearPlaneMeters));
 
+    // Clocks show the time of day; what moves by itself starts again every hour.
+    const gpu::FrameUniforms later = gpu::makeFrameUniforms(camera, 1600, 900, 3605.0, 16.25);
+    EXPECT_NEAR(later.time.x, 5.0F, 1e-3F);
+    EXPECT_NEAR(later.time.y, 58500.0F, 0.1F);
+
     const gpu::FrameUniforms empty = gpu::makeFrameUniforms(Camera{}, 0, 0);  // minimized window
     EXPECT_TRUE(std::isfinite(empty.viewProjection[0][0]));
 }

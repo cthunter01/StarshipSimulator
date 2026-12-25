@@ -26,7 +26,8 @@ struct alignas(16) FrameUniforms
     Mat4f inverseViewProjection{1.0F};  // for reconstructing view rays from NDC
     Vec4f cameraPosition{0.0F};         // xyz: camera in the habitat frame, w: near plane (m)
     Vec4f viewport{0.0F};               // xy: size in pixels, zw: 1 / size
-    Vec4f time{0.0F};  // x: seconds for animation (ripples, leaves), wraps every hour
+    Vec4f time{0.0F};  // x: seconds for animation (ripples, leaves), wraps every hour; y: the time
+                       // of day here, for the clocks (seconds)
 };
 static_assert(sizeof(FrameUniforms) == 176);
 static_assert(offsetof(FrameUniforms, cameraPosition) == 128);
@@ -244,9 +245,11 @@ struct alignas(16) EyeUniforms
 };
 static_assert(sizeof(EyeUniforms) == 32);
 
-/// Builds the per-frame uniforms for a camera and a render target size in pixels.
+/// Builds the per-frame uniforms for a camera and a render target size in pixels; `localHour` is
+/// what the habitat's clocks show.
 [[nodiscard]] FrameUniforms makeFrameUniforms(const Camera& camera, std::uint32_t width,
-                                              std::uint32_t height, double animationSeconds = 0.0);
+                                              std::uint32_t height, double animationSeconds = 0.0,
+                                              double localHour = 0.0);
 
 /// Artistic lighting controls on top of the physical model.
 struct LightingSettings

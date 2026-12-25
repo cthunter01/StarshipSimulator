@@ -23,9 +23,21 @@ It opens standing beside a gravel path, with a train about to cross the viaduct.
 
 On a slower machine: `--lighter`, or the box in the instruments.
 
-**The original:** `--scenario data/presets/island_three.toml` (or Tab, then the gallery) shows Island
-Three with the new trees, grass, water and clouds. The program as it was before this work is commit
-`00e7579`.
+**The original:** the program as it was before this work, Island Three included, is commit `00e7579`.
+
+## Island Three
+
+`./build/clang-release/bin/StarshipSimulator --scenario data/presets/island_three.toml`, or Tab, then
+the gallery. The same keys work there, and **6** is the promenade along the glass.
+
+- The Hourglass, its hill town and its viaduct lie in one valley, the Fork in the next one round,
+  seven kilometres away. **J** crosses between them, over the glass.
+- Mountains along both sides of every valley, villages in the hill town's style, and a railway in a
+  ring down each valley in place of the straight trams.
+- The windows are a blue sky by day and clear at night. Panes clear round you when you come near, so
+  you can still look out at the mirrors, the stars and the partner cylinder.
+- Whatever a habitat file draws by hand (lakes, hills, trees, towns, railways, clouds, bookmarks)
+  takes a `band`, the valley it lies in.
 
 ## What works
 
@@ -49,9 +61,11 @@ RTX 3090 Ti, Vulkan (driver 615.78.8.0), 1920x1080, 4x multisampling, no vsync, 
 | The shore, the slowest of them | 10.2 ms | 11.1 ms |
 | The whole crossing (`--benchmark --journey 0`) | 6.7 ms | 12.6 ms |
 | Five views with `--lighter` | 3.9 ms | 7.0 ms |
-| Island Three | 3.3 ms | 13.1 ms |
+| Island Three, six views | 5.8 ms | 10.6 ms |
+| Island Three, the whole crossing | 6.1 ms | 10.8 ms |
 
-The crossing's worst single frame was 26 ms. No other machine has been tried.
+The worst single frame was 26 ms in After Rain's crossing and 34 ms in Island Three's. Island Three
+takes 8 s to generate and 829 MB of graphics memory. No other machine has been tried.
 
 ## Known problems
 
