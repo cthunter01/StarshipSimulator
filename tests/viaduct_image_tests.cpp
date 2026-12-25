@@ -1,5 +1,6 @@
 #include "StarshipSimulator/core/gpu_abi/viaduct_image.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -20,20 +21,20 @@ using namespace StarshipSimulator;  // NOLINT(google-build-using-namespace): tes
 
 constexpr double kRadius = 250.0;
 
-/// A railway once round the axis at `kRadius`, weaving a little to either side, with one viaduct.
-std::vector<TramLine> roundTheAxis()
+/// A railway once round the axis at `radiusM`, weaving a little to either side, with one viaduct.
+std::vector<TramLine> roundTheAxis(double radiusM = kRadius)
 {
     TramLine line;
     line.kind         = LineKind::LOOP;
     line.drawn        = true;
-    line.radiusM      = kRadius;
+    line.radiusM      = radiusM;
     line.carsPerTrain = 2;
     const int points  = 1600;
     double    along   = 0.0;
     for (int i = 0; i <= points; ++i)
     {
         const double theta = 2.0 * kPi * i / points;
-        const double r     = kRadius - 9.0;
+        const double r     = radiusM - 9.0;
         const Vec3d  at(r * std::cos(theta), r * std::sin(theta), 12.0 * std::sin(3.0 * theta));
         along += i == 0 ? 0.0 : glm::distance(at, line.track.back().position);
         line.track.push_back({.position = at, .alongM = along, .railHeightM = 9.0});
@@ -56,11 +57,11 @@ TEST(ViaductImage, HoldsTheTrackOverEveryArch)
     const gpu::ViaductImage     image = gpu::imageViaducts(lines);
     ASSERT_EQ(image.rows.size(), 1U) << "the girder bridge has no arches to mirror";
     ASSERT_EQ(image.texels.size(), gpu::kViaductWidth);
-    const Vec3d  origin = axisOf(image, 0);
-    const Vec3d  x      = axisOf(image, 1);
-    const Vec3d  y      = axisOf(image, 2);
-    const Vec3d  z      = axisOf(image, 3);
-    const double half   = image.texels.at(0).w;
+    const Vec3d origin = axisOf(image, 0);
+    const Vec3d x      = axisOf(image, 1);
+    const Vec3d y      = axisOf(image, 2);
+    const Vec3d z      = axisOf(image, 3);
+    const auto  half   = static_cast<double>(image.texels.at(0).w);
     EXPECT_NEAR(glm::length(x), 1.0, 1e-5);
     EXPECT_NEAR(glm::dot(x, y), 0.0, 1e-5);
     EXPECT_NEAR(glm::distance(glm::cross(x, y), z), 0.0, 1e-5);
@@ -83,9 +84,44 @@ TEST(ViaductImage, HoldsTheTrackOverEveryArch)
         EXPECT_NEAR(seen.z, alongM - 300.0, 0.05);
         // Which way it goes there: the foot of a pier is square under it, not under the chord.
         const RailFrame frame = railFrameAt(lines.front(), alongM);
-        const double    lean = image.texels.at(gpu::kViaductHeader + gpu::kViaductSamples + left).x;
+        const auto      lean  = static_cast<double>(
+            image.texels.at(gpu::kViaductHeader + gpu::kViaductSamples + left).x);
         EXPECT_NEAR(lean, glm::dot(frame.ahead, y) / glm::dot(frame.ahead, x), 0.02);
         EXPECT_NEAR(seen.w, glm::dot(frame.ahead, z) / glm::dot(frame.ahead, x), 0.01);
+    }
+}
+
+/// How far past the first abutment and the last a row's samples run (m).
+Vec2d runOnOf(const gpu::ViaductImage& image)
+{
+    return {
+        -image.texels.at(gpu::kViaductHeader).z,
+        image.texels.at(gpu::kViaductHeader + gpu::kViaductSamples - 1).z - image.texels.at(2).w};
+}
+
+TEST(ViaductImage, FollowsTheTrackOverTheBanks)
+{
+    // A train is mirrored on its way to the bridge, not only on it: from a hundred metres off.
+    const std::vector<TramLine> lines = roundTheAxis();
+    const gpu::ViaductImage     image = gpu::imageViaducts(lines);
+    const Vec2d                 wide  = runOnOf(image);
+    EXPECT_GT(std::min(wide.x, wide.y), 100.0);
+    EXPECT_LE(std::max(wide.x, wide.y), gpu::kViaductLongestRunOnM + 1.0);
+
+    // Round a small cylinder the line has soon turned up and away from the bridge's chord. There
+    // the samples end sooner, while a place along the chord still tells where the track is.
+    const std::vector<TramLine> small = roundTheAxis(110.0);
+    const gpu::ViaductImage     steep = gpu::imageViaducts(small);
+    const Vec2d                 near  = runOnOf(steep);
+    EXPECT_LT(std::max(near.x, near.y), gpu::kViaductRunOnM + 1.0);
+    for (const gpu::ViaductImage* each : {&image, &steep})
+    {
+        for (std::size_t i = 1; i < gpu::kViaductSamples; ++i)
+        {
+            ASSERT_GT(each->texels.at(gpu::kViaductHeader + i).z,
+                      each->texels.at(gpu::kViaductHeader + i - 1).z)
+                << "ahead along the chord is ahead along the line";
+        }
     }
 }
 

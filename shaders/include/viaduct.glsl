@@ -5,13 +5,15 @@
 
 // Must match kViaductHeader and kViaductSamples.
 const float VIADUCT_HEADER  = 8.0;
-const float VIADUCT_SAMPLES = 64.0;
+const float VIADUCT_SAMPLES = 128.0;
 // Must match railway.h.
 const float VIADUCT_HALF = 2.15;
 const float ARCH_PIER    = 1.9;
 const float ARCH_CROWN   = 1.35;
 const float VIADUCT_TOP  = 0.27;  // of the parapet's coping, above the rail head
 const float TRAIN_HALF   = 1.35;
+// Where the known track ends a train on it goes little by little, over so many metres.
+const float TRACK_FADES  = 12.0;
 
 // How far a point `u` metres from an arch's middle line and `h` above the rail is inside its opening.
 float insideArch(float u, float h, float radius)
@@ -131,7 +133,8 @@ vec4 viaductMet(sampler2D viaducts, sampler2D cloudMap, float row, float trainAt
     float back   = VIADUCT_HALF - TRAIN_HALF;
     float ht     = h + rises * back;
     float along  = s + runs * back - trainAt;
-    float body   = smoothstep(-soft, soft, axisZ.w - abs(along)) * smoothstep(0.35 - soft, 0.35 + soft, ht) *
+    float known  = smoothstep(0.0, TRACK_FADES, halfSpan - abs(track.at.x));
+    float body   = known * smoothstep(-soft, soft, axisZ.w - abs(along)) * smoothstep(0.35 - soft, 0.35 + soft, ht) *
                  (1.0 - smoothstep(3.55 - soft, 3.55 + soft, ht));
     if (body > 0.0 && met.a < 1.0)
     {
