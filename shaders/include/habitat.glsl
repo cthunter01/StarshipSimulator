@@ -460,6 +460,17 @@ vec3 groundGlow(vec3 p, vec3 n)
     return sees > 0.02 ? sunlight(p, up) * vec3(0.128, 0.118, 0.074) * sees : vec3(0.0);
 }
 
+// How much of what a wall sees that looks along the axis is the glass at that end: a disc, seen
+// from beside its rim. From the middle of a short habitat a third of it, of a long one next to none.
+float endSeen(vec3 p, float way)
+{
+    float ahead  = max(way > 0.0 ? habitat.shape.z - p.z : p.z - habitat.shape.y, 0.0);
+    float beside = dot(p.xy, p.xy);
+    float glass  = habitat.light.z * habitat.light.z;
+    float all    = ahead * ahead + beside + glass;
+    return 0.5 - 0.5 * (all - 2.0 * glass) / sqrt(max(all * all - 4.0 * beside * glass, 1.0));
+}
+
 // Light from the far side of the habitat overhead and bounced from the ground, which the green and
 // the pale stone of it have warmed. Where the ends are a sky, what faces one of them is lit cooler
 // and brighter than what looks round the axis at the land, so shade has a shape too.
@@ -472,5 +483,13 @@ vec3 ambientLight(vec3 p, vec3 n)
     vec3  soft   = mix(habitat.ambientDown.rgb * vec3(1.12, 1.08, 0.84), habitat.ambientUp.rgb, upness);
     float level  = 2.0 * upness - 1.0;
     float toEnds = habitat.air.y * (n.z * n.z - 0.5 * (1.0 - level * level));  // 0 for what lies flat
-    return soft * (1.0 + toEnds * vec3(0.18, 0.32, 0.50)) + NIGHT_GLOW;
+    float ends   = 0.0;
+    if (pointImages())
+    {
+        ends   = habitat.air.y * abs(n.z) * endSeen(p, n.z);
+        toEnds = min(toEnds, 0.0);
+    }
+    soft *= 1.0 + toEnds * vec3(0.18, 0.32, 0.50);
+    // (The glass is about so much brighter than all there is overhead: skyGlass, sky_glass.glsl.)
+    return mix(soft, habitat.ambientUp.rgb * vec3(1.60, 1.62, 1.78), ends) + NIGHT_GLOW;
 }

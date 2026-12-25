@@ -2918,7 +2918,7 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
     }
     // The birds are worked out fresh each frame: flocks that wheel over fixed places, in real time.
     BirdSettings flocks;
-    flocks.windMS = 0.35 * weather_.windAlongMS;
+    flocks.driftM = 0.35 * gustDriftM_;  // a third as fast as the gusts, and as steadily
     birdPoses_    = birdsNear(*geometry_, player_.eyePosition(), animationSeconds_,
                               scenario_.habitat.terrain.seed, flocks);
     // The people, likewise: fewer of them out after dark and in the rain.

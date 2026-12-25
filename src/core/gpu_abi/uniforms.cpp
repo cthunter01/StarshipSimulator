@@ -19,6 +19,7 @@
 #include "StarshipSimulator/core/procgen/TerrainLod.h"
 #include "StarshipSimulator/core/procgen/star_field.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
+#include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/core/units.h"
 
 namespace StarshipSimulator::gpu

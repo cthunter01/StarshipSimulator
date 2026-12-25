@@ -27,7 +27,7 @@ struct BirdSettings
     double rangeM      = 650.0;  // birds nearer than this to the camera are drawn
     double flockCellM  = 300.0;  // at most one flock to a cell of the valley floor
     double flockChance = 0.6;    // how many of those cells hold one
-    double windMS      = 0.0;    // the flocks drift downwind along the axis
+    double driftM      = 0.0;    // how far the wind has carried the flocks: along the axis, mostly
     int    maxBirds    = 1200;
 };
 

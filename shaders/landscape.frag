@@ -217,9 +217,11 @@ void main()
         }
         shine += sheen * fresnel * ground.gloss;
     }
+    // Before a rock face lies more rock and pale gravel, not a meadow.
+    vec3 thrown = groundGlow(p, fine) * mix(vec3(1.0), vec3(2.0, 2.05, 2.7), rocky);
     vec3 lamps = LAMPLIGHT * 0.015 * town.w * lightsOn();  // pools of light under street lamps
     vec3 color = ground.albedo * (direct * mix(1.0, ground.shade, 0.6) +
-                                  (ambientLight(p, fine) + groundGlow(p, fine)) * ground.shade + lamps) + shine;
+                                  (ambientLight(p, fine) + thrown) * ground.shade + lamps) + shine;
     Haze haze  = aerialPerspective(frame.cameraPosition.xyz, p);
     outColor   = vec4(color * haze.transmittance + haze.inscatter, length(inCameraRelative));
 }

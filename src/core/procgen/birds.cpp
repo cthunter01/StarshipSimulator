@@ -101,9 +101,8 @@ std::vector<Bird> birdsNear(const HabitatGeometry& geometry, const Vec3d& camera
     // sphere's band (whose ends climb steeply).
     const bool   round       = geometry.kind() == HabitatKind::BERNAL_SPHERE ||
                                geometry.kind() == HabitatKind::STANFORD_TORUS;
-    const double wind        = settings.windMS * seconds;
-    const double drift       = round ? 0.0 : wind;
-    const double driftAround = round ? wind / radius : 0.0;
+    const double drift       = round ? 0.0 : settings.driftM;
+    const double driftAround = round ? settings.driftM / radius : 0.0;
 
     const double cameraTheta = HabitatGeometry::angleOf(camera) - driftAround;
     const auto   zFrom =

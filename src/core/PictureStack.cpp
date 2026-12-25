@@ -112,7 +112,7 @@ std::vector<std::uint8_t> PictureStack::developed() const
 {
     constexpr int kCrispness = 70;  // hundredths of the difference from the four pixels around
 
-    const std::vector<std::uint8_t> plain = average();
+    std::vector<std::uint8_t> plain = average();
     if (count_ < 2 || width_ < 3 || height_ < 3)
     {
         return plain;
