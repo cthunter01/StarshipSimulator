@@ -49,7 +49,8 @@ enum class LineKind : std::uint8_t
     VALLEY,  // a tramway down the valley floor, calling at the towns
     ENDCAP,  // a funicular up the endcap's ramp to the hub, where there is no gravity left (on a
              // sphere, up the polar slope to the window's rim)
-    LOOP,    // a tramway once round a band of land that runs around the axis, always one way
+    LOOP,    // a line that runs back into itself, always one way: a tramway once round the axis, or
+             // a railway drawn in the habitat's file
     SPOKE,   // a lift in a torus, from the floor up through the tube and a spoke to the hub
 };
 

@@ -84,6 +84,18 @@ vec3 beamDirection(vec3 p, int i)
 // |a - b| wrapped to [0, pi].
 float angularDistance(float a, float b) { return abs(mod(a - b + PI, 2.0 * PI) - PI); }
 
+// Distance (m) around the hull from p to the edge of the nearest window strip, less than zero over
+// the window itself.
+float windowEdge(vec3 p)
+{
+    if (habitat.strips.y < 0.5)
+    {
+        return 1e6;  // no window strips along the hull
+    }
+    float off = mod(atan(p.y, p.x) + 0.5 * habitat.strips.x, habitat.strips.x) - 0.5 * habitat.strips.x;
+    return (abs(off) - habitat.shape.w) * habitat.shape.x;
+}
+
 // Distance (m) around the hull from p to the nearest window strip (0 over a window).
 float distanceToWindow(vec3 p)
 {
@@ -173,7 +185,29 @@ float mistPath(vec3 a, vec3 b, int pieces)
     return lengthAll * (habitat.weather.y * lying + 0.30 * habitat.weather.x * falling);
 }
 
-// How much the glass ends still glow after the sun has gone: 0 by day and by night, 1 at sunset.
+// Which window along the hull is nearest a point on it (or a direction from the axis); the beams
+// have the windows' numbers.
+int windowAt(vec3 through)
+{
+    if (stripCount() == 0)
+    {
+        return 0;
+    }
+    int   best  = 0;
+    float least = 10.0;
+    for (int i = 0; i < beamCount(); ++i)
+    {
+        float off = angularDistance(atan(through.y, through.x), float(i) * habitat.strips.x);
+        if (off < least)
+        {
+            least = off;
+            best  = i;
+        }
+    }
+    return best;
+}
+
+// How much the glass still glows after the sun has gone: 0 by day and by night, 1 at sunset.
 float afterglow() { return habitat.ambientUp.w; }
 
 // Radiance of the sunlit air itself (light scattered toward the viewer).
@@ -316,9 +350,12 @@ float beamAperture(vec3 p, vec3 towardSun, int i)
     }
     vec3  exitPoint = p + towardSun * ((-b + sqrt(disc)) / a);
     float off       = angularDistance(atan(exitPoint.y, exitPoint.x), float(i) * habitat.strips.x);
-    float across    = 1.0 - smoothstep(habitat.shape.w - 0.004, habitat.shape.w, off);
-    float along     = smoothstep(habitat.shape.y, habitat.shape.y + 40.0, exitPoint.z) *
-                  (1.0 - smoothstep(habitat.shape.z - 40.0, habitat.shape.z, exitPoint.z));
+    // The Sun is half a degree across, so the further the edge of the window, the softer its line.
+    float soft      = max(0.00465 * length(exitPoint - p), 8.0);
+    float edge      = soft / R;
+    float across    = 1.0 - smoothstep(habitat.shape.w - edge, habitat.shape.w + edge, off);
+    float along     = smoothstep(habitat.shape.y - soft, habitat.shape.y + soft, exitPoint.z) *
+                  (1.0 - smoothstep(habitat.shape.z - soft, habitat.shape.z + soft, exitPoint.z));
     return across * along;
 }
 

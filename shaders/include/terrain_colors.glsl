@@ -108,14 +108,22 @@ vec3 endcapAlbedo(vec3 p, vec3 n, float woods)
 {
     float footprint = length(fwidth(p));
     float slope     = 1.0 - dot(n, localUp(p));  // 0 flat, 1 vertical
+    float broad     = valueNoise3(p / 430.0);
     vec3  grass     = mix(MEADOW, SPROUTS, valueNoise3(p / 120.0));
-    vec3  color     = mix(grass, FOREST, smoothstep(0.3, 0.7, woods));
+    // Woods climb the gentler slopes in broad tongues and thin out where it gets steep.
+    float tongue    = smoothstep(0.42, 0.60, broad + 0.25 * (valueNoise3(p / 90.0) - 0.5));
+    woods           = max(woods, tongue * (1.0 - smoothstep(0.55, 0.85, slope)));
+    vec3  color     = mix(grass, FOREST * (0.8 + 0.4 * valueNoise3(p / 28.0)), smoothstep(0.3, 0.7, woods));
     // Terraced gardens on the slopes: alternate green and stone bands every 40 m of height.
     float terrace   = detail(footprint, 40.0) * smoothstep(0.35, 0.65, fract(length(p.xy) / 40.0));
-    color           = mix(color, color * 0.75 + STONE * 0.1, terrace * 0.5);
-    float rockMask  = smoothstep(0.28, 0.40, slope + 0.12 * valueNoise3(p / 60.0));
+    color           = mix(color, color * 0.75 + STONE * 0.1, terrace * 0.5 * (1.0 - woods));
+    // Crags: the steeper the more, coming out along whole shoulders of the mountain rather than on
+    // every hump; from far off their edges run together.
+    float bare      = slope + 0.45 * (0.5 - broad) + 0.10 * (valueNoise3(p / 60.0) - 0.5);
+    float edge      = 0.07 + clamp(footprint / 160.0, 0.0, 0.25);
+    float rockMask  = smoothstep(0.46 - edge, 0.46 + edge, bare);
     float grain     = mix(0.5, valueNoise3(p / 15.0), detail(footprint, 15.0));
-    return weathered(mix(color, ROCK * (0.8 + 0.4 * grain), rockMask));
+    return weathered(mix(color, ROCK * (0.72 + 0.4 * grain), rockMask));
 }
 
 // The walls of a torus's tube, climbing from the land to the ceiling: terraced gardens held up by

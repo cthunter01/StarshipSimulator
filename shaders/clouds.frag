@@ -131,10 +131,11 @@ CloudSun cloudSun(vec3 p, vec3 view)
     // After sunset the ends still glow: the last of it is warm and comes in level, along the axis,
     // the way the light volume was worked out for.
     float dusk = afterglow();
-    if (dusk > 0.0 && pointImages())
+    if (dusk > 0.0 && !hubLight())
     {
+        // (Windows along the hull glow overhead: from across the axis, where the sun was.)
         sun.light[0] += dusk * vec3(0.150, 0.078, 0.062);
-        sun.toward[0] = beamDirection(p, 0);
+        sun.toward[0] = beamDirection(p, pointImages() ? 0 : windowAt(-p));
     }
     sun.phase[0] = dropletPhase(dot(view, sun.toward[0]));
     sun.phase[1] = dropletPhase(dot(view, sun.toward[1]));
@@ -336,14 +337,15 @@ void marchRain(inout March march, vec3 eye, vec3 view, float limit)
         return;
     }
     vec3  light = vec3(0.0);
-    vec3  towardSun = beamDirection(centre, 0);
+    int   beam      = pointImages() || hubLight() ? 0 : windowAt(-centre);
+    vec3  towardSun = beamDirection(centre, beam);
     float mu        = dot(view, towardSun);
     // Drops are far bigger than cloud droplets: a sharper peak forward, and the bow round the point
     // opposite the sun, red outermost.
     vec3  away  = vec3(-mu);
     vec3  bow   = exp(-pow((acos(clamp(-mu, -1.0, 1.0)) - radians(vec3(42.2, 41.4, 40.6))) /
                               radians(vec3(0.55)), vec3(2.0)));
-    vec3  sun   = habitat.sunColor.rgb / habitat.sunColor.w * habitat.beams[0].w *
+    vec3  sun   = habitat.sunColor.rgb / habitat.sunColor.w * habitat.beams[beam].w *
                  (vec3(0.10 + (0.10 * henyeyGreenstein(mu, 0.8))) + (0.16 * bow));
     vec3  sky   = ambientLight(centre, localUp(centre)) * 0.62;
     float step  = (till - from) / float(RAIN_STEPS);

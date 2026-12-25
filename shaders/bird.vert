@@ -1,6 +1,6 @@
 #version 450
 
-// A bird: a body, a tail and two wings, six vertices worked out here. One instance per bird, so
+// A bird: a body, a tail and two wings, 24 vertices worked out here. One instance per bird, so
 // nothing but the instance list is uploaded.
 #define UNIFORM_SET 1
 #include "frame.glsl"
@@ -22,27 +22,30 @@ void main()
     vec3 side    = normalize(cross(ahead, up));
     vec3 overhead = cross(side, ahead);
 
-    // Two triangles: body -> left tip -> tail, and body -> tail -> right tip.
-    int  corner = gl_VertexIndex % 3;
-    bool right  = gl_VertexIndex >= 3;
-    vec3 local;
-    if (corner == 0)
+    // Eight triangles, in fractions of the wingspan: x out along a wing, y ahead. Each wing is an
+    // arm and a hand that bends further, swept back to a point; between them the body and a tail.
+    const vec2 SHAPE[24] = vec2[](
+        vec2(0.05, 0.10), vec2(0.27, 0.13), vec2(0.27, 0.00), vec2(0.05, 0.10), vec2(0.27, 0.00), vec2(0.05, -0.07),
+        vec2(0.27, 0.13), vec2(0.50, -0.06), vec2(0.27, 0.00),
+        vec2(0.05, 0.10), vec2(0.27, 0.13), vec2(0.27, 0.00), vec2(0.05, 0.10), vec2(0.27, 0.00), vec2(0.05, -0.07),
+        vec2(0.27, 0.13), vec2(0.50, -0.06), vec2(0.27, 0.00),
+        vec2(0.00, 0.22), vec2(0.05, 0.02), vec2(-0.05, 0.02), vec2(0.00, -0.02), vec2(0.07, -0.28), vec2(-0.07, -0.28));
+    vec2  shape = SHAPE[gl_VertexIndex];
+    float side_ = gl_VertexIndex >= 9 && gl_VertexIndex < 18 ? -1.0 : 1.0;
+    float arm   = min(abs(shape.x), 0.27) - 0.05;
+    float hand  = max(abs(shape.x) - 0.27, 0.0);
+    float bend  = gl_VertexIndex < 18 ? (0.60 * inWingBeat * max(arm, 0.0)) + ((1.25 * inWingBeat - 0.12) * hand) : 0.0;
+    vec3  local = vec3(shape.x * side_, bend, shape.y);
+    if (gl_VertexIndex >= 18 && gl_VertexIndex < 21)
     {
-        local = vec3(0.0, 0.02, 0.30);  // the body, a little above the wing line
+        local.y -= 0.02;  // the body hangs a little under the wings
     }
-    else if ((corner == 1) == right)
-    {
-        local = vec3(0.0, 0.0, -0.40);  // the tail
-    }
-    else
-    {
-        // A wing tip, swept back and bent up or down by the beat.
-        float bend = 0.42 * inWingBeat;
-        local      = vec3(right ? 0.5 : -0.5, bend, -0.06);
-    }
-    // Never smaller than about half a degree across: a bird two fields away is a pixel wide and
-    // would flicker in and out, and a flock you cannot see is not worth drawing.
-    float span  = max(inWingspan, 0.008 * length(inPosition));
+    // Never smaller than a few pixels across: a bird two fields away is a pixel wide and would
+    // flicker in and out, and a flock you cannot see is not worth drawing.
+    vec3  rowY   = vec3(frame.viewProjection[0].y, frame.viewProjection[1].y, frame.viewProjection[2].y);
+    float pixel  = 2.0 / (length(rowY) * frame.viewport.y);  // the angle one covers
+    float far    = length(inPosition);
+    float span   = max(inWingspan, 4.5 * pixel * far) * (1.0 - smoothstep(420.0, 560.0, far));
     vec3  offset = ((side * local.x) + (overhead * local.y) + (ahead * local.z)) * span;
 
     outCameraRelative = inPosition + offset;

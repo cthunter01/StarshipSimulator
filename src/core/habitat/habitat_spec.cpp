@@ -103,10 +103,49 @@ void validateLand(const HabitatSpec& spec, std::vector<std::string>& problems)
     }
 }
 
-/// What a file draws by hand on land that runs round the axis.
+/// Whether everything drawn by hand lies on a band the habitat has.
+bool onItsBands(const HabitatSpec& spec)
+{
+    const int  bands = bandCount(spec);
+    const auto there = [&](const auto& drawn) { return drawn.band >= 0 && drawn.band < bands; };
+    return std::ranges::all_of(spec.terrain.lakes, there) &&
+           std::ranges::all_of(spec.terrain.hills, there) &&
+           std::ranges::all_of(spec.terrain.trees, there) &&
+           std::ranges::all_of(spec.terrain.glades, there) &&
+           std::ranges::all_of(spec.settlements.towns, there) &&
+           std::ranges::all_of(spec.railways, there);
+}
+
+void validateRailways(const HabitatSpec& spec, std::vector<std::string>& problems)
+{
+    for (const RailwaySpec& railway : spec.railways)
+    {
+        if (railway.carsPerTrain < 1 || railway.carsPerTrain > 8 || railway.route.size() < 3)
+        {
+            problems.emplace_back(
+                "a railway has 1..8 cars to a train and at least 3 points on a route");
+        }
+        if (railwayOn(spec, railway.band) != &railway)
+        {
+            problems.emplace_back("a band of land has one railway at most");
+        }
+    }
+}
+
+/// What a file draws by hand.
 void validateDrawnLand(const HabitatSpec& spec, std::vector<std::string>& problems)
 {
     const TerrainSpec& terrain = spec.terrain;
+    if (!onItsBands(spec))
+    {
+        problems.emplace_back("something is drawn on a band of land the habitat does not have");
+    }
+    // What the mountains along the glass have to fit in: from one end wall to the other, or across
+    // a valley from window to window.
+    const double between =
+        spec.kind == HabitatKind::ONEILL_CYLINDER
+            ? 2.0 * kPi * spec.radiusM * (1.0 - spec.windowFraction) / std::max(spec.stripPairs, 1)
+            : spec.lengthM;
     if (terrain.lakeDepthM < 1.1 || terrain.lakeDepthM > 40.0 || terrain.floodplainM < 20.0 ||
         terrain.floodplainM > 220.0)
     {
@@ -115,11 +154,11 @@ void validateDrawnLand(const HabitatSpec& spec, std::vector<std::string>& proble
     // How wide the mountains are matters only where there are some.
     if (terrain.rimHeightM < 0.0 || terrain.rimHeightM > 0.25 * spec.radiusM ||
         (terrain.rimHeightM > 0.0 &&
-         (terrain.rimWidthM < 100.0 || terrain.rimWidthM > 0.4 * spec.lengthM)))
+         (terrain.rimWidthM < 100.0 || terrain.rimWidthM > 0.4 * between)))
     {
         problems.emplace_back(
-            "mountains along the rim are at most a quarter of the radius high, and 100 m to 0.4 of "
-            "the length wide");
+            "mountains along the glass are at most a quarter of the radius high, and 100 m to 0.4 "
+            "of the land wide");
     }
     const auto drawn = [](const PlanStroke& s) { return s.r0 > 0.0 && s.r1 > 0.0; };
     for (const LakeSpec& lake : terrain.lakes)
@@ -154,13 +193,7 @@ void validateDrawnLand(const HabitatSpec& spec, std::vector<std::string>& proble
             problems.emplace_back("a town reaches 40..800 m each way");
         }
     }
-    const RailwaySpec& railway = spec.railway;
-    if (railway.carsPerTrain < 1 || railway.carsPerTrain > 8 ||
-        (!railway.route.empty() && railway.route.size() < 3))
-    {
-        problems.emplace_back(
-            "a railway has 1..8 cars to a train and at least 3 points on a route");
-    }
+    validateRailways(spec, problems);
     if (spec.mirrors.farEndShare < 0.0 || spec.mirrors.farEndShare > 1.0 ||
         spec.mirrors.highestSunDeg < 20.0 || spec.mirrors.highestSunDeg > 85.0 ||
         spec.mirrors.skyGlass < 0.0 || spec.mirrors.skyGlass > 1.0)
@@ -216,6 +249,7 @@ void validateOneill(const HabitatSpec& spec, std::vector<std::string>& problems)
     }
     validateAirAndLight(spec, problems);
     validateLand(spec, problems);
+    validateDrawnLand(spec, problems);
     if (spec.partner.enabled && spec.partner.separationM < minimumPartnerSeparation(spec))
     {
         problems.push_back(std::format(
@@ -457,6 +491,12 @@ DaylightKind daylightKindFor(HabitatKind kind)
             return DaylightKind::OPEN_SKY;
     }
     return DaylightKind::MIRROR_STRIPS;
+}
+
+const RailwaySpec* railwayOn(const HabitatSpec& spec, int band)
+{
+    const auto found = std::ranges::find(spec.railways, band, &RailwaySpec::band);
+    return found != spec.railways.end() ? &*found : nullptr;
 }
 
 int bandCount(const HabitatSpec& spec)

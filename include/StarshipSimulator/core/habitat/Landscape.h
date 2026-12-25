@@ -23,8 +23,9 @@ inline constexpr double kWaterDepthM = 1.1;
 /// How far the flat meadows beside the water reach, on land wide enough for them.
 inline constexpr double kFloodplainM = 220.0;
 
-/// Round every lake drawn in a habitat's file runs a gravel path: its middle this far from the shore
-/// (Landscape::shoreDistance), and half as wide as this. shaders/include/landscape.glsl has the same.
+/// Round every lake drawn in a habitat's file runs a gravel path: its middle this far from the
+/// shore (Landscape::shoreDistance), and half as wide as this. shaders/include/landscape.glsl has
+/// the same.
 inline constexpr double kShorePathM          = 9.0;
 inline constexpr double kShorePathHalfWidthM = 0.95;
 
@@ -56,7 +57,7 @@ struct Lake
     double theta       = 0.0;  // centre (radians)
     double halfLengthM = 0.0;  // along the band (in a valley: along the axis)
     double halfWidthM  = 0.0;  // across it
-    Vec2d  plan{0.0};          // its centre on the band's plan (bands running round the axis)
+    Vec2d  plan{0.0};          // its centre on the band's plan (drawn, or on a band running round)
     // A lake drawn in the habitat's file: its shape, instead of the ellipse.
     std::optional<LakeSpec> drawn;
 };
@@ -109,6 +110,11 @@ private:
     [[nodiscard]] double meanderAngle(int valley, double z) const;  // from the noise
     [[nodiscard]] double lakeDistance(const Lake& lake, double z, double theta) const;
     [[nodiscard]] int    valleyAt(double theta) const;
+    /// The river's course in a valley: its meander, led through the lakes drawn on its way.
+    [[nodiscard]] double courseAngle(int valley, double z) const;
+    void                 placeLakesByChance(const TerrainSpec& terrain, int valley);
+    /// A shore distance with the islands of a drawn lake standing clear of any river through it.
+    [[nodiscard]] double withIslands(double shore, const Lake& lake, const Vec2d& local) const;
     // Bands running round the axis.
     void                 planAround(const TerrainSpec& terrain);
     void                 placeDrawnLakes(const TerrainSpec& terrain);

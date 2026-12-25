@@ -12,11 +12,12 @@
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/transit.h"
 
-// The railway a habitat file draws: a single line once round the band of land, through the points
-// of RailwaySpec::route. It is a small mountain railway: metre gauge, gentle curves, cuttings and
-// embankments where the land rises and falls a little, a masonry viaduct where it crosses a lake or
-// a deep hollow, and electric trains of a few cars that keep to a timetable. transit.h's functions
-// (planTramLines, gradeForTrack, tramsAt, ...) call these for a line that is `drawn`.
+// The railway a habitat file draws: a single line that closes on itself, once round the axis or in
+// a ring along a valley, through the points of RailwaySpec::route. It is a small mountain railway:
+// metre gauge, gentle curves, cuttings and embankments where the land rises and falls a little, a
+// masonry viaduct where it crosses a lake or a deep hollow, and electric trains of a few cars that
+// keep to a timetable. transit.h's functions (planTramLines, gradeForTrack, tramsAt, ...) call
+// these for a line that is `drawn`.
 namespace StarshipSimulator
 {
 
@@ -42,7 +43,7 @@ inline constexpr double kBogieFromMiddle = 5.6;  // the car's pivots stand on th
 
 /// Plans the railway drawn on a band: its route, its alignment, its bridges and its platforms.
 [[nodiscard]] TramLine planRailway(const HabitatGeometry& geometry, const TerrainGrid& grid,
-                                   const LandBand& band);
+                                   const LandBand& band, const RailwaySpec& railway);
 
 /// Cuts and banks the land along it, with side slopes at a constant angle, and clears its woods.
 /// The water and the ground under its bridges are left as they were found.

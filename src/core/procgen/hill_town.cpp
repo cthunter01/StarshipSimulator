@@ -2264,17 +2264,21 @@ void finishFarm(Building& building, const GroundCheck& check)
 
 double railwayDistance(const HabitatSpec& spec, const LandBand& band, const Vec2d& plan)
 {
-    const std::vector<PlanStop>& route  = spec.railway.route;
-    const double                 length = band.alongLengthM();
-    double                       best   = 1.0e9;
+    const RailwaySpec* railway = railwayOn(spec, band.index);
+    double             best    = 1.0e9;
+    if (railway == nullptr)
+    {
+        return best;
+    }
+    const std::vector<PlanStop>& route = railway->route;
     for (std::size_t i = 0; i < route.size(); ++i)
     {
         // Each point in the turn of the band nearest the one asked about; the route closes on
-        // itself after one round.
+        // itself.
         const PlanStop& a = route[i];
         const PlanStop& b = route[(i + 1) % route.size()];
-        const Vec2d     from(a.acrossM, std::remainder(a.alongM - plan.y, length));
-        const Vec2d     to(b.acrossM, from.y + std::remainder(b.alongM - a.alongM, length));
+        const Vec2d     from(a.acrossM, band.alongGap(plan.y, a.alongM));
+        const Vec2d     to(b.acrossM, from.y + band.alongGap(a.alongM, b.alongM));
         best = std::min(best, segmentDistance(Vec2d(plan.x, 0.0), from, to));
     }
     return best;

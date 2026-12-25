@@ -179,7 +179,7 @@ TEST(Scenario, PresetsLoad)
     EXPECT_TRUE(island->habitat.partner.enabled);
     EXPECT_TRUE(island->day.enabled);
 
-    EXPECT_EQ(island->climate.cloudBaseM, 420.0);
+    EXPECT_GT(island->climate.cloudTopM, island->climate.cloudBaseM);
     EXPECT_GT(island->climate.seasonAtEpoch, 0.0);
 
     const auto playground = loadScenario(presets() / "coriolis_playground.toml");

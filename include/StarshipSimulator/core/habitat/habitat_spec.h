@@ -112,10 +112,11 @@ struct PlanStop
 };
 
 /// A lake with a shape of its own, for a habitat file that wants landmarks one can tell apart from
-/// across the habitat: strokes of water run together, less strokes of island. Only on land that
-/// runs round the axis. A habitat with any of these has no lakes placed by chance.
+/// across the habitat: strokes of water run together, less strokes of island. A band of land with
+/// any of these has no lakes placed by chance.
 struct LakeSpec
 {
+    int                     band    = 0;    // which band of land it lies on (a cylinder's valley)
     double                  alongM  = 0.0;  // where its centre lies on the band
     double                  acrossM = 0.0;
     std::vector<PlanStroke> water;
@@ -125,6 +126,7 @@ struct LakeSpec
 /// A hill put in a chosen place: an ellipse on the plan, rising smoothly to its height.
 struct HillSpec
 {
+    int    band        = 0;
     double alongM      = 0.0;
     double acrossM     = 0.0;
     double halfAlongM  = 300.0;
@@ -135,6 +137,7 @@ struct HillSpec
 /// A tree planted by hand, where a view wants one.
 struct TreeSite
 {
+    int         band    = 0;
     double      alongM  = 0.0;
     double      acrossM = 0.0;
     TreeSpecies species = TreeSpecies::BROADLEAF;
@@ -145,6 +148,7 @@ struct TreeSite
 /// Ground kept free of trees other than those planted by hand, to leave a view open.
 struct GladeSpec
 {
+    int    band    = 0;
     double alongM  = 0.0;
     double acrossM = 0.0;
     double radiusM = 20.0;
@@ -160,22 +164,22 @@ struct TerrainSpec
     int           lakesPerValley  = 2;      // shallow lakes on the river's course, per band
     double        lakeRadiusM     = 300.0;  // typical lake half-width across the band
     double        forestCover     = 0.35;   // share of the floor under woods
-    // What a file can add by hand on land that runs round the axis.
+    // What a file can add by hand, on a cylinder's land.
     double                 lakeDepthM  = 1.1;    // the deepest water, far from any shore
     double                 floodplainM = 220.0;  // how far the level meadows by the water reach
-    double                 rimHeightM  = 0.0;  // ranges of mountains along the glass ends; 0: none
-    double                 rimWidthM   = 900.0;  // how far in from the glass they reach
+    double                 rimHeightM  = 0.0;    // ranges of mountains along the glass; 0: none
+    double                 rimWidthM   = 900.0;  // how far in from it they reach
     std::vector<LakeSpec>  lakes;
     std::vector<HillSpec>  hills;
     std::vector<TreeSite>  trees;
     std::vector<GladeSpec> glades;
 };
 
-/// Towns and farms: villages of houses along the rivers, farmsteads out in the fields.
-/// A town put in a chosen place on land that runs round the axis, its main street along
-/// `headingDeg` (0 along the band toward plan +y, 90 across it toward plan +x).
+/// A town put in a chosen place, its main street along `headingDeg` (0 along the band toward plan
+/// +y, 90 across it toward plan +x).
 struct TownSite
 {
+    int    band        = 0;
     double alongM      = 0.0;
     double acrossM     = 0.0;
     double headingDeg  = 0.0;
@@ -185,16 +189,20 @@ struct TownSite
     std::optional<PlanStop> landing;
 };
 
-/// The railway on land that runs round the axis: the points its line passes through, in order, as
-/// (across, along) on the band. They have to lead once round it. None: a straight line round.
+/// A railway on a band of land: the points its line passes through, in order, as (across, along) on
+/// the band. The line closes on itself: once round the axis where the land runs round it, or in a
+/// ring down one side of a valley and back up the other.
 struct RailwaySpec
 {
+    int                   band = 0;
     std::vector<PlanStop> route;
     double                trainPassesAtS = -1.0;  // a train is at `showAlongM` this long after the
     double                showAlongM     = 0.0;   // visit starts (negative: whenever it is due)
-    int                   carsPerTrain   = 1;
+    std::optional<double> showAcrossM{};  // which side, for a ring that comes by there twice
+    int                   carsPerTrain = 1;
 };
 
+/// Towns and farms: villages of houses along the rivers, farmsteads out in the fields.
 struct SettlementSpec
 {
     int    townsPerValley = 4;      // per band of land
@@ -254,8 +262,9 @@ struct HabitatSpec
     AtmosphereSpec atmosphere;
     TerrainSpec    terrain;
     SettlementSpec settlements;
-    RailwaySpec    railway;
-    double         populationDensityPerKm2 = 5000.0;  // of land
+    // At most one to a band; the bands without have a plain straight line.
+    std::vector<RailwaySpec> railways;
+    double                   populationDensityPerKm2 = 5000.0;  // of land
 };
 
 /// Problems that make a spec unbuildable, as human-readable messages (empty when valid).
@@ -289,6 +298,9 @@ struct HabitatSpec
 /// The habitat with the fields its kind fixes filled in: a Kalpana cylinder's ends are flat glass,
 /// and only an O'Neill cylinder has a partner.
 [[nodiscard]] HabitatSpec normalizedForKind(const HabitatSpec& spec);
+
+/// The railway drawn on a band of land, if there is one.
+[[nodiscard]] const RailwaySpec* railwayOn(const HabitatSpec& spec, int band);
 
 /// How many bands of land the habitat has (the O'Neill cylinder's valleys; one elsewhere).
 [[nodiscard]] int bandCount(const HabitatSpec& spec);

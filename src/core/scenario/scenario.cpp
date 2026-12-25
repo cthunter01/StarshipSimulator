@@ -438,8 +438,9 @@ void readDrawnLand(TableReader& terrain, TerrainSpec& spec, std::optional<Scenar
     for (const toml::table* table : terrain.tables("lakes"))
     {
         TableReader reader(*table, "habitat.terrain.lakes", error);
-        reader.allowOnly({"along_m", "across_m", "water", "islands"});
+        reader.allowOnly({"band", "along_m", "across_m", "water", "islands"});
         LakeSpec& lake = spec.lakes.emplace_back();
+        reader.read("band", lake.band);
         reader.read("along_m", lake.alongM);
         reader.read("across_m", lake.acrossM);
         lake.water   = strokesFrom(reader.rows("water", 6));
@@ -448,8 +449,10 @@ void readDrawnLand(TableReader& terrain, TerrainSpec& spec, std::optional<Scenar
     for (const toml::table* table : terrain.tables("hills"))
     {
         TableReader reader(*table, "habitat.terrain.hills", error);
-        reader.allowOnly({"along_m", "across_m", "half_along_m", "half_across_m", "height_m"});
+        reader.allowOnly(
+            {"band", "along_m", "across_m", "half_along_m", "half_across_m", "height_m"});
         HillSpec& hill = spec.hills.emplace_back();
+        reader.read("band", hill.band);
         reader.read("along_m", hill.alongM);
         reader.read("across_m", hill.acrossM);
         reader.read("half_along_m", hill.halfAlongM);
@@ -459,8 +462,9 @@ void readDrawnLand(TableReader& terrain, TerrainSpec& spec, std::optional<Scenar
     for (const toml::table* table : terrain.tables("trees"))
     {
         TableReader reader(*table, "habitat.terrain.trees", error);
-        reader.allowOnly({"along_m", "across_m", "species", "height_m", "turn_deg"});
+        reader.allowOnly({"band", "along_m", "across_m", "species", "height_m", "turn_deg"});
         TreeSite& tree = spec.trees.emplace_back();
+        reader.read("band", tree.band);
         reader.read("along_m", tree.alongM);
         reader.read("across_m", tree.acrossM);
         reader.read("species", tree.species);
@@ -470,24 +474,26 @@ void readDrawnLand(TableReader& terrain, TerrainSpec& spec, std::optional<Scenar
     for (const toml::table* table : terrain.tables("glades"))
     {
         TableReader reader(*table, "habitat.terrain.glades", error);
-        reader.allowOnly({"along_m", "across_m", "radius_m"});
+        reader.allowOnly({"band", "along_m", "across_m", "radius_m"});
         GladeSpec& glade = spec.glades.emplace_back();
+        reader.read("band", glade.band);
         reader.read("along_m", glade.alongM);
         reader.read("across_m", glade.acrossM);
         reader.read("radius_m", glade.radiusM);
     }
 }
 
-/// The towns in chosen places, and the railway's route.
+/// The towns in chosen places.
 void readDrawnTowns(TableReader& settlements, SettlementSpec& spec,
                     std::optional<ScenarioError>& error)
 {
     for (const toml::table* table : settlements.tables("towns"))
     {
         TableReader reader(*table, "habitat.settlements.towns", error);
-        reader.allowOnly({"along_m", "across_m", "heading_deg", "half_length_m", "half_width_m",
-                          "landing_along_m", "landing_across_m"});
+        reader.allowOnly({"band", "along_m", "across_m", "heading_deg", "half_length_m",
+                          "half_width_m", "landing_along_m", "landing_across_m"});
         TownSite& town = spec.towns.emplace_back();
+        reader.read("band", town.band);
         reader.read("along_m", town.alongM);
         reader.read("across_m", town.acrossM);
         reader.read("heading_deg", town.headingDeg);
@@ -502,22 +508,41 @@ void readDrawnTowns(TableReader& settlements, SettlementSpec& spec,
     }
 }
 
-void readRailway(TableReader& habitat, RailwaySpec& spec, std::optional<ScenarioError>& error)
+void readRailway(const toml::table& table, RailwaySpec& spec, std::optional<ScenarioError>& error)
 {
-    const toml::table* table = habitat.table("railway");
-    if (table == nullptr)
-    {
-        return;
-    }
-    TableReader reader(*table, "habitat.railway", error);
-    reader.allowOnly({"route", "train_passes_at_s", "show_along_m", "cars_per_train"});
+    TableReader reader(table, "habitat.railway", error);
+    reader.allowOnly(
+        {"band", "route", "train_passes_at_s", "show_along_m", "show_across_m", "cars_per_train"});
+    reader.read("band", spec.band);
     for (const std::vector<double>& row : reader.rows("route", 2))
     {
         spec.route.push_back({.acrossM = row[0], .alongM = row[1]});
     }
     reader.read("train_passes_at_s", spec.trainPassesAtS);
     reader.read("show_along_m", spec.showAlongM);
+    if (table.contains("show_across_m"))
+    {
+        reader.read("show_across_m", spec.showAcrossM.emplace());
+    }
     reader.read("cars_per_train", spec.carsPerTrain);
+}
+
+/// One railway, or a list of them: [habitat.railway] or [[habitat.railway]].
+void readRailways(const toml::table& habitat, TableReader& parent, std::vector<RailwaySpec>& specs,
+                  std::optional<ScenarioError>& error)
+{
+    const auto readOne = [&](const toml::table& table) {
+        readRailway(table, specs.emplace_back(), error);
+    };
+    if (const toml::node* node = habitat.get("railway"); node != nullptr && node->is_array())
+    {
+        std::ranges::for_each(parent.tables("railway"),
+                              [&](const toml::table* table) { readOne(*table); });
+    }
+    else if (const toml::table* only = parent.table("railway"))
+    {
+        readOne(*only);
+    }
 }
 
 void readHabitat(const toml::table& table, HabitatSpec& spec, std::optional<ScenarioError>& error)
@@ -597,7 +622,7 @@ void readHabitat(const toml::table& table, HabitatSpec& spec, std::optional<Scen
         reader.read("farms_per_valley", spec.settlements.farmsPerValley);
         readDrawnTowns(reader, spec.settlements, error);
     }
-    readRailway(habitat, spec.railway, error);
+    readRailways(table, habitat, spec.railways, error);
 }
 
 /// A TOML float that reads back exactly (always with a decimal point or exponent).
@@ -639,11 +664,16 @@ void readBookmarks(TableReader& top, Scenario& scenario, std::optional<ScenarioE
     for (const toml::table* table : top.tables("bookmarks"))
     {
         TableReader reader(*table, "bookmarks", error);
-        reader.allowOnly({"name", "caption", "along_m", "across_m", "above_m", "heading_deg",
-                          "pitch_deg", "fov_deg", "local_hour", "weather", "visit_s"});
+        reader.allowOnly({"name", "caption", "band", "along_m", "across_m", "above_m",
+                          "heading_deg", "pitch_deg", "fov_deg", "local_hour", "weather",
+                          "visit_s"});
         Bookmark& mark = scenario.bookmarks.emplace_back();
         reader.read("name", mark.name);
         reader.read("caption", mark.caption);
+        if (table->contains("band"))
+        {
+            reader.read("band", mark.band.emplace());
+        }
         reader.read("along_m", mark.alongM);
         reader.read("across_m", mark.acrossM);
         reader.read("above_m", mark.aboveM);
@@ -681,8 +711,10 @@ void readDrawnSky(TableReader& climate, ClimateSpec& spec, std::optional<Scenari
     for (const toml::table* table : climate.tables("clouds"))
     {
         TableReader reader(*table, "climate.clouds", error);
-        reader.allowOnly({"along_m", "across_m", "half_along_m", "half_across_m", "amount"});
+        reader.allowOnly(
+            {"band", "along_m", "across_m", "half_along_m", "half_across_m", "amount"});
         CloudSiteSpec& site = spec.clouds.emplace_back();
+        reader.read("band", site.band);
         reader.read("along_m", site.alongM);
         reader.read("across_m", site.acrossM);
         reader.read("half_along_m", site.halfAlongM);
@@ -692,8 +724,9 @@ void readDrawnSky(TableReader& climate, ClimateSpec& spec, std::optional<Scenari
     if (const toml::table* table = climate.table("shower"))
     {
         TableReader reader(*table, "climate.shower", error);
-        reader.allowOnly({"along_m", "across_m", "radius_m"});
+        reader.allowOnly({"band", "along_m", "across_m", "radius_m"});
         ShowerSpec& shower = spec.shower.emplace();
+        reader.read("band", shower.band);
         reader.read("along_m", shower.alongM);
         reader.read("across_m", shower.acrossM);
         reader.read("radius_m", shower.radiusM);
@@ -827,6 +860,16 @@ void skyAndStartProblems(const Scenario& scenario, std::vector<std::string>& pro
                 : std::format("this habitat has one band of land (band 0), so the visit cannot "
                               "start on band {}",
                               scenario.start.band));
+    }
+    const auto there = [&](const auto& drawn) { return drawn.band >= 0 && drawn.band < bands; };
+    if (!std::ranges::all_of(scenario.climate.clouds, there) ||
+        (scenario.climate.shower && !there(*scenario.climate.shower)) ||
+        !std::ranges::all_of(scenario.bookmarks, [&](const Bookmark& mark) {
+            return !mark.band || (*mark.band >= 0 && *mark.band < bands);
+        }))
+    {
+        problems.emplace_back(
+            "a bookmark, a cloud or the shower is over a band of land the habitat does not have");
     }
     // Along an O'Neill cylinder's valley is z; the other kinds' land goes round the axis.
     const double halfAlong = spec.kind == HabitatKind::ONEILL_CYLINDER
@@ -1005,8 +1048,14 @@ std::string strokeRows(const std::vector<PlanStroke>& strokes)
     return out + "]";
 }
 
-/// What a file draws by hand on land that runs round the axis; nothing when it draws nothing, so
-/// files without any stay as they were.
+/// Which band of land something is on, left out where it is the first (most have only one).
+std::string bandLine(int band)
+{
+    return band != 0 ? std::format("band = {}\n", band) : std::string();
+}
+
+/// What a file draws by hand; nothing when it draws nothing, so files without any stay as they
+/// were.
 void writeDrawnTerrain(std::string& out, const TerrainSpec& terrain)
 {
     const TerrainSpec plain;
@@ -1021,32 +1070,34 @@ void writeDrawnTerrain(std::string& out, const TerrainSpec& terrain)
     for (const LakeSpec& lake : terrain.lakes)
     {
         out += std::format(
-            "\n[[habitat.terrain.lakes]]\nalong_m = {}\nacross_m = {}\nwater = {}\nislands = {}\n",
-            number(lake.alongM), number(lake.acrossM), strokeRows(lake.water),
+            "\n[[habitat.terrain.lakes]]\n{}along_m = {}\nacross_m = {}\nwater = {}\nislands = "
+            "{}\n",
+            bandLine(lake.band), number(lake.alongM), number(lake.acrossM), strokeRows(lake.water),
             strokeRows(lake.islands));
     }
     for (const HillSpec& hill : terrain.hills)
     {
         out += std::format(
-            "\n[[habitat.terrain.hills]]\nalong_m = {}\nacross_m = {}\nhalf_along_m = {}\n"
+            "\n[[habitat.terrain.hills]]\n{}along_m = {}\nacross_m = {}\nhalf_along_m = {}\n"
             "half_across_m = {}\nheight_m = {}\n",
-            number(hill.alongM), number(hill.acrossM), number(hill.halfAlongM),
+            bandLine(hill.band), number(hill.alongM), number(hill.acrossM), number(hill.halfAlongM),
             number(hill.halfAcrossM), number(hill.heightM));
     }
     for (const TreeSite& tree : terrain.trees)
     {
         out += std::format(
-            "\n[[habitat.terrain.trees]]\nalong_m = {}\nacross_m = {}\nspecies = \"{}\"\n"
+            "\n[[habitat.terrain.trees]]\n{}along_m = {}\nacross_m = {}\nspecies = \"{}\"\n"
             "height_m = {}\nturn_deg = {}\n",
-            number(tree.alongM), number(tree.acrossM),
+            bandLine(tree.band), number(tree.alongM), number(tree.acrossM),
             kTreeSpeciesKeys.at(static_cast<std::size_t>(tree.species)), number(tree.heightM),
             number(tree.turnDeg));
     }
     for (const GladeSpec& glade : terrain.glades)
     {
         out += std::format(
-            "\n[[habitat.terrain.glades]]\nalong_m = {}\nacross_m = {}\nradius_m = {}\n",
-            number(glade.alongM), number(glade.acrossM), number(glade.radiusM));
+            "\n[[habitat.terrain.glades]]\n{}along_m = {}\nacross_m = {}\nradius_m = {}\n",
+            bandLine(glade.band), number(glade.alongM), number(glade.acrossM),
+            number(glade.radiusM));
     }
 }
 
@@ -1059,16 +1110,16 @@ void writeDrawnSky(std::string& out, const ClimateSpec& climate)
     }
     if (climate.shower)
     {
-        out += std::format("\n[climate.shower]\nalong_m = {}\nacross_m = {}\nradius_m = {}\n",
-                           number(climate.shower->alongM), number(climate.shower->acrossM),
-                           number(climate.shower->radiusM));
+        out += std::format("\n[climate.shower]\n{}along_m = {}\nacross_m = {}\nradius_m = {}\n",
+                           bandLine(climate.shower->band), number(climate.shower->alongM),
+                           number(climate.shower->acrossM), number(climate.shower->radiusM));
     }
     for (const CloudSiteSpec& site : climate.clouds)
     {
         out += std::format(
-            "\n[[climate.clouds]]\nalong_m = {}\nacross_m = {}\nhalf_along_m = {}\n"
+            "\n[[climate.clouds]]\n{}along_m = {}\nacross_m = {}\nhalf_along_m = {}\n"
             "half_across_m = {}\namount = {}\n",
-            number(site.alongM), number(site.acrossM), number(site.halfAlongM),
+            bandLine(site.band), number(site.alongM), number(site.acrossM), number(site.halfAlongM),
             number(site.halfAcrossM), number(site.amount));
     }
 }
@@ -1078,9 +1129,9 @@ void writeTownsAndRailway(std::string& out, const HabitatSpec& spec)
     for (const TownSite& town : spec.settlements.towns)
     {
         out += std::format(
-            "\n[[habitat.settlements.towns]]\nalong_m = {}\nacross_m = {}\nheading_deg = {}\n"
+            "\n[[habitat.settlements.towns]]\n{}along_m = {}\nacross_m = {}\nheading_deg = {}\n"
             "half_length_m = {}\nhalf_width_m = {}\n",
-            number(town.alongM), number(town.acrossM), number(town.headingDeg),
+            bandLine(town.band), number(town.alongM), number(town.acrossM), number(town.headingDeg),
             number(town.halfLengthM), number(town.halfWidthM));
         if (town.landing)
         {
@@ -1088,21 +1139,25 @@ void writeTownsAndRailway(std::string& out, const HabitatSpec& spec)
                                number(town.landing->alongM), number(town.landing->acrossM));
         }
     }
-    const RailwaySpec& railway = spec.railway;
-    if (railway.route.empty() && railway.carsPerTrain == 1 && railway.trainPassesAtS < 0.0)
+    for (const RailwaySpec& railway : spec.railways)
     {
-        return;
+        std::string route;
+        for (const PlanStop& stop : railway.route)
+        {
+            route += std::format("{}[{}, {}]", route.empty() ? "" : ", ", number(stop.acrossM),
+                                 number(stop.alongM));
+        }
+        out += std::format(
+            "\n{}\n{}route = [{}]\ntrain_passes_at_s = {}\nshow_along_m = {}\n"
+            "cars_per_train = {}\n",
+            spec.railways.size() > 1 ? "[[habitat.railway]]" : "[habitat.railway]",
+            bandLine(railway.band), route, number(railway.trainPassesAtS),
+            number(railway.showAlongM), railway.carsPerTrain);
+        if (railway.showAcrossM)
+        {
+            out += std::format("show_across_m = {}\n", number(*railway.showAcrossM));
+        }
     }
-    std::string route;
-    for (const PlanStop& stop : railway.route)
-    {
-        route += std::format("{}[{}, {}]", route.empty() ? "" : ", ", number(stop.acrossM),
-                             number(stop.alongM));
-    }
-    out += std::format(
-        "\n[habitat.railway]\nroute = [{}]\ntrain_passes_at_s = {}\nshow_along_m = {}\n"
-        "cars_per_train = {}\n",
-        route, number(railway.trainPassesAtS), number(railway.showAlongM), railway.carsPerTrain);
 }
 
 }  // namespace
@@ -1195,6 +1250,10 @@ std::string serializeScenario(const Scenario& scenario)
             tomlString(mark.name), tomlString(mark.caption), number(mark.alongM),
             number(mark.acrossM), number(mark.aboveM), number(mark.headingDeg),
             number(mark.pitchDeg), number(mark.fovDeg));
+        if (mark.band)
+        {
+            out += std::format("band = {}\n", *mark.band);
+        }
         if (mark.localHour)
         {
             out += std::format("local_hour = {}\n", number(*mark.localHour));

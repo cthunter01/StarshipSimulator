@@ -1,8 +1,8 @@
 # StarshipSimulator habitat scenario
 format_version = 1
-generator_version = 4
+generator_version = 9
 title = "Island Three"
-description = "Gerard O'Neill's Island Three (1976): an 8 km wide, 32 km long cylinder spinning once every two minutes for Earth gravity, with three valleys lit by three mirrors."
+description = "Gerard O'Neill's Island Three (1976): an 8 km wide, 32 km long cylinder spinning once every two minutes for Earth gravity, with three valleys lit by three mirrors. A town above a lake, mountains along the glass, and the next valley's lake hanging in the sky."
 
 # Spin axis +Z points at the Sun. Gravity comes from spin: omega^2 * radius.
 [habitat]
@@ -24,10 +24,12 @@ ramp_top_radius_fraction = 0.5
 upper_slope_deg = 35.0
 hub_radius_m = 60.0
 
-# 45 degrees puts the sun overhead; 90 is sunset.
+# 45 degrees puts the sun overhead; 90 is sunset. The panes hold a thin scattering layer, so by day
+# the windows are a sky; look straight down through one and the mirrors and the stars are still there.
 [habitat.mirrors]
 opening_angle_deg = 60.0
 reflectivity = 0.9
+sky_glass = 0.8
 
 # The counter-rotating partner cylinder, alongside (axis to axis).
 [habitat.partner]
@@ -37,35 +39,146 @@ separation_m = 80000.0
 [habitat.atmosphere]
 surface_pressure_kpa = 101.325
 temperature_k = 293.0
+aerosol_per_km = 0.011
 
+# Valley 1 is where the visit starts, valley 0 the next one round. x runs across a valley, y along it.
 [habitat.terrain]
 seed = 1975
-hill_height_m = 40.0
-mountain_height_m = 120.0
-feature_size_m = 800.0
-river_width_m = 40.0
+hill_height_m = 34.0
+mountain_height_m = 160.0
+feature_size_m = 620.0
+river_width_m = 34.0
 lakes_per_valley = 2
-lake_radius_m = 300.0
-forest_cover = 0.35
+lake_radius_m = 330.0
+forest_cover = 0.42
+lake_depth_m = 8.0
+floodplain_m = 60.0
+rim_height_m = 300.0
+rim_width_m = 800.0
 
-# Villages along the rivers and farmsteads in the fields.
+[[habitat.terrain.lakes]]
+band = 1
+along_m = 5276
+across_m = -666
+water = [[258, -107, 210, 80, -232, 182], [64, -54, 70, -86, 72, 63], [-123, 235, 151, -327, 274, 129]]
+islands = []
+
+[[habitat.terrain.lakes]]
+band = 0
+along_m = 5250
+across_m = 350
+water = [[-60, -360, 420, 90, 350, 470], [-330, 480, 230, -160, 300, 300], [330, -560, 170, 150, -380, 270]]
+islands = [[0, -390, 62, 0, -20, 50], [0, -20, 50, -225, 290, 58], [0, -20, 50, 240, 250, 52]]
+
+[[habitat.terrain.hills]]
+band = 1
+along_m = 4891
+across_m = -1318
+half_along_m = 640
+half_across_m = 560
+height_m = 120
+
+[[habitat.terrain.hills]]
+band = 1
+along_m = 6086
+across_m = -1631
+half_along_m = 700
+half_across_m = 560
+height_m = 70
+
+[[habitat.terrain.glades]]
+band = 1
+along_m = 5000
+across_m = -250
+radius_m = 34
+
+[[habitat.terrain.glades]]
+band = 1
+along_m = 5090
+across_m = -862
+radius_m = 75
+
+[[habitat.terrain.glades]]
+band = 1
+along_m = 5099
+across_m = -978
+radius_m = 110
+
+[[habitat.terrain.glades]]
+band = 1
+along_m = 5122
+across_m = -1114
+radius_m = 170
+
+[[habitat.terrain.trees]]
+band = 1
+along_m = 5018.4
+across_m = -260.2
+species = "birch"
+height_m = 17.0
+turn_deg = 70.0
+
+[[habitat.terrain.trees]]
+band = 1
+along_m = 5023.2
+across_m = -258.0
+species = "birch"
+height_m = 13.0
+turn_deg = 200.0
+
+[[habitat.terrain.trees]]
+band = 1
+along_m = 4990.9
+across_m = -274.1
+species = "willow"
+height_m = 8.5
+turn_deg = 120.0
+
+# Villages by the water and farmsteads in the fields; towns_per_valley counts besides the one drawn.
 [habitat.settlements]
-towns_per_valley = 4
-town_radius_m = 260.0
-farms_per_valley = 14
+towns_per_valley = 8
+town_radius_m = 200.0
+farms_per_valley = 50
 
-# Where the visit begins: on a band of land, along and across it from its middle.
+[[habitat.settlements.towns]]
+band = 1
+along_m = 5122
+across_m = -1114
+heading_deg = -50.0
+half_length_m = 225.0
+half_width_m = 145.0
+landing_along_m = 5030
+landing_across_m = -765
+
+[[habitat.railway]]
+band = 1
+route = [[960, 6500], [560, 5900], [60, 5740], [-390, 5593], [-616, 5362], [-719, 5256], [-823, 5245], [-949, 5298], [-1101, 5411], [-1217, 5555], [-1230, 6300], [-1180, 7300], [-1080, 8300], [-700, 9150], [0, 9500], [700, 9150], [980, 8300], [1020, 7300]]
+train_passes_at_s = 6.0
+show_along_m = 5289.0
+show_across_m = -682.0
+cars_per_train = 4
+
+[[habitat.railway]]
+route = [[1010, 3600], [1040, 4500], [1060, 5300], [1040, 6200], [900, 7200], [500, 8000], [-200, 8250], [-760, 7700], [-880, 6700], [-560, 5900], [-480, 5000], [-640, 4200], [-900, 3200], [-600, 2400], [100, 2050], [740, 2600]]
+cars_per_train = 4
+
+[[habitat.railway]]
+band = 2
+route = [[900, 900], [980, 2000], [1010, 3200], [960, 4400], [820, 5500], [300, 6200], [-420, 6250], [-900, 5500], [-1010, 4300], [-1000, 3100], [-960, 1900], [-860, 800], [-300, 150], [420, 200]]
+cars_per_train = 4
+
+# On the shore path at the foot of the Hourglass, looking up it.
 [start]
 band = 1
-along_m = -2000.0
-across_m = 0.0
-heading_deg = 0.0
+along_m = 5000.0
+across_m = -250.0
+heading_deg = -71.0
 
 # Where the habitat is and when the visit begins (UTC).
 # Locations: earth_moon_l4, earth_moon_l5, sun_earth_l4, sun_earth_l5, sun_mars_l4, sun_mars_l5
 [sky]
 location = "earth_moon_l5"
-start = "2045-06-15T09:00:00Z"
+start = "2045-06-15T16:15:00Z"
 utc_offset_hours = 0.0
 
 # The mirrors' daily swing (local time): 90 degrees at sunrise and sunset.
@@ -78,12 +191,130 @@ night_angle_deg = 105.0
 
 # Weather: the cloud deck over the valleys, how often it rains, and the year.
 [climate]
-cloud_base_m = 420.0
-cloud_top_m = 820.0
-cloudiness = 0.45
+cloud_base_m = 620.0
+cloud_top_m = 1080.0
+cloudiness = 0.40
 raininess = 0.35
 wind_speed_ms = 3.0
-mistiness = 0.7
+mistiness = 0.35
 year_days = 120.0
-season_swing_hours = 2.0
+season_swing_hours = 0.0
 season_at_epoch = 0.851  # so the preset starts in early summer
+cloud_wind_ms = 8.9
+
+[climate.shower]
+band = 1
+along_m = 9300.0
+across_m = -700.0
+radius_m = 450.0
+
+[[climate.clouds]]
+band = 1
+along_m = 4300.0
+across_m = -1100.0
+half_along_m = 1900.0
+half_across_m = 1350.0
+amount = -0.7
+
+[[climate.clouds]]
+band = 0
+along_m = 4300.0
+across_m = 900.0
+half_along_m = 1900.0
+half_across_m = 1300.0
+amount = -0.7
+
+[[climate.clouds]]
+band = 1
+along_m = 6900.0
+across_m = -3300.0
+half_along_m = 800.0
+half_across_m = 620.0
+amount = 0.7
+
+[[climate.clouds]]
+band = 1
+along_m = 3000.0
+across_m = -3500.0
+half_along_m = 700.0
+half_across_m = 560.0
+amount = 0.6
+
+[[climate.clouds]]
+band = 1
+along_m = 7600.0
+across_m = 300.0
+half_along_m = 700.0
+half_across_m = 800.0
+amount = 0.6
+
+[[bookmarks]]
+name = "shore"
+caption = "The Hourglass, a few minutes after the rain. Now look up."
+along_m = 5000.0
+across_m = -250.0
+heading_deg = -67.0
+pitch_deg = 7.0
+fov_deg = 54.0
+local_hour = 16.25
+weather = "after_rain"
+visit_s = 3.0
+
+[[bookmarks]]
+name = "reveal"
+caption = "The same place, looking up: the Fork, in the next valley, seven kilometres away through the clouds."
+along_m = 5000.0
+across_m = -250.0
+heading_deg = -86.2
+pitch_deg = 54.6
+fov_deg = 42.0
+local_hour = 16.25
+weather = "after_rain"
+visit_s = 18.0
+
+[[bookmarks]]
+name = "other_shore"
+caption = "The far shore of the Fork, looking back at where you started."
+band = 0
+along_m = 5180.0
+across_m = -95.0
+heading_deg = 88.5
+pitch_deg = 55.9
+fov_deg = 38.0
+local_hour = 16.25
+weather = "after_rain"
+visit_s = 76.0
+
+[[bookmarks]]
+name = "crossing"
+caption = "Between the two valleys, over the glass: one lake on either hand."
+along_m = 1500.0
+across_m = -4189.0
+above_m = 2500.0
+heading_deg = 0.0
+pitch_deg = -7.0
+fov_deg = 64.0
+local_hour = 16.25
+weather = "after_rain"
+visit_s = 36.0
+
+[[bookmarks]]
+name = "blue_hour"
+caption = "The same shore as the light goes, and the lamps come on along three valleys."
+along_m = 5000.0
+across_m = -250.0
+heading_deg = -69.0
+pitch_deg = 10.0
+fov_deg = 60.0
+local_hour = 20.25
+weather = "after_rain"
+visit_s = 3.0
+
+# The crossing on the J key: from one valley to the next, watching the lake at the far end.
+[journey]
+from = "shore"
+to = "other_shore"
+from_landmark_along_m = 5276.0
+from_landmark_across_m = -666.0
+to_landmark_along_m = 5250.0
+to_landmark_across_m = 350.0

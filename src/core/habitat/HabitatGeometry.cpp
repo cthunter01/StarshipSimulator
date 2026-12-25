@@ -396,16 +396,14 @@ double HabitatGeometry::naturalHeight(double z, double theta) const
         mountains =
             terrain.mountainHeightM * mountainWeight * ridges_.ridged(q * 1.3, kRidgeOctaves);
     }
-    if (landRunsRoundLevel())
-    {
-        return (mask * hills) + raisedHeight(z, theta, hills);
-    }
-    return mask * (hills + mountains);
+    const double relief = mask * (hills + mountains);
+    return landIsRaised() ? relief + raisedHeight(z, theta, hills) : relief;
 }
 
-bool HabitatGeometry::landRunsRoundLevel() const
+bool HabitatGeometry::landIsRaised() const
 {
-    return spec_.kind == HabitatKind::KALPANA_CYLINDER &&
+    return (spec_.kind == HabitatKind::KALPANA_CYLINDER ||
+            spec_.kind == HabitatKind::ONEILL_CYLINDER) &&
            (spec_.terrain.rimHeightM > 0.0 || !spec_.terrain.hills.empty());
 }
 
@@ -416,14 +414,17 @@ double HabitatGeometry::raisedHeight(double z, double theta, double hills) const
     double             height = 0.0;
     if (terrain.rimHeightM > 0.0)
     {
-        // A range along each glass end: its foothills reach in over the valley, its crest stands
-        // back from the glass, and it falls to the walkway along the foot of the wall. The crest
-        // and the foothills wander, so the valley floor is not a strip with ruled edges.
+        // A range along the glass, at the ends or beside a valley: its foothills reach in over the
+        // valley, its crest stands back from the glass, and it falls to the walkway along the edge
+        // of it. The crest and the foothills wander, so the valley floor is not a strip with ruled
+        // edges.
         const double wander = 260.0 * hills_.fbm(surface / 1500.0, 3);
         const double away   = distanceToWindow(z, theta, spec_.radiusM);
-        const double crest  = 0.42 * terrain.rimWidthM;
+        const double walkway =
+            spec_.kind == HabitatKind::ONEILL_CYLINDER ? kWindowMarginM : kEndWalkwayM;
+        const double crest = 0.42 * terrain.rimWidthM;
         const double weight =
-            glm::smoothstep(kEndWalkwayM, crest, away) *
+            glm::smoothstep(walkway, crest, away) *
             (1.0 - glm::smoothstep(crest, terrain.rimWidthM, away + wander - 60.0));
         if (weight > 0.0)
         {
@@ -432,14 +433,13 @@ double HabitatGeometry::raisedHeight(double z, double theta, double hills) const
             height += terrain.rimHeightM * weight * ((0.35 * broad) + (0.65 * ridges));
         }
     }
-    const LandBand& land = bands_.front();
-    const Vec2d     p    = land.toPlan(z, theta);
     for (const HillSpec& hill : terrain.hills)
     {
-        const double along =
-            std::remainder(p.y - hill.alongM, land.alongLengthM()) / hill.halfAlongM;
-        const double across = (p.x - hill.acrossM) / hill.halfAcrossM;
-        const double away   = std::hypot(along, across);
+        const LandBand& land   = band(hill.band);
+        const Vec2d     p      = land.toPlan(z, theta);
+        const double    along  = land.alongGap(hill.alongM, p.y) / hill.halfAlongM;
+        const double    across = (p.x - hill.acrossM) / hill.halfAcrossM;
+        const double    away   = std::hypot(along, across);
         if (away < 1.0)
         {
             const double rise = 1.0 - glm::smoothstep(0.0, 1.0, away);
@@ -454,7 +454,7 @@ double HabitatGeometry::highestGroundM() const
 {
     const TerrainSpec& terrain = spec_.terrain;
     double             height  = terrain.hillHeightM + terrain.mountainHeightM + 1.0;
-    if (landRunsRoundLevel())
+    if (landIsRaised())
     {
         height += terrain.rimHeightM;
         for (const HillSpec& hill : terrain.hills)
@@ -510,13 +510,9 @@ double HabitatGeometry::forestDensity(double z, double theta) const
     double       woods       = landscape_.woodland(z, theta) * walkway * water * treeLine;
     for (const GladeSpec& glade : spec_.terrain.glades)
     {
-        const LandBand& band = bands_.front();
-        Vec2d           off  = band.toPlan(z, theta) - Vec2d(glade.acrossM, glade.alongM);
-        if (band.axis == BandAxis::AROUND)
-        {
-            off.y -= band.alongLengthM() * std::round(off.y / band.alongLengthM());
-        }
-        const double far = glm::length(off);
+        const LandBand& land = band(glade.band);
+        const Vec2d     p    = land.toPlan(z, theta);
+        const double    far  = std::hypot(p.x - glade.acrossM, land.alongGap(glade.alongM, p.y));
         woods *= glm::smoothstep(0.85, 1.25, far / std::max(glade.radiusM, 1.0));
     }
     return woods;

@@ -183,7 +183,7 @@ BirdPass::BirdPass(SDL_GPUDevice* device, const ShaderLibrary& shaders, const Sc
 {
     const GpuShader vertex   = shaders.load("bird.vert");
     const GpuShader fragment = shaders.load("bird.frag");
-    // One instance per bird; the six vertices come from gl_VertexIndex.
+    // One instance per bird; the 24 vertices come from gl_VertexIndex.
     const std::array<SDL_GPUVertexBufferDescription, 1> buffers{{
         {.slot               = 0,
          .pitch              = sizeof(BirdInstance),
@@ -230,7 +230,7 @@ DrawStats BirdPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass
     SDL_BindGPUVertexBuffers(pass, 0, &instances, 1);
     SDL_PushGPUVertexUniformData(commands, 0, view.frame, sizeof(gpu::FrameUniforms));
     pushHabitatFragmentUniforms(commands, view);
-    SDL_DrawGPUPrimitives(pass, 6, birds.count(), 0, 0);
+    SDL_DrawGPUPrimitives(pass, 24, birds.count(), 0, 0);
     stats.chunks    = 1;
     stats.triangles = 2ULL * birds.count();
     return stats;

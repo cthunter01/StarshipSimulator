@@ -19,9 +19,18 @@ vec3 surroundings(sampler2D coverMap, sampler2D shoreMap, sampler2D arcMap, samp
     float outside = out_ > 0.0 ? smoothstep(-1.0, 1.0, (t - out_) / (max(blur, 0.02) * min(t, out_) + 1.0)) : 0.0;
     vec3  light   = vec3(0.0);
     vec3  q       = p + dir * min(t, out_ > 0.0 ? out_ : t);
-    if (outside > 0.0)
+    bool  sky     = habitat.air.y > 0.0;
+    if (sky && !pointImages())
     {
-        light = outside * (habitat.air.y > 0.0 ? skyGlass(q, dir) : habitat.ambientUp.rgb * 0.5);
+        // The end walls are land and rock; the sky is the windows between the valleys.
+        float spread = max(blur, 0.02) * t + 1.0;
+        float window = 1.0 - smoothstep(-spread, spread, windowEdge(q));
+        light        = outside * habitat.ambientUp.rgb * 0.5 + (1.0 - outside) * window * skyGlass(q, dir);
+        outside      = outside + (1.0 - outside) * window;
+    }
+    else if (outside > 0.0)
+    {
+        light = outside * (sky ? skyGlass(q, dir) : habitat.ambientUp.rgb * 0.5);
     }
     if (outside < 1.0)
     {

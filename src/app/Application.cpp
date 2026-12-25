@@ -232,25 +232,28 @@ constexpr double kRiverViewAheadM = 120.0;
 std::vector<Clearing> startClearings(const HabitatGeometry& geometry, const StartSpec& start,
                                      const std::vector<Bookmark>& bookmarks)
 {
-    const int       bands = geometry.bandCount();
-    const LandBand& band  = geometry.band(((start.band % bands) + bands) % bands);
+    const int       bands     = geometry.bandCount();
+    const int       startBand = ((start.band % bands) + bands) % bands;
+    const LandBand& band      = geometry.band(startBand);
+    if (!bookmarks.empty())
+    {
+        // The views are composed: only a tree on top of you is in the way.
+        std::vector<Clearing> clearings;
+        for (const Bookmark& mark : bookmarks)
+        {
+            const SurfaceSpot there = geometry.band(mark.band.value_or(startBand))
+                                          .toSurface(Vec2d(mark.acrossM, mark.alongM));
+            // Looking up, a tree well off still stands across the view.
+            clearings.push_back({.centre  = geometry.surfacePoint(there.z, there.theta),
+                                 .radiusM = mark.pitchDeg > 40.0 ? 27.0 : 9.0});
+        }
+        return clearings;
+    }
     if (band.axis == BandAxis::AROUND)
     {
         const SurfaceSpot     here = band.toSurface(Vec2d(start.acrossM, start.alongM));
         std::vector<Clearing> clearings{
             {.centre = geometry.surfacePoint(here.z, here.theta), .radiusM = 25.0}};
-        if (!bookmarks.empty())
-        {
-            clearings.clear();  // the views are composed: only a tree on top of you is in the way
-            for (const Bookmark& mark : bookmarks)
-            {
-                const SurfaceSpot there = band.toSurface(Vec2d(mark.acrossM, mark.alongM));
-                // Looking up, a tree well off still stands across the view.
-                clearings.push_back({.centre  = geometry.surfacePoint(there.z, there.theta),
-                                     .radiusM = mark.pitchDeg > 40.0 ? 27.0 : 9.0});
-            }
-            return clearings;
-        }
         if (geometry.landscape().hasRivers())
         {
             const double      along = start.alongM + kRiverViewAheadM;
@@ -264,7 +267,7 @@ std::vector<Clearing> startClearings(const HabitatGeometry& geometry, const Star
     }
     const int             strips = geometry.stripCount();
     const int             valley = ((start.band % strips) + strips) % strips;
-    const double          theta  = geometry.landCenter(valley);
+    const double          theta  = band.toSurface(Vec2d(start.acrossM, start.alongM)).theta;
     const double          z = std::clamp(start.alongM, geometry.floorZMin(), geometry.floorZMax());
     std::vector<Clearing> clearings{{.centre = geometry.surfacePoint(z, theta), .radiusM = 25.0}};
     if (geometry.landscape().hasRivers())
@@ -306,8 +309,13 @@ GeneratedWorld generateWorld(const HabitatSpec& spec, const ClimateSpec& climate
                                                                 .threads        = 0,
                                                                 .terrain        = false});
         world.hull = buildHullMesh(*world.geometry);
-        // The terrain on a grid of about 4 m for Island Three (about 6000 cells around).
-        const double terrainCell = 2.0 * kPi * spec.radiusM / 6144.0;
+        // The terrain on a grid of about 4 m for a cylinder as big as Island Three (about 6000
+        // cells around), or finer where towns are cut into its hillsides and a railway into the
+        // land between them.
+        constexpr double kDrawnCellM = 3.07;
+        const double     cell6k      = 2.0 * kPi * spec.radiusM / 6144.0;
+        const double     terrainCell =
+            spec.settlements.towns.empty() ? cell6k : std::min(cell6k, kDrawnCellM);
         world.terrain = std::make_shared<TerrainGrid>(sampleTerrain(*world.geometry, terrainCell));
         // The tramway first: it cuts and fills the land it runs over, and everything after it --
         // the level-of-detail tree, the towns, the woods, the physics -- works from the ground it
@@ -847,7 +855,9 @@ void Application::placeAtStart()
     const int strips = geometry.stripCount();
     const int valley = ((scenario_.start.band % strips) + strips) % strips;
     player_.setLocomotion(Locomotion::WALK);
-    player_.placeOnGround(geometry, scenario_.start.alongM, geometry.landCenter(valley));
+    player_.placeOnGround(
+        geometry, scenario_.start.alongM,
+        geometry.landCenter(valley) + (scenario_.start.acrossM / geometry.radius()));
     look_.setFrame(player_.viewUp(), kNorth);
     look_.setAngles(degreesToRadians(scenario_.start.headingDeg), 0.0);
 }
@@ -942,8 +952,9 @@ void Application::applyTransitView(std::string_view name)
     std::size_t found = tramLines_.size();
     for (std::size_t i = 0; i < tramLines_.size(); ++i)
     {
-        const bool mine =
-            tramLines_[i].kind == wanted && (endcap || tramLines_[i].valley == startValley());
+        // A railway drawn in a valley takes the place of its straight line.
+        const bool kind = tramLines_[i].kind == wanted || (!endcap && tramLines_[i].drawn);
+        const bool mine = kind && (endcap || tramLines_[i].valley == startValley());
         if (mine && !tramLines_[i].stops.empty())
         {
             found = i;
@@ -1024,22 +1035,39 @@ void Application::say(std::string_view caption)
 /// Takes a window seat in the first train of a drawn railway, looking out ahead.
 void Application::boardTrain()
 {
+    // Of the railways with a seat to offer, the one whose track comes nearest to here.
+    std::optional<TrainSeat> best;
+    double                   nearest = std::numeric_limits<double>::infinity();
     for (std::size_t line = 0; line < tramLines_.size(); ++line)
     {
         const TrainSeat seat{.line = line, .car = 1};
-        if (const auto view = seatView(tramLines_, seat, animationSeconds_))
+        if (!seatView(tramLines_, seat, animationSeconds_))
         {
-            seat_        = seat;
-            seatHeading_ = 0.0;
-            look_.setFrame(view->up, kNorth);
-            look_.setAngles(degreesToRadians(8.0), degreesToRadians(-4.0));
-            rideTrain();
-            status_ = "On the train: look about with the mouse, T gets off";
-            say(status_);
-            return;
+            continue;
+        }
+        for (const auto& point : tramLines_[line].track)
+        {
+            const double far = glm::distance(point.position, player_.eyePosition());
+            if (far < nearest)
+            {
+                nearest = far;
+                best    = seat;
+            }
         }
     }
-    status_ = "There is no train to board here";
+    const auto view = best ? seatView(tramLines_, *best, animationSeconds_) : std::nullopt;
+    if (!view)
+    {
+        status_ = "There is no train to board here";
+        say(status_);
+        return;
+    }
+    seat_        = best;
+    seatHeading_ = 0.0;
+    look_.setFrame(view->up, kNorth);
+    look_.setAngles(degreesToRadians(8.0), degreesToRadians(-4.0));
+    rideTrain();
+    status_ = "On the train: look about with the mouse, T gets off";
     say(status_);
 }
 
@@ -1080,7 +1108,7 @@ void Application::holdWeather(std::string_view name)
 void Application::applyBookmark(const Bookmark& mark)
 {
     seat_.reset();
-    const LandBand&   band = geometry_->band(startValley());
+    const LandBand&   band = geometry_->band(mark.band.value_or(startValley()));
     const SurfaceSpot spot = band.toSurface(Vec2d(mark.acrossM, mark.alongM));
     walkTo(spot.z, spot.theta, bandYaw(mark.headingDeg), mark.pitchDeg);
     if (mark.aboveM > 0.0)
@@ -2067,7 +2095,7 @@ void Application::startJourney(double seconds)
 {
     if (!scenario_.journey)
     {
-        status_ = "This habitat has no guided crossing (Island Three's tours are in the panel)";
+        status_ = "This habitat has no guided crossing (its tours are in the panel)";
         return;
     }
     seat_.reset();
@@ -2076,8 +2104,8 @@ void Application::startJourney(double seconds)
     };
     const Bookmark& from = marked(scenario_.journey->from);
     const Bookmark& to   = marked(scenario_.journey->to);
-    const LandBand& band = geometry_->band(startValley());
     const auto      end  = [&](const Bookmark& mark, const Vec2d& landmark) {
+        const LandBand&   band  = geometry_->band(mark.band.value_or(startValley()));
         const SurfaceSpot spot  = band.toSurface(Vec2d(mark.acrossM, mark.alongM));
         const SurfaceSpot there = band.toSurface(landmark);
         const Vec3d       eye   = standingEye(spot);

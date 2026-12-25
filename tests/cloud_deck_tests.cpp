@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -18,8 +20,9 @@
 #include "StarshipSimulator/core/scenario/scenario.h"
 #include "StarshipSimulator/core/utf8_path.h"
 
-// After Rain's sky is arranged: the clouds are placed so that the light and the two lakes are seen
-// when they should be. These follow the light and the lines of sight through the deck.
+// The skies of After Rain and Island Three are arranged: the clouds are placed so that the light
+// and the two lakes are seen when they should be. These follow the light and the lines of sight
+// through the deck.
 namespace
 {
 
@@ -31,6 +34,7 @@ struct Place
     double acrossM;
     double halfAlongM;
     double halfAcrossM;
+    int    band = 0;
 };
 
 constexpr Place kHourglass{1800.0, 700.0, 560.0, 260.0};
@@ -38,18 +42,18 @@ constexpr Place kTown{2130.0, 890.0, 170.0, 130.0};
 constexpr Place kShorePath{1500.0, 680.0, 90.0, 50.0};
 constexpr Place kFork{-4483.0, -1250.0, 520.0, 330.0};
 
-class AfterRainSky : public ::testing::Test
+class ArrangedSky : public ::testing::Test
 {
 protected:
-    AfterRainSky()
+    /// `hour`: the bookmarks' and the journey's.
+    ArrangedSky(const char* preset, double hour)
       : scenario_(
-            loadScenario(pathFromUtf8(STARSHIPSIMULATOR_DATA_DIR) / "presets" / "after_rain.toml")
-                .value()),
+            loadScenario(pathFromUtf8(STARSHIPSIMULATOR_DATA_DIR) / "presets" / preset).value()),
         geometry_(scenario_.habitat),
         map_(makeHabitatClouds(geometry_, scenario_.climate)),
         weather_(weatherNamed("after_rain").value()),
-        beam_(sunBeams(geometry_, degreesToRadians(scheduledMirrorAngleDeg(scenario_.day, kHour)))
-                  .front())
+        mirrors_(degreesToRadians(scheduledMirrorAngleDeg(scenario_.day, hour))),
+        beams_(sunBeams(geometry_, mirrors_))
     {
     }
 
@@ -82,7 +86,7 @@ protected:
                 }
                 ++all;
                 found += clear(ground(place.alongM + (a * place.halfAlongM),
-                                      place.acrossM + (c * place.halfAcrossM)))
+                                      place.acrossM + (c * place.halfAcrossM), place.band))
                              ? 1
                              : 0;
             }
@@ -90,9 +94,9 @@ protected:
         return static_cast<double>(found) / all;
     }
 
-    [[nodiscard]] Vec3d ground(double alongM, double acrossM) const
+    [[nodiscard]] Vec3d ground(double alongM, double acrossM, int band = 0) const
     {
-        const SurfaceSpot spot = geometry_.band(0).toSurface(Vec2d(acrossM, alongM));
+        const SurfaceSpot spot = geometry_.band(band).toSurface(Vec2d(acrossM, alongM));
         return geometry_.surfacePoint(spot.z, spot.theta);
     }
 
@@ -100,7 +104,13 @@ protected:
     [[nodiscard]] double sunOn(const Place& place, double seconds) const
     {
         return share(place, [&](const Vec3d& p) {
-            return !cloudAt(sunThroughDeck(geometry_, scenario_.climate, beam_, p), seconds);
+            // Between valleys each window has its own beam; a cylinder lit from its end has one.
+            const std::optional<int> window = dominantBeam(geometry_, mirrors_, p);
+            const auto beam = geometry_.stripCount() > 0
+                                  ? std::ranges::find(beams_, window.value_or(-1), &SunBeam::window)
+                                  : beams_.begin();
+            return beam != beams_.end() &&
+                   !cloudAt(sunThroughDeck(geometry_, scenario_.climate, *beam, p), seconds);
         });
     }
 
@@ -119,23 +129,38 @@ protected:
     }
 
     /// How much of a place overhead can be seen from a spot on the ground.
-    [[nodiscard]] double seen(const Place& place, double alongM, double acrossM,
-                              double seconds) const
+    [[nodiscard]] double seen(const Place& place, const Bookmark& from, double seconds) const
     {
-        const Vec3d eye = ground(alongM, acrossM);
+        const Vec3d eye =
+            ground(from.alongM, from.acrossM, from.band.value_or(scenario_.start.band));
         return share(place, [&](const Vec3d& p) {
             return std::ranges::none_of(throughDeck(eye, p),
                                         [&](const Vec3d& at) { return cloudAt(at, seconds); });
         });
     }
 
-    static constexpr double kHour = 15.5;  // the bookmarks' and the journey's
+    Scenario             scenario_;
+    HabitatGeometry      geometry_;
+    CloudMap             map_;
+    Weather              weather_;
+    double               mirrors_ = 0.0;
+    std::vector<SunBeam> beams_;
+};
 
-    Scenario        scenario_;
-    HabitatGeometry geometry_;
-    CloudMap        map_;
-    Weather         weather_;
-    SunBeam         beam_;
+class AfterRainSky : public ArrangedSky
+{
+protected:
+    AfterRainSky() : ArrangedSky("after_rain.toml", 15.5) { }
+};
+
+class IslandThreeSky : public ArrangedSky
+{
+protected:
+    IslandThreeSky() : ArrangedSky("island_three.toml", 16.25) { }
+
+    static constexpr Place kLake{5276.0, -666.0, 460.0, 420.0, 1};
+    static constexpr Place kHillTown{5122.0, -1114.0, 220.0, 170.0, 1};
+    static constexpr Place kFarLake{5250.0, 350.0, 850.0, 470.0, 0};
 };
 
 TEST_F(AfterRainSky, TheSunComesToTheTownAsTheTrainGoesOver)
@@ -155,7 +180,7 @@ TEST_F(AfterRainSky, TheForkIsInSightWhileOneLooksUp)
     const Bookmark& shore = scenario_.bookmarks.at(0);
     for (double t = 8.0; t <= 45.0; t += 4.0)
     {
-        EXPECT_GT(seen(kFork, shore.alongM, shore.acrossM, t), 0.9) << "at " << t;
+        EXPECT_GT(seen(kFork, shore, t), 0.9) << "at " << t;
     }
 }
 
@@ -166,9 +191,30 @@ TEST_F(AfterRainSky, TheHourglassIsInSightAndInTheSunWhenOneLooksBack)
     ASSERT_TRUE(other->visitS.has_value());
     for (const double t : {68.0, 76.0, 84.0, 95.0, *other->visitS})
     {
-        EXPECT_GT(seen(kHourglass, other->alongM, other->acrossM, t), 0.9) << "at " << t;
+        EXPECT_GT(seen(kHourglass, *other, t), 0.9) << "at " << t;
         EXPECT_GT(sunOn(kHourglass, t), 0.9) << "at " << t;
         EXPECT_GT(sunOn(kTown, t), 0.9) << "at " << t;
+    }
+}
+
+TEST_F(IslandThreeSky, TheNextValleysLakeIsInSightWhileOneLooksUp)
+{
+    for (double t = 6.0; t <= 40.0; t += 4.0)
+    {
+        EXPECT_GT(seen(kFarLake, scenario_.bookmarks.at(0), t), 0.85) << "at " << t;
+    }
+}
+
+TEST_F(IslandThreeSky, TheFirstLakeAndItsTownAreInSightAndInTheSunWhenOneLooksBack)
+{
+    const auto other = std::ranges::find(scenario_.bookmarks, "other_shore", &Bookmark::name);
+    ASSERT_NE(other, scenario_.bookmarks.end());
+    ASSERT_TRUE(other->visitS.has_value());
+    for (const double t : {68.0, 80.0, 95.0, *other->visitS})
+    {
+        EXPECT_GT(seen(kLake, *other, t), 0.85) << "at " << t;
+        EXPECT_GT(sunOn(kLake, t), 0.85) << "at " << t;
+        EXPECT_GT(sunOn(kHillTown, t), 0.85) << "at " << t;
     }
 }
 

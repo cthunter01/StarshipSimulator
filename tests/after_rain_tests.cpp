@@ -140,8 +140,9 @@ TEST(AfterRain, ItsLandmarksSurviveSavingAndLoading)
     EXPECT_EQ(terrain.lakes[0].water.at(1).y1, original.habitat.terrain.lakes[0].water.at(1).y1);
     EXPECT_EQ(terrain.hills.size(), original.habitat.terrain.hills.size());
     EXPECT_EQ(copy->habitat.settlements.towns.size(), 1U);
-    EXPECT_EQ(copy->habitat.railway.route.size(), original.habitat.railway.route.size());
-    EXPECT_EQ(copy->habitat.railway.carsPerTrain, original.habitat.railway.carsPerTrain);
+    ASSERT_EQ(copy->habitat.railways.size(), 1U);
+    EXPECT_EQ(copy->habitat.railways[0].route.size(), original.habitat.railways.at(0).route.size());
+    EXPECT_EQ(copy->habitat.railways[0].carsPerTrain, original.habitat.railways[0].carsPerTrain);
 }
 
 TEST(AfterRain, ItsBookmarksStandOnDryLandInsideTheHabitat)
@@ -177,7 +178,7 @@ TEST(AfterRain, MistakesInADrawnLakeAreReportedWithTheirLine)
 
     HabitatSpec broken = afterRain().habitat;
     broken.terrain.lakes[0].water.clear();
-    broken.railway.carsPerTrain = 40;
+    broken.railways.at(0).carsPerTrain = 40;
     EXPECT_GE(validate(broken).size(), 2U);
 }
 

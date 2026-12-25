@@ -1726,11 +1726,11 @@ Settlements planDrawnWorld(const Site& site, const KeepClear& keepClear)
     for (const TownSite& drawn : spec.towns)
     {
         SplitMix64        townRandom(random.next());
-        const LandBand&   band    = geometry.band(0);
+        const LandBand&   band    = geometry.band(drawn.band);
         const SurfaceSpot spot    = band.toSurface(Vec2d(drawn.acrossM, drawn.alongM));
         const double      heading = glm::radians(drawn.headingDeg);
         HillTownSite      where{.plane       = FloorPlane::onBand(band, spot.z, spot.theta),
-                                .valley      = 0,
+                                .valley      = drawn.band,
                                 .along       = Vec2d(std::sin(heading), std::cos(heading)),
                                 .halfLengthM = drawn.halfLengthM,
                                 .halfWidthM  = drawn.halfWidthM,
@@ -1948,7 +1948,7 @@ Settlements planSettlements(const HabitatGeometry& geometry, const TerrainGrid& 
 {
     const Site site{.geometry = &geometry, .grid = &grid, .landscape = &geometry.landscape()};
     const SettlementSpec& spec = geometry.spec().settlements;
-    if (!spec.towns.empty() && geometry.band(0).axis == BandAxis::AROUND)
+    if (!spec.towns.empty())
     {
         return planDrawnWorld(site, keepClear);
     }

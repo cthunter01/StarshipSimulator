@@ -588,10 +588,10 @@ std::vector<TramLine> planTramLines(const HabitatGeometry& geometry, const Terra
     for (int valley = 0; valley < geometry.bandCount(); ++valley)
     {
         const LandBand& band = geometry.band(valley);
-        if (band.axis == BandAxis::AROUND && !geometry.spec().railway.route.empty())
+        if (const RailwaySpec* drawn = railwayOn(geometry.spec(), valley))
         {
             // The railway drawn in the habitat's file.
-            TramLine line = planRailway(geometry, grid, band);
+            TramLine line = planRailway(geometry, grid, band, *drawn);
             if (line.track.size() >= 2)
             {
                 lines.push_back(std::move(line));

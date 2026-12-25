@@ -31,6 +31,11 @@ SurfaceSpot LandBand::toSurface(const Vec2d& plan) const
     return {.z = profile->pointAt(centreU - plan.x).x, .theta = centreTheta + (plan.y / radiusM)};
 }
 
+double LandBand::alongGap(double from, double to) const
+{
+    return wraps ? std::remainder(to - from, alongLengthM()) : to - from;
+}
+
 Vec3d LandBand::alongDirection(double theta) const
 {
     if (axis == BandAxis::ALONG_Z)

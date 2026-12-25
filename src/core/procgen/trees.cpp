@@ -182,10 +182,11 @@ void plantByHand(const HabitatGeometry& geometry, const TerrainGrid& grid, TreeL
 {
     for (const TreeSite& site : geometry.spec().terrain.trees)
     {
-        const SurfaceSpot spot = geometry.band(0).toSurface(Vec2d(site.acrossM, site.alongM));
-        const Vec2d       cell = grid.cellAt(spot.z, spot.theta);
-        const double      turn = (site.turnDeg / 360.0) - std::floor(site.turnDeg / 360.0);
-        TreeTile          tile;
+        const SurfaceSpot spot =
+            geometry.band(site.band).toSurface(Vec2d(site.acrossM, site.alongM));
+        const Vec2d  cell = grid.cellAt(spot.z, spot.theta);
+        const double turn = (site.turnDeg / 360.0) - std::floor(site.turnDeg / 360.0);
+        TreeTile     tile;
         tile.origin    = groundSpot(grid, cell.x, cell.y).position;
         tile.boundsMin = Vec3f(static_cast<float>(-kCrownMargin));
         tile.boundsMax = Vec3f(static_cast<float>(kCrownMargin));

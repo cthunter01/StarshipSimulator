@@ -33,6 +33,7 @@ struct Bookmark
 {
     std::string           name;     // for --view, e.g. "shore"
     std::string           caption;  // shown on arriving
+    std::optional<int>    band;     // which band of land it is on; unset: the visit's
     double                alongM     = 0.0;
     double                acrossM    = 0.0;
     double                aboveM     = 0.0;  // eye height over the ground; 0 stands there on foot
@@ -46,7 +47,7 @@ struct Bookmark
 };
 
 /// The guided crossing between two of the bookmarks (see journey.h), and the landmark beside each:
-/// what is watched from the other one. Along and across are the start band's plan (m).
+/// what is watched from the other one. Along and across are on the bookmark's own band (m).
 struct JourneySpec
 {
     std::string from;
@@ -75,8 +76,9 @@ struct Scenario
     // 5 Kalpana One, whose land runs round the axis; 6 Island One, a sphere; 7 the Stanford torus.
     // (M8's habitat kinds leave the O'Neill cylinder's world exactly as version 4 made it, Kalpana
     // One's as 5 and Island One's as 6.) 8 lakes, hills, towns and a railway drawn in the file,
-    // which leave every world without them as it was.
-    static constexpr int kGeneratorVersion = 8;
+    // which leave every world without them as it was. 9 the same on a valley's land, and any number
+    // of railways.
+    static constexpr int kGeneratorVersion = 9;
 
     int             formatVersion    = kFormatVersion;
     int             generatorVersion = kGeneratorVersion;

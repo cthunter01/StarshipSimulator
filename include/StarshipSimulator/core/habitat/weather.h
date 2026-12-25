@@ -20,6 +20,7 @@ namespace StarshipSimulator
 /// how much cover it adds (1: solid cloud whatever the weather, -1: always clear).
 struct CloudSiteSpec
 {
+    int    band        = 0;
     double alongM      = 0.0;
     double acrossM     = 0.0;
     double halfAlongM  = 300.0;
@@ -31,6 +32,7 @@ struct CloudSiteSpec
 /// when the visit starts, and how wide it is. It travels with the clouds.
 struct ShowerSpec
 {
+    int    band    = 0;
     double alongM  = 0.0;
     double acrossM = 0.0;
     double radiusM = 350.0;

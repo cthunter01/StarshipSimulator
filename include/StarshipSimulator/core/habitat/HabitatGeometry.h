@@ -141,7 +141,7 @@ public:
 
 private:
     /// Whether this is a cylinder whose file raises hills or mountains of its own.
-    [[nodiscard]] bool landRunsRoundLevel() const;
+    [[nodiscard]] bool landIsRaised() const;
     /// The mountains along the glass ends and the hills put in by hand, above the rolling hills.
     [[nodiscard]] double raisedHeight(double z, double theta, double hills) const;
     [[nodiscard]] bool   isSphere() const { return spec_.kind == HabitatKind::BERNAL_SPHERE; }

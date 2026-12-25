@@ -33,12 +33,23 @@ void main()
     float ribs   = gridLines(inUv / 80.0, 0.005);
     float solid  = max(frames, ribs);
     float glow   = 0.0;
-    if (habitat.air.y > 0.0)
+    float pixel  = length(fwidth(p));
+    if (habitat.air.y > 0.0 && !pointImages())
+    {
+        // A window along the hull: girders down its length and hoops round it carry the ribs.
+        const vec2 BAYS = vec2(habitat.shape.w * habitat.shape.x * 2.0 / 8.0, 800.0);
+        const vec2 HALF = vec2(2.2, 3.0);  // girders and hoops (m)
+        vec2  metres = abs(fract(inUv / BAYS + 0.5) - 0.5) * BAYS;
+        vec2  bars   = clamp((HALF + 0.5 * pixel - metres) / max(pixel, 1e-3), 0.0, 1.0) *
+                    min(vec2(1.0), 2.0 * HALF / max(pixel, 1e-3));
+        solid        = max(max(bars.x, bars.y), 0.7 * solid);
+        glow         = skyGlassOpacity();
+    }
+    else if (habitat.air.y > 0.0)
     {
         // An end wall: a wheel of 24 spokes and rings every eighth of the way out carries the panes.
         float radius = length(p.xy);
         vec2  wheel  = vec2(atan(p.y, p.x) / (2.0 * PI) * 24.0, radius / habitat.shape.x * 8.0);
-        float pixel  = length(fwidth(p));
         vec2  metres = abs(fract(wheel + 0.5) - 0.5) *
                       vec2(2.0 * PI * max(radius, 1.0) / 24.0, habitat.shape.x / 8.0);
         const vec2 HALF = vec2(1.6, 1.1);  // spokes and rings (m)

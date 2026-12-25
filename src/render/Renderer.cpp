@@ -429,16 +429,12 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
         passes_->mirrors.draw(commands, pass, habitatFrame, *view.partner);
     }
 
-    // Inside: the land, our mirrors seen through the windows, birds, markers, water, the window
-    // glass, then the clouds and rain in front of it all.
+    // Inside: the land, our mirrors seen through the windows, markers, water, the window
+    // glass, then the clouds, the birds and the rain in front of it all.
     if (view.world != nullptr)
     {
         const DrawStats terrain = drawLand(commands, pass, view, habitatFrame);
         passes_->mirrors.draw(commands, pass, habitatFrame, Mat4d(1.0));
-        if (view.birds != nullptr)
-        {
-            passes_->birds.draw(commands, pass, *view.birds, habitatFrame);
-        }
         passes_->markers.draw(commands, pass, viewProjection, view.camera.position, view.markers);
         pass = beginSeeThrough(commands, pass, view, habitatFrame);
         if (view.landscape != nullptr)
@@ -452,6 +448,12 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
         }
         // The clouds and the rain are inside the glass, in front of everything they cover.
         passes_->clouds.draw(pass, habitatFrame);
+        // Birds keep below the clouds and are drawn only as far as they can be seen. After the
+        // water, or its reflections would smear each of them down the lake.
+        if (view.birds != nullptr)
+        {
+            passes_->birds.draw(commands, pass, *view.birds, habitatFrame);
+        }
         passes_->rain.draw(commands, pass, habitatFrame);
         result.chunksDrawn    = terrain.chunks + glass.chunks + partner.chunks;
         result.trianglesDrawn = terrain.triangles + glass.triangles + partner.triangles;

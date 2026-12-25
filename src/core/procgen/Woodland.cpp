@@ -27,6 +27,7 @@ namespace
 
 constexpr double kSteepest   = 1.0;   // tangent: only pines stand on anything near it
 constexpr double kDryM       = 0.25;  // the least a tree stands above the water
+constexpr double kFromGlassM = 14.0;  // or from the edge of a window, along its promenade
 constexpr double kPathClearM = 2.6;   // trunks keep this far from the middle of the shore path
 
 /// Picks one of a few species by weight, from a draw in [0, 1).
@@ -121,10 +122,10 @@ struct Woodland::Site
 Woodland::Woodland(const HabitatGeometry& geometry, const TerrainGrid& grid)
   : geometry_(&geometry), grid_(&grid), noise_(hashSeed(geometry.spec().terrain.seed, 0x300D))
 {
-    const LandBand& band = geometry.band(0);
     for (const GladeSpec& glade : geometry.spec().terrain.glades)
     {
-        const SurfaceSpot spot = band.toSurface(Vec2d(glade.acrossM, glade.alongM));
+        const SurfaceSpot spot =
+            geometry.band(glade.band).toSurface(Vec2d(glade.acrossM, glade.alongM));
         glades_.push_back(
             {.centre = geometry.surfacePoint(spot.z, spot.theta), .radiusM = glade.radiusM});
     }
@@ -151,6 +152,8 @@ std::optional<Woodland::Growth> Woodland::growthAt(double column, double row,
     site.ground = groundSpot(*grid_, column, row);
     if (site.ground.height < site.ground.water + kDryM || site.ground.slope > kSteepest ||
         site.ground.z < geometry_->floorZMin() || site.ground.z > geometry_->floorZMax() ||
+        geometry_->distanceToWindow(site.ground.z, site.ground.theta, geometry_->radius()) <
+            kFromGlassM ||
         inGlade(site.ground.position))
     {
         return std::nullopt;

@@ -20,7 +20,8 @@ namespace StarshipSimulator
 namespace
 {
 
-constexpr double kClockSeconds = 3600.0;  // the animation clock starts again this often
+constexpr double kClockSeconds  = 3600.0;  // the animation clock starts again this often
+constexpr double kLargestTexelM = 16.0;    // of the map of drawn clouds
 
 double alongLength(const HabitatGeometry& geometry)
 {
@@ -39,7 +40,8 @@ CloudMap makeHabitatClouds(const HabitatGeometry& geometry, const ClimateSpec& c
     const std::uint64_t seed   = hashSeed(geometry.spec().terrain.seed, 0xC10D);
     const double        around = 2.0 * kPi * geometry.radius();
     const double        along  = alongLength(geometry);
-    if (geometry.band(0).axis != BandAxis::AROUND)
+    const bool          round  = geometry.band(0).axis == BandAxis::AROUND;
+    if (!round && climate.clouds.empty())
     {
         return makeCloudMap(seed, around, along);
     }
@@ -49,15 +51,22 @@ CloudMap makeHabitatClouds(const HabitatGeometry& geometry, const ClimateSpec& c
     std::vector<CloudMark> marks;
     for (const CloudSiteSpec& site : climate.clouds)
     {
-        const SurfaceSpot spot = geometry.band(0).toSurface(Vec2d(site.acrossM, site.alongM));
+        const SurfaceSpot spot =
+            geometry.band(site.band).toSurface(Vec2d(site.acrossM, site.alongM));
+        const double halfRound = round ? site.halfAlongM : site.halfAcrossM;
         marks.push_back({.aroundM     = spot.theta * middle,
                          .alongM      = spot.z - geometry.profile().zMin(),
-                         .halfAroundM = site.halfAlongM * middle / geometry.radius(),
-                         .halfAlongM  = site.halfAcrossM,
+                         .halfAroundM = halfRound * middle / geometry.radius(),
+                         .halfAlongM  = round ? site.halfAcrossM : site.halfAlongM,
                          .amount      = site.amount});
     }
+    // Texels small enough for the outlines of the heaps, in the biggest habitats too.
+    const auto texels = [](double lengthM) {
+        return lengthM > 1024.0 * kLargestTexelM ? 2048U : 1024U;
+    };
     return makeCumulusMap(seed, 2.0 * kPi * middle, along,
-                          1.25 * (climate.cloudTopM - climate.cloudBaseM), marks);
+                          1.25 * (climate.cloudTopM - climate.cloudBaseM), marks,
+                          texels(2.0 * kPi * middle), texels(along));
 }
 
 void blowClouds(gpu::CloudSettings& clouds, const HabitatGeometry& geometry,
@@ -73,7 +82,8 @@ void blowClouds(gpu::CloudSettings& clouds, const HabitatGeometry& geometry,
     if (climate.shower)
     {
         const SurfaceSpot spot =
-            geometry.band(0).toSurface(Vec2d(climate.shower->acrossM, climate.shower->alongM));
+            geometry.band(climate.shower->band)
+                .toSurface(Vec2d(climate.shower->acrossM, climate.shower->alongM));
         clouds.showerTheta   = spot.theta;
         clouds.showerZ       = spot.z;
         clouds.showerRadiusM = climate.shower->radiusM;

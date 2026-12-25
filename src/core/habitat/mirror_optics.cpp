@@ -226,14 +226,16 @@ double beamReach(const HabitatGeometry& geometry, const Vec3d& p, const SunBeam&
     {
         return 0.0;
     }
-    const Vec3d  exit   = p + (s * ((-b + std::sqrt(disc)) / a));
-    const double off    = HabitatGeometry::angularDistance(HabitatGeometry::angleOf(exit),
-                                                           geometry.windowCenter(beam.window));
-    const double half   = geometry.windowHalfAngle();
-    const double across = 1.0 - glm::smoothstep(half - 0.004, half, off);
+    const Vec3d  exit = p + (s * ((-b + std::sqrt(disc)) / a));
+    const double off  = HabitatGeometry::angularDistance(HabitatGeometry::angleOf(exit),
+                                                         geometry.windowCenter(beam.window));
+    const double half = geometry.windowHalfAngle();
+    // The Sun is half a degree across, so the further the edge of the window, the softer its line.
+    const double soft   = std::max(0.00465 * glm::distance(exit, p), 8.0);
+    const double across = 1.0 - glm::smoothstep(half - (soft / r), half + (soft / r), off);
     const double along =
-        glm::smoothstep(geometry.floorZMin(), geometry.floorZMin() + 40.0, exit.z) *
-        (1.0 - glm::smoothstep(geometry.floorZMax() - 40.0, geometry.floorZMax(), exit.z));
+        glm::smoothstep(geometry.floorZMin() - soft, geometry.floorZMin() + soft, exit.z) *
+        (1.0 - glm::smoothstep(geometry.floorZMax() - soft, geometry.floorZMax() + soft, exit.z));
     return across * along;
 }
 

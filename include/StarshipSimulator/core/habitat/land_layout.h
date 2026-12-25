@@ -48,6 +48,8 @@ struct LandBand
     [[nodiscard]] Vec2d       toPlan(double z, double theta) const;
     [[nodiscard]] SurfaceSpot toSurface(const Vec2d& plan) const;
     [[nodiscard]] double      alongLengthM() const { return alongMaxM - alongMinM; }
+    /// How far along it is from `from` to `to`: the short way round where the band goes round.
+    [[nodiscard]] double alongGap(double from, double to) const;
     /// Unit direction of plan +y in the habitat frame, at angle theta around the axis.
     [[nodiscard]] Vec3d alongDirection(double theta) const;
 };
