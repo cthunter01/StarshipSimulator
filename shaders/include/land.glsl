@@ -217,45 +217,58 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     grass      = mix(grass, DAMP, smoothstep(0.5, 0.95, wetness) * (0.4 + 0.5 * middling));
     grass *= 0.86 + 0.28 * small;
 
-    // Fields on the gentle land, gently out of true with the grid they were measured on.
-    vec2  warp   = landRunsRound() ? vec2(fbm3(p / 700.0), fbm3(p / 700.0 + 7.3))
-                                   : vec2(fbm2(uv / 700.0), fbm2(uv / 700.0 + 7.3));
-    vec2  warped = uv + 190.0 * (warp - 0.5) + 5.0 * (vec2(middling, landNoise(uv, p + 91.0, 37.0)) - 0.5);
-    float ploughed;
-    vec4  field  = fieldAt(warped, landRunsRound() ? habitat.band.y : 0.0, ploughed);
-    vec3  crop   = farmColor(field.x, field.y);
-    crop *= 0.90 + 0.20 * landNoise(uv, p, 17.0);
-    crop *= 0.94 + 0.12 * small;
-    if (field.x > 0.66)
-    {
-        float across = ploughed > 0.5 ? warped.x : warped.y;
-        float rows   = 0.5 + 0.5 * sin(across * (2.0 * PI / 0.9));
-        crop *= 1.0 - 0.22 * detail(footprint, 0.9) * rows;
-        // Tramlines, where the machines go.
-        float tram = abs(fract(across / 21.0) - 0.5) * 21.0;
-        crop *= 1.0 - 0.22 * detail(footprint, 2.4) * (1.0 - smoothstep(0.3, 0.9, abs(tram - 0.9)));
-    }
+    // Fields on the gentle land, gently out of true with the grid they were measured on. The rest,
+    // and what lies near a shore, is spared the work.
+    vec3  color  = grass;
     float tilled = (1.0 - smoothstep(0.16, 0.27, slope + 0.05 * (middling - 0.5))) *
                    (1.0 - smoothstep(48.0, 80.0, height + 24.0 * (broad - 0.5))) *
                    smoothstep(34.0, 58.0, shore + 14.0 * (middling - 0.5));
-    // Between fields: grass banks, hedges on some, and gravel lanes round the blocks.
-    float hedged = smoothstep(0.42, 0.5, landNoise(uv, p + 37.0, 120.0));
-    float width  = 1.5 + 1.6 * small;
-    float cover  = clamp((width - field.z) / max(footprint, 0.4) + 0.5, 0.0, 1.0) *
-                  min(1.0, 2.0 * width / max(footprint, 1e-3));
-    crop         = mix(crop, mix(grass, HEDGE * vec3(1.05, 1.0, 1.0), hedged), cover);
-    float laneAt = abs(field.w - 4.2);
-    float lane   = clamp((1.5 - laneAt) / max(footprint, 0.3) + 0.5, 0.0, 1.0) *
-                 min(1.0, 3.0 / max(footprint, 1e-3)) * step(0.35, hash12(floor(warped / 700.0)));
-    crop         = mix(crop, vec3(0.195, 0.180, 0.150), lane * 0.75);
-    vec3 color   = mix(grass, crop, tilled);
+    if (tilled > 0.0)
+    {
+        vec2  warp   = landRunsRound() ? vec2(fbm3(p / 700.0), fbm3(p / 700.0 + 7.3))
+                                       : vec2(fbm2(uv / 700.0), fbm2(uv / 700.0 + 7.3));
+        vec2  warped = uv + 190.0 * (warp - 0.5) + 5.0 * (vec2(middling, landNoise(uv, p + 91.0, 37.0)) - 0.5);
+        float ploughed;
+        vec4  field  = fieldAt(warped, landRunsRound() ? habitat.band.y : 0.0, ploughed);
+        vec3  crop   = farmColor(field.x, field.y);
+        crop *= 0.90 + 0.20 * landNoise(uv, p, 17.0);
+        crop *= 0.94 + 0.12 * small;
+        if (field.x > 0.66)
+        {
+            float across = ploughed > 0.5 ? warped.x : warped.y;
+            float rows   = 0.5 + 0.5 * sin(across * (2.0 * PI / 0.9));
+            crop *= 1.0 - 0.22 * detail(footprint, 0.9) * rows;
+            // Tramlines, where the machines go.
+            float tram = abs(fract(across / 21.0) - 0.5) * 21.0;
+            crop *= 1.0 - 0.22 * detail(footprint, 2.4) * (1.0 - smoothstep(0.3, 0.9, abs(tram - 0.9)));
+        }
+        // Between fields: grass banks, hedges on some, and gravel lanes round the blocks.
+        float width  = 1.5 + 1.6 * small;
+        float cover  = clamp((width - field.z) / max(footprint, 0.4) + 0.5, 0.0, 1.0) *
+                      min(1.0, 2.0 * width / max(footprint, 1e-3));
+        if (cover > 0.0)
+        {
+            float hedged = smoothstep(0.42, 0.5, landNoise(uv, p + 37.0, 120.0));
+            crop         = mix(crop, mix(grass, HEDGE * vec3(1.05, 1.0, 1.0), hedged), cover);
+        }
+        float laneAt = abs(field.w - 4.2);
+        float lane   = clamp((1.5 - laneAt) / max(footprint, 0.3) + 0.5, 0.0, 1.0) *
+                     min(1.0, 3.0 / max(footprint, 1e-3)) * step(0.35, hash12(floor(warped / 700.0)));
+        crop         = mix(crop, vec3(0.195, 0.180, 0.150), lane * 0.75);
+        color        = mix(grass, crop, tilled);
+    }
 
     // Mountainsides: pasture thinning into scree and rock where it is steep.
     float high  = smoothstep(90.0, 230.0, height + 70.0 * (broad - 0.5));
     vec3  alp   = mix(grass, vec3(0.092, 0.100, 0.052), high);
     color       = mix(color, alp, (1.0 - tilled) * high);
     // (A floor that leans by itself, a sphere's or a torus's, keeps its turf on it.)
-    float bare  = smoothstep(0.50, 0.78, slope - 0.75 * floorLean(p) + 0.30 * (fbm3(p / 46.0) - 0.5) + 0.10 * high);
+    float steepest = slope - 0.75 * floorLean(p) + 0.10 * high;
+    float bare     = 0.0;
+    if (steepest > 0.35)  // the noise can add 0.15 at the most
+    {
+        bare = smoothstep(0.50, 0.78, steepest + 0.30 * (fbm3(p / 46.0) - 0.5));
+    }
     if (bare > 0.0)
     {
         float strata = valueNoise3(vec3(p.xy / 60.0, p.z / 60.0) + vec3(0.0, 0.0, length(p.xy) / 5.5));
@@ -267,9 +280,12 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
 
     // Woods: the floor under them close by, their canopy from far away.
     float forest = smoothstep(0.3, 0.7, woods);
-    vec3  canopy = FOREST * vec3(0.92, 0.86, 0.80) * (0.62 + 0.76 * mix(0.5, landNoise(uv, p, 10.0), detail(footprint, 10.0)));
-    vec3  floorColor = mix(vec3(0.052, 0.042, 0.026), vec3(0.036, 0.056, 0.022), smoothstep(0.35, 0.7, small));
-    color        = mix(color, mix(floorColor, canopy, smoothstep(0.35, 2.2, footprint)), forest);
+    if (forest > 0.0)
+    {
+        vec3 canopy = FOREST * vec3(0.92, 0.86, 0.80) * (0.62 + 0.76 * mix(0.5, landNoise(uv, p, 10.0), detail(footprint, 10.0)));
+        vec3 floorColor = mix(vec3(0.052, 0.042, 0.026), vec3(0.036, 0.056, 0.022), smoothstep(0.35, 0.7, small));
+        color = mix(color, mix(floorColor, canopy, smoothstep(0.35, 2.2, footprint)), forest);
+    }
 
     Ground ground;
     ground.albedo = seasoned(color);
@@ -284,8 +300,8 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     if (turf > 0.0)
     {
         vec3 clump   = gradientNoise(uv / 0.62);
-        vec3 tuft    = gradientNoise(uv / 0.21 + 5.3);
         float fine   = detail(footprint, 0.25);
+        vec3 tuft    = fine > 0.0 ? gradientNoise(uv / 0.21 + 5.3) : vec3(0.0);
         ground.slope = turf * (0.13 / 0.62 * clump.yz + fine * 0.035 / 0.21 * tuft.yz);
         ground.albedo *= 1.0 + turf * 0.42 * clump.x + fine * 0.40 * tuft.x;
         ground.shade   = 1.0 - turf * 0.16 * (1.0 - clump.x) ;
@@ -298,6 +314,10 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
 void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Ground ground)
 {
     float footprint = length(fwidth(uv));
+    if (shore > SHORE_PATH + SHORE_PATH_HALF_WIDTH + 1.0)
+    {
+        return;  // farther up than the beach and the path ever reach
+    }
     float wander    = valueNoise(uv / 9.0) + 0.5 * valueNoise(uv / 2.3);  // 0 .. 1.5
     // The beach: a strip whose width comes and goes, stones first, then grit, then turf.
     float width = mix(0.9, 5.2, smoothstep(0.35, 1.15, wander));
