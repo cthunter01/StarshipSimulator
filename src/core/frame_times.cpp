@@ -31,7 +31,7 @@ FrameTimes summarizeFrameTimes(std::span<const double> frameMs)
             .medianMs  = ranked(0.5),
             .p95Ms     = ranked(0.95),
             .p99Ms     = ranked(0.99),
-            .worstMs   = sorted.back()};
+            .worstMs   = ranked(1.0)};
 }
 
 double shareOnRefresh(std::span<const double> frameMs, double refreshHz)
