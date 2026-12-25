@@ -113,6 +113,9 @@ bool placeGrass(CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, inout Cove
     ground       = coverGroundColor(spot, town);
     float bare   = smoothstep(0.92, 1.25, ground.r / max(ground.g, 1e-3));  // ploughed, or ripe
     float grain  = 1.0 - bare * smoothstep(0.16, 0.10, ground.g);
+    // Between rocks it is green all the same, but far off, where it must not show against them.
+    float rock   = smoothstep(0.62, 0.85, ground.b / max(ground.g, 1e-3)) * (1.0 - smoothstep(10.0, 40.0, spot.distance));
+    ground       = mix(ground, weathered(vec3(0.098, 0.122, 0.050)), 0.85 * rock);
     height *= grain;
     if (height < 0.02)
     {

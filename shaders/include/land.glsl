@@ -440,12 +440,12 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
         ground.albedo *= 1.0 + turf * 0.42 * clump.x + fine * 0.40 * tuft.x;
         ground.shade   = 1.0 - turf * 0.16 * (1.0 - clump.x) ;
         // Close by, where the tufts stand thick, one looks between them at old thatch in the shade.
-        float thatch  = detail(footprint, 0.055) * (1.0 - forest);
+        float thatch  = detail(footprint, 0.055) * (1.0 - forest) * (1.0 - bare) * (1.0 - paved);
         if (thatch > 0.0)
         {
             float litter  = valueNoise(uv * vec2(38.0, 131.0)) + valueNoise(uv.yx * vec2(29.0, 117.0) + 9.0);
             ground.albedo = mix(ground.albedo, ground.albedo * vec3(0.95, 0.76, 0.72) * (0.55 + 0.45 * litter), thatch);
-            ground.shade *= 1.0 - 0.52 * thatch;
+            ground.shade *= 1.0 - 0.40 * thatch;
         }
     }
     return ground;
