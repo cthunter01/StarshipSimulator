@@ -34,11 +34,16 @@ layout(location = 0) out vec4 outColor;
 const vec3 SKINS[6] = vec3[](vec3(0.46, 0.29, 0.205), vec3(0.33, 0.195, 0.130), vec3(0.200, 0.112, 0.070),
                              vec3(0.52, 0.355, 0.270), vec3(0.115, 0.064, 0.042), vec3(0.40, 0.245, 0.165));
 const vec3 HAIRS[6] = vec3[](vec3(0.018, 0.014, 0.012), vec3(0.060, 0.036, 0.020), vec3(0.120, 0.055, 0.024),
-                             vec3(0.250, 0.170, 0.075), vec3(0.200, 0.195, 0.185), vec3(0.440, 0.430, 0.410));
+                             vec3(0.215, 0.158, 0.085), vec3(0.200, 0.195, 0.185), vec3(0.330, 0.320, 0.300));
 
 float hill(float x, float width) { return exp(-(x * x) / (width * width)); }
 
-float grain(vec3 p) { return valueNoise3(p); }
+// Noise on axes of its own: value noise shows its grid, and a body stands square to it.
+float grain(vec3 p)
+{
+    const mat3 TURNED = mat3(0.80, 0.36, -0.48, -0.60, 0.48, -0.64, 0.0, 0.80, 0.60);
+    return valueNoise3(TURNED * p);
+}
 
 // What a surface is, before light falls on it.
 struct Surface
@@ -67,14 +72,14 @@ Surface face(vec3 q, Surface s)
     float warm = ahead * (hill(x - 0.040, 0.020) * hill(q.y - 1.608, 0.020) + hill(x, 0.014) * hill(q.y - 1.610, 0.014)) +
                  smoothstep(0.076, 0.084, x);
     s.albedo *= mix(vec3(1.0), vec3(1.12, 0.84, 0.78), 0.75 * clamp(warm, 0.0, 1.0));
-    float eyes  = ahead * hill(x - 0.031, 0.013) * hill(q.y - 1.647, 0.0085);
+    float eyes  = ahead * hill(x - 0.031, 0.0105) * hill(q.y - 1.647, 0.0060);
     float brows = ahead * hill(x - 0.032, 0.018) * hill(q.y - 1.667 + 0.25 * max(x - 0.034, 0.0), 0.0055);
     float mouth = ahead * smoothstep(0.027, 0.020, x) * hill(q.y - 1.578, 0.0050);
     float under = ahead * smoothstep(0.022, 0.012, x) * hill(q.y - 1.596, 0.006);
     s.albedo    = mix(s.albedo, skin * 0.20, 0.85 * eyes);
     s.albedo    = mix(s.albedo, hair * 0.8, 0.70 * brows);
     s.albedo    = mix(s.albedo, skin * vec3(0.62, 0.36, 0.34), 0.75 * mouth);
-    s.open *= 1.0 - 0.35 * under - 0.25 * ahead * hill(x - 0.030, 0.022) * hill(q.y - 1.652, 0.016);
+    s.open *= 1.0 - 0.35 * under - 0.25 * ahead * hill(x - 0.030, 0.018) * hill(q.y - 1.652, 0.013);
     if (((inLook.z >> 29) & 1u) != 0u)
     {
         float cheek = smoothstep(1.612, 1.596, q.y + 0.35 * max(0.055 - x, 0.0)) * smoothstep(-0.01, 0.02, q.z);
@@ -112,8 +117,10 @@ vec3 patterned(vec3 colour, vec3 q, float footprint)
     if (pattern == PATTERN_STRIPES)
     {
         float seen = 1.0 - smoothstep(0.012, 0.030, footprint);
-        vec3  pale = vec3(0.50, 0.47, 0.41);
-        return mix(mix(pale, colour, 0.36), mix(pale, colour, smoothstep(0.10, 0.16, abs(fract(q.y / 0.044) - 0.5) - 0.12)), seen);
+        // Narrow ones of undyed wool on the colour.
+        vec3  pale   = mix(vec3(0.44, 0.41, 0.35), colour, 0.35);
+        float stripe = smoothstep(0.30, 0.36, abs(fract(q.y / 0.038) - 0.5));
+        return mix(colour * 0.8, pale, mix(0.34, stripe, seen));
     }
     if (pattern == PATTERN_KNITTED)
     {
@@ -135,6 +142,7 @@ Surface cloth(vec3 q, Surface s, float footprint)
     float own   = 17.0 * ownNumber(1u);
     float side  = q.x < 0.0 ? -1.0 : 1.0;
     float x     = abs(q.x);
+    float aside = sqrt(q.x * q.x + 0.0009);  // the same with no crease down the middle
     vec3  top   = unpackColour(inLook.y);
     vec3  legs  = unpackColour(inLook.z);
     vec3  other = unpackColour(inLook.w);
@@ -145,8 +153,8 @@ Surface cloth(vec3 q, Surface s, float footprint)
     s.gloss     = 0.0;
     if (inPiece == PIECE_TOP || inPiece == PIECE_COAT)
     {
-        float drape = grain(vec3(q.x * 11.0, q.y * 5.0 + x * 9.0, q.z * 11.0) + own) - 0.5;
-        float pull  = grain(vec3((x * 0.8 + q.y) * 24.0, (q.y - x) * 6.0, q.z * 9.0 + side * 3.0) + own) - 0.5;
+        float drape = grain(vec3(q.x * 11.0, q.y * 5.0 + aside * 9.0, q.z * 11.0) + own) - 0.5;
+        float pull  = grain(vec3((aside * 0.8 + q.y) * 24.0, (q.y - aside) * 6.0, q.z * 9.0 + q.x * 6.0) + own) - 0.5;
         float bunch = grain(vec3(q.x * 9.0, q.y * 36.0 + 9.0 * q.x, q.z * 9.0) + own) - 0.5;
         rise        = 0.9 * drape + 0.8 * pull * (hill(x - 0.15, 0.07) + hill(q.y - 1.08, 0.09)) + 0.45 * bunch * hill(q.y - 0.99, 0.10);
         s.relief    = 0.011 * rise;
@@ -223,8 +231,10 @@ Surface cloth(vec3 q, Surface s, float footprint)
         if (ownNumber(4u) < 0.3)
         {
             // A small print.
-            float print = smoothstep(0.66, 0.74, grain(vec3(round * 11.0, q.y * 55.0, own)));
-            s.albedo    = mix(s.albedo, mix(vec3(0.42, 0.38, 0.32), legs, 0.4), 0.6 * print);
+            vec2  cell  = vec2(round * 0.16, q.y) / 0.026;
+            vec2  off   = vec2(hash12(floor(cell)), hash12(floor(cell) + 7.7)) - 0.5;
+            float print = smoothstep(0.26, 0.18, length(fract(cell) - 0.5 - 0.45 * off)) * (1.0 - smoothstep(0.010, 0.025, footprint));
+            s.albedo    = mix(s.albedo, mix(vec3(0.42, 0.38, 0.32), legs, 0.4), 0.55 * print);
         }
         seam = 0.6 * hill(q.y - 0.372, 0.004);
     }
@@ -237,7 +247,7 @@ Surface cloth(vec3 q, Surface s, float footprint)
     // The weave, which close to is not one flat colour, and what the folds keep from the light.
     float weave = grain(q * 210.0) - 0.5;
     s.albedo *= 1.0 + 0.22 * weave * (1.0 - smoothstep(0.002, 0.006, footprint)) + 0.12 * (grain(q * 13.0 + own) - 0.5);
-    s.albedo *= clamp(1.0 + 0.85 * rise, 0.45, 1.25);
+    s.albedo *= clamp(1.0 + 0.50 * rise, 0.55, 1.20);
     s.albedo *= 1.0 - 0.45 * clamp(seam, 0.0, 1.0) * (1.0 - smoothstep(0.004, 0.012, footprint));
     s.open *= clamp(1.0 + 0.7 * rise, 0.55, 1.1);
     return s;
@@ -309,7 +319,7 @@ Surface surfaceAt(vec3 q, float footprint)
         case PIECE_BEANIE:
         {
             float rib = sin(atan(q.x, q.z) * 44.0);
-            s.albedo  = other * (1.0 + 0.22 * rib * (1.0 - smoothstep(0.004, 0.010, footprint)));
+            s.albedo  = other * (1.0 + 0.12 * rib * (1.0 - smoothstep(0.004, 0.010, footprint)));
             s.relief  = 0.0015 * rib;
             break;
         }

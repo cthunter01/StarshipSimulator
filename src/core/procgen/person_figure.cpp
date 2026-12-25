@@ -36,7 +36,7 @@ constexpr std::array<Vec3f, kPersonClothes> kTops{{
     {0.220F, 0.082F, 0.046F},  // rust
     {0.060F, 0.060F, 0.066F},  // charcoal
     {0.540F, 0.515F, 0.460F},  // linen
-    {0.125F, 0.030F, 0.034F},  // burgundy
+    {0.092F, 0.030F, 0.032F},  // burgundy
     {0.150F, 0.195F, 0.260F},  // slate blue
     {0.310F, 0.200F, 0.070F},  // ochre
     {0.135F, 0.084F, 0.052F},  // brown
@@ -91,7 +91,8 @@ Vec3f faded(const Vec3f& colour, SplitMix64& rng)
 
 constexpr double kThighM = kPersonHipM - kPersonKneeM;
 constexpr double kShankM = kPersonKneeM - kPersonAnkleM;
-const Vec3d      kPelvis(0.0, 0.95, 0.0);  // what the hips turn about
+constexpr double kLegM   = kThighM + kShankM - 0.002;  // nobody's knee goes quite straight
+const Vec3d      kPelvis(0.0, 0.95, 0.0);              // what the hips turn about
 
 Vec3d aboutX(const Vec3d& v, double angle)
 {
@@ -130,7 +131,7 @@ Vec3d hipJoint(const PersonPose& pose, int side)
 LegPose reach(const PersonPose& pose, int side, const Vec3d& ankle, double pitch)
 {
     const Vec3d  way    = ankle - hipJoint(pose, side);
-    const double length = std::clamp(glm::length(way), 0.35, kThighM + kShankM - 0.002);
+    const double length = std::clamp(glm::length(way), 0.35, kLegM);
     const double whole  = -std::asin(std::clamp(way.z / glm::length(way), -1.0, 1.0));
     const double atHip  = std::acos(std::clamp(
         ((kThighM * kThighM) + (length * length) - (kShankM * kShankM)) / (2.0 * kThighM * length),
@@ -205,28 +206,41 @@ ArmPose hanging(int side)
 void walk(PersonPose& pose, const Person& person, const PersonLook& look)
 {
     const double scale  = person.heightM / kPersonHeightM;
-    const double stride = strideM(person.speedMS, person.heightM) / scale;
+    const double stride = person.strideM / scale;
     const double brisk  = std::clamp((person.speedMS - 1.0) / 0.7, 0.0, 1.0);
     const double turn   = 2.0 * kPi * person.gait;
     // The hips ride over the leg that is down, lowest with both feet on the ground, and turn to
     // carry the leg that swings.
-    pose.shift.x = -0.020 * std::sin(turn - 0.3);
-    pose.shift.y = -0.040 - (0.016 * std::cos(2.0 * (turn - 0.4)));
-    pose.roll    = -0.045 * std::sin(turn - 0.2);
-    pose.yaw     = (look.woman ? 0.10 : 0.08) * std::cos(turn);
-    pose.side    = 0.040 * std::sin(turn - 0.2);
-    pose.twist   = -(0.16 + (0.08 * brisk)) * std::cos(turn);
-    pose.lean    = 0.035 + (0.03 * brisk) + (look.elder ? 0.13 : 0.0) +
-                   (look.wears(PersonPiece::RUCKSACK) ? 0.05 : 0.0);
-    pose.headYaw = 0.10 * std::cos(turn);
-    pose.headNod = 0.04 - (0.6 * pose.lean);
+    pose.shift.x      = -0.020 * std::sin(turn - 0.3);
+    const double step = 0.046 + (0.10 * std::max(stride - 1.31, -0.2));
+    pose.shift.y      = -glm::mix(0.004, step, 0.5 + (0.5 * std::cos(2.0 * (turn - 0.4))));
+    pose.roll         = -0.045 * std::sin(turn - 0.2);
+    pose.yaw          = (look.woman ? 0.10 : 0.08) * std::cos(turn);
+    pose.side         = 0.040 * std::sin(turn - 0.2);
+    pose.twist        = -(0.16 + (0.08 * brisk)) * std::cos(turn);
+    pose.lean         = 0.035 + (0.03 * brisk) + (look.elder ? 0.13 : 0.0) +
+                        (look.wears(PersonPiece::RUCKSACK) ? 0.05 : 0.0);
+    pose.headYaw      = 0.10 * std::cos(turn);
+    pose.headNod      = 0.04 - (0.6 * pose.lean);
+    std::array<Vec3d, 2>  ankles{};
+    std::array<double, 2> pitches{};
     for (int side = 0; side < 2; ++side)
     {
-        const auto     s     = static_cast<std::size_t>(side);
-        const double   phase = std::fmod(person.gait + (0.5 * side), 1.0);
-        const Footfall foot  = footfall(phase, stride);
-        pose.legs.at(s) =
-            reach(pose, side, Vec3d(sideOf(side) * 0.055, foot.ankle.y, foot.ankle.x), foot.pitch);
+        const auto     s    = static_cast<std::size_t>(side);
+        const Footfall foot = footfall(std::fmod(person.gait + (0.5 * side), 1.0), stride);
+        ankles.at(s)        = Vec3d(sideOf(side) * 0.055, foot.ankle.y, foot.ankle.x);
+        pitches.at(s)       = foot.pitch;
+        // No higher than the legs are long.
+        const Vec3d  joint = hipJoint(pose, side);
+        const Vec3d  way   = ankles.at(s) - joint;
+        const double long2 = (kLegM * kLegM) - (way.x * way.x) - (way.z * way.z);
+        pose.shift.y += std::min(ankles.at(s).y + std::sqrt(std::max(long2, 0.0)) - joint.y, 0.0);
+    }
+    for (int side = 0; side < 2; ++side)
+    {
+        const auto   s     = static_cast<std::size_t>(side);
+        const double phase = std::fmod(person.gait + (0.5 * side), 1.0);
+        pose.legs.at(s)    = reach(pose, side, ankles.at(s), pitches.at(s));
         // Each arm swings with the leg across from it.
         const double swing = std::cos((2.0 * kPi * phase) - 0.2);
         const double wide  = (0.24 + (0.16 * brisk)) * (look.elder ? 0.7 : 1.0);
@@ -534,7 +548,7 @@ struct Fineness
     int finer;
 };
 constexpr std::array<Fineness, kPersonDetails> kFineness{{
-    {.body = 18, .head = 18, .arm = 10, .leg = 12, .small = 10, .finer = 2},
+    {.body = 24, .head = 18, .arm = 10, .leg = 12, .small = 10, .finer = 2},
     {.body = 10, .head = 10, .arm = 6, .leg = 7, .small = 6, .finer = 1},
     {.body = 7, .head = 6, .arm = 4, .leg = 5, .small = 4, .finer = 0},
 }};
@@ -618,26 +632,28 @@ void addHead(CpuMesh& person, const Fineness& fine)
     // Hair: a shell over the skull that dives under the skin where none grows.
     const auto grown = [](double falls, double lowest) {
         return [falls, lowest](double angle, const Vec3d& p) {
-            const double ahead = std::sin(angle);  // 1 over the face
-            const double face  = glm::smoothstep(0.30, 0.80, ahead);
-            const double line =
-                glm::mix(glm::mix(lowest, falls, glm::smoothstep(-0.75, 0.1, ahead)), 1.694, face);
-            const double shows = glm::smoothstep(line - 0.012, line + 0.008, p.y);
+            const double ahead  = std::sin(angle);  // 1 over the face
+            const double face   = glm::smoothstep(0.30, 0.80, ahead);
+            const double behind = glm::mix(lowest, falls, glm::smoothstep(-0.75, 0.1, ahead));
+            // Not cut along a line: uneven over the brow, and higher at the temples.
+            const double brow  = 1.690 + (0.014 * std::abs(std::cos(angle)));
+            const double line  = glm::mix(behind, brow, face) + (0.006 * std::sin(7.0 * angle));
+            const double shows = glm::smoothstep(line - 0.012, line + 0.012, p.y);
             const Vec3d  middle(0.0, p.y, -0.004);
-            return glm::mix(middle + ((p - middle) * 0.80), p, shows);
+            return glm::mix(middle + ((p - middle) * 0.45), p, shows);
         };
     };
-    add(person, {.rings   = overSkull(1.52, 0.013),
+    add(person, {.rings   = overSkull(1.52, 0.010),
                  .piece   = PersonPiece::HAIR_SHORT,
                  .columns = fine.head,
                  .finer   = fine.finer,
                  .shape   = grown(1.628, 1.548)});
-    std::vector<Ring> locks{level(1.385, 0.070, 0.030, 0.050, -0.070, 0.7),
-                            level(1.40, 0.090, 0.050, 0.060, -0.062, 0.8),
-                            level(1.45, 0.092, 0.064, 0.072, -0.040, 0.8),
-                            level(1.50, 0.088, 0.074, 0.086, -0.018, 0.9),
-                            level(1.55, 0.086, 0.080, 0.098, -0.002)};
-    for (const Ring& ring : overSkull(1.59, 0.017))
+    std::vector<Ring> locks{level(1.375, 0.040, 0.020, 0.030, -0.080, 0.7),
+                            level(1.40, 0.076, 0.040, 0.050, -0.066, 0.8),
+                            level(1.45, 0.086, 0.060, 0.066, -0.042, 0.8),
+                            level(1.50, 0.083, 0.072, 0.082, -0.020, 0.9),
+                            level(1.55, 0.080, 0.078, 0.092, -0.004)};
+    for (const Ring& ring : overSkull(1.59, 0.013))
     {
         locks.push_back(ring);
     }
@@ -716,8 +732,8 @@ void addBody(CpuMesh& person, const Fineness& fine)
               level(1.23, 0.161, 0.117, 0.109, 0.0, 0.75),
               level(1.30, 0.171, 0.119, 0.117, -0.004, 0.75),
               level(1.36, 0.180, 0.108, 0.116, -0.008, 0.85),
-              level(1.405, 0.182, 0.088, 0.100, -0.012), level(1.437, 0.152, 0.072, 0.084, -0.014),
-              level(1.460, 0.104, 0.062, 0.072, -0.012), level(1.478, 0.073, 0.058, 0.066, -0.008),
+              level(1.402, 0.180, 0.088, 0.100, -0.012), level(1.431, 0.154, 0.074, 0.086, -0.014),
+              level(1.455, 0.110, 0.064, 0.074, -0.012), level(1.478, 0.073, 0.058, 0.066, -0.008),
               level(1.497, 0.063, 0.055, 0.062, -0.004),
               level(1.495, 0.048, 0.042, 0.048, -0.004, 0.5)},
          .piece   = PersonPiece::TOP,
@@ -751,7 +767,7 @@ void addBody(CpuMesh& person, const Fineness& fine)
                      level(1.05, 0.145, 0.095, 0.095, 0.0)},
          .piece   = PersonPiece::SKIRT,
          .power   = 2.1,
-         .columns = fine.body == 18 ? 30 : fine.body,
+         .columns = fine.finer > 1 ? 30 : fine.body,
          .finer   = 1,
          .shape   = fine.finer > 0 ? std::function(pleats) : nullptr});
     add(person,
@@ -780,22 +796,27 @@ void addArm(CpuMesh& person, const Fineness& fine, int side)
     const double x    = sideOf(side) * kPersonArmAcrossM;
     const auto   ring = [x](double y, double across, double front, double back, double z,
                             double open) { return level(y, across, front, back, z, open, x); };
-    add(person, {.rings   = {ring(0.900, 0.020, 0.020, 0.020, 0.002, 0.4),
-                             ring(0.876, 0.029, 0.032, 0.032, 0.002, 0.7),
-                             ring(0.886, 0.034, 0.037, 0.037, 0.002, 1.0),
-                             ring(0.95, 0.036, 0.040, 0.039, 0.002, 0.95),
-                             ring(1.04, 0.041, 0.045, 0.043, 0.001, 0.9),
-                             ring(1.12, 0.042, 0.045, 0.046, -0.002, 0.85),
-                             ring(1.21, 0.046, 0.050, 0.050, -0.004, 0.8),
-                             ring(1.30, 0.050, 0.056, 0.055, -0.006, 0.8),
-                             ring(1.37, 0.052, 0.059, 0.059, -0.008, 0.9),
-                             ring(1.415, 0.046, 0.052, 0.054, -0.010, 1.0),
-                             ring(1.443, 0.026, 0.030, 0.032, -0.012, 1.0),
-                             ring(1.452, 0.002, 0.002, 0.002, -0.012, 1.0)},
-                 .piece   = PersonPiece::SLEEVE,
-                 .side    = side,
-                 .columns = fine.arm,
-                 .finer   = fine.finer});
+    // The top of a sleeve leans in to the shoulder it is sewn to.
+    const auto cap = [side](double y, double from, double across, double deep, double z) {
+        return level(y, across, deep, deep, z, 1.0, sideOf(side) * from);
+    };
+    add(person,
+        {.rings = {ring(0.900, 0.020, 0.020, 0.020, 0.002, 0.4),
+                   ring(0.876, 0.029, 0.032, 0.032, 0.002, 0.7),
+                   ring(0.886, 0.034, 0.037, 0.037, 0.002, 1.0),
+                   ring(0.95, 0.036, 0.040, 0.039, 0.002, 0.95),
+                   ring(1.04, 0.041, 0.045, 0.043, 0.001, 0.9),
+                   ring(1.12, 0.042, 0.045, 0.046, -0.002, 0.85),
+                   ring(1.21, 0.045, 0.049, 0.050, -0.004, 0.8),
+                   ring(1.29, 0.047, 0.055, 0.055, -0.006, 0.8),
+                   ring(1.345, 0.048, 0.058, 0.060, -0.008, 0.9),
+                   cap(1.380, 0.182, 0.045, 0.054, -0.010), cap(1.404, 0.172, 0.038, 0.045, -0.012),
+                   cap(1.420, 0.158, 0.028, 0.034, -0.013), cap(1.430, 0.146, 0.010, 0.014, -0.014),
+                   cap(1.431, 0.142, 0.002, 0.002, -0.014)},
+         .piece = PersonPiece::SLEEVE,
+         .side  = side,
+         .columns = fine.arm,
+         .finer   = fine.finer});
     // The forearm, then the hand with its fingers a little curled.
     add(person, {.rings   = {ring(0.690, 0.003, 0.004, 0.004, 0.020, 0.8),
                              ring(0.698, 0.010, 0.018, 0.016, 0.018, 0.8),
@@ -901,7 +922,7 @@ void addThings(CpuMesh& person, const Fineness& fine)
                              level(1.435, 0.060, 0.030, 0.034, -0.180)},
                  .piece   = PersonPiece::RUCKSACK,
                  .power   = 3.4,
-                 .columns = fine.body == 18 ? 14 : 8,
+                 .columns = fine.finer > 1 ? 14 : 8,
                  .finer   = 1});
     // A basket under the hand of -x, its handle over the fingers.
     const double x = -kPersonArmAcrossM;
@@ -915,7 +936,7 @@ void addThings(CpuMesh& person, const Fineness& fine)
                              level(0.522, 0.003, 0.003, 0.003, 0.02, 0.5, x)},
                  .piece   = PersonPiece::BASKET,
                  .side    = 0,
-                 .columns = fine.body == 18 ? 16 : 8,
+                 .columns = fine.finer > 1 ? 16 : 8,
                  .finer   = 1});
     if (fine.finer > 0)
     {
@@ -946,7 +967,7 @@ void addThings(CpuMesh& person, const Fineness& fine)
                              level(0.955, 0.004, 0.090, 0.090, -0.03, 1.0, 0.192)},
                  .piece   = PersonPiece::SATCHEL,
                  .power   = 3.6,
-                 .columns = fine.body == 18 ? 12 : 8,
+                 .columns = fine.finer > 1 ? 12 : 8,
                  .finer   = 1});
 }
 
@@ -1003,6 +1024,10 @@ PersonLook lookOf(const Person& person)
         {
             look.pieces |= bit(PersonPiece::BUN);
         }
+    }
+    if (cap || wool)
+    {
+        look.accent = glm::mix(look.accent, Vec3f(0.065F, 0.062F, 0.060F), 0.55F);
     }
     look.pieces |= hat    ? bit(PersonPiece::HAT)
                    : cap  ? bit(PersonPiece::CAP)

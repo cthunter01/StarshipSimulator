@@ -29,6 +29,7 @@ struct Person
     // 0..1 through a stride (two steps); standing or sitting, through a slow shift of their weight.
     double       gait    = 0.0;
     double       speedMS = 0.0;  // 0 when standing or sitting
+    double       strideM = 0.0;  // how far a stride carries them, likewise
     Activity     doing   = Activity::STANDING;
     double       heightM = 1.75;
     std::uint8_t clothes = 0;  // which of kPersonClothes
@@ -58,6 +59,6 @@ struct CrowdSettings
                                              const CrowdSettings& settings = {});
 
 /// How far two steps carry someone of a height at a speed: longer the faster and the taller.
-[[nodiscard]] double strideM(double speedMS, double heightM);
+[[nodiscard]] double naturalStrideM(double speedMS, double heightM);
 
 }  // namespace StarshipSimulator

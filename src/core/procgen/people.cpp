@@ -88,21 +88,40 @@ Person walker(const Settlement& place, const TerrainGrid& grid, const Street& st
     const double speed = rng.uniform(1.05, 1.65);
     const double side  = rng.uniform(0.0, 1.0) < 0.5 ? -1.0 : 1.0;
     const double edge  = side * std::min(kEdgeM, std::max(0.4, street.halfWidth - 0.7));
-    // Back and forth: a triangle wave over the street, each walker starting somewhere else on it.
-    const double period = (2.0 * length) / speed;
-    const double phase  = std::fmod((seconds / period) + rng.uniform(0.0, 1.0), 1.0);
-    const double there  = phase < 0.5 ? phase * 2.0 : (1.0 - phase) * 2.0;
-    const double facing = phase < 0.5 ? 1.0 : -1.0;
-
-    // Walking on the left going one way and the right coming back keeps them apart.
-    const Vec2d at     = street.from + (along * (there * length)) + (across * (edge * facing));
-    Person      person = standing(place, grid, at, along * facing);
+    // Back and forth, each walker starting somewhere else on the way: up the street on one side of
+    // it, round in a half circle, and back down on the other, which keeps them apart.
+    const double around = 2.0 * length;
+    const double phase  = std::fmod((seconds * speed / around) + rng.uniform(0.0, 1.0), 1.0);
+    const double way    = phase < 0.5 ? 1.0 : -1.0;
+    const double come   = (phase < 0.5 ? phase : phase - 0.5) * around;  // since the last end
+    const double bend   = std::min(std::abs(edge), length / kPi);
+    const double curve  = 0.5 * kPi * bend;  // walked before the end of the street, and after it
+    double       there  = come;
+    double       over   = edge;
+    Vec2d        facing = along;
+    if (come < curve || come > length - curve)
+    {
+        const bool   ending = come > length - curve;
+        const double half   = ending ? 1.0 : -1.0;
+        const double middle = ending ? length - curve : curve;
+        const double turned = (ending ? come - middle : come + curve) / bend;
+        there               = middle + (half * bend * std::sin(turned));
+        over                = half * edge * std::cos(turned);
+        facing =
+            ((along * std::cos(turned)) - (across * std::copysign(std::sin(turned), edge))) * half;
+    }
+    const Vec2d at =
+        (way > 0.0 ? street.from : street.to) + (along * (way * there)) + (across * (way * over));
+    Person person = standing(place, grid, at, facing * way);
     dress(person, rng);
     person.doing   = Activity::WALKING;
     person.speedMS = speed;
-    // By how far they have come, so that a foot on the ground stays where it is.
-    const double come = phase * 2.0 * length;
-    person.gait = std::fmod((come / strideM(speed, person.heightM)) + rng.uniform(0.0, 1.0), 1.0);
+    // A whole number of strides there and back, and the stride by how far they have come: a foot
+    // on the ground stays where it is.
+    const double strides =
+        std::max(1.0, std::round(around / naturalStrideM(speed, person.heightM)));
+    person.strideM = around / strides;
+    person.gait    = std::fmod((phase * strides) + rng.uniform(0.0, 1.0), 1.0);
     return person;
 }
 
@@ -216,7 +235,7 @@ std::vector<Person> peopleNear(const Settlements& settlements, const TerrainGrid
     return people;
 }
 
-double strideM(double speedMS, double heightM)
+double naturalStrideM(double speedMS, double heightM)
 {
     return (heightM / 1.75) * std::clamp(0.74 + (0.42 * speedMS), 0.9, 1.6);
 }

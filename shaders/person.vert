@@ -164,6 +164,9 @@ Point shaped(Point at, uint piece)
             // A jacket stands off the body.
             float thick = ((inLook.z >> 28) & 1u) != 0u ? 0.012 : 0.0;
             at.p += at.n * thick * smoothstep(1.50, 1.42, y);
+            // Its hem rides up on somebody's lap.
+            float low = max(1.0 - y, 0.0);
+            at.p.y += activityOf(inLook) == PERSON_SITTING ? 0.72 * low : 0.0;
         }
         if (piece == PIECE_SKIRT)
         {
