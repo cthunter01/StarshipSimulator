@@ -48,7 +48,7 @@ void main()
     outFill           = foot.fill;
     outTransmittance  = foot.transmittance;
     outInscatter      = foot.inscatter;
-    outStone          = vec4(stone.more.z, fract(stone.pick.y * 37.1 + stone.more.x), stone.pick.z,
+    outStone          = vec4(stone.more.z * (kind == KIND_BOULDERS ? 0.955 : 1.0), fract(stone.pick.y * 37.1 + stone.more.x), stone.pick.z,
                              kind == KIND_DRIFTWOOD ? 1.0 : 0.0);
     outUp             = foot.up;
     gl_Position       = frame.viewProjection * vec4(outCameraRelative, 1.0);

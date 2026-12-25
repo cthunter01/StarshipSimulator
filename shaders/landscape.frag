@@ -18,6 +18,7 @@
 #define TOWN_RECORDS_BINDING 8
 #include "town_ground.glsl"
 #include "land.glsl"
+#include "ripple_light.glsl"
 #include "sky_glass.glsl"
 #include "surroundings.glsl"
 
@@ -136,13 +137,7 @@ void main()
     }
     if (depth > 0.02)
     {
-        // Sunlight focused by the ripples plays over the bed in the shallows.
-        float focus = detail(metres, 0.5) * exp(-0.55 * depth) * smoothstep(0.02, 0.35, depth);
-        vec2  net   = uv * 1.5;
-        float t     = frame.time.x;
-        float l1    = abs(valueNoise(net + vec2(0.31, 0.17) * t) - valueNoise(net * 1.13 - vec2(0.23, 0.29) * t + 7.0));
-        float line  = pow(1.0 - clamp(l1 * 1.7, 0.0, 1.0), 9.0);
-        direct *= 1.0 + focus * (3.2 * line - 0.55);
+        direct *= rippleLight(p, depth, metres);
     }
     if (ground.gloss > 0.0)
     {

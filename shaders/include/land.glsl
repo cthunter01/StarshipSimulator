@@ -224,19 +224,18 @@ vec3 stoneSkin(Stones s, float size, float footprint)
     return mix(albedo, vec3(0.38, 0.37, 0.34), 0.55 * vein);
 }
 
-// Loose stones over a finer bed: cobbles, pebbles and grit (many: how thick each lies, 0 .. 1), each
-// filtered away as it shrinks under a pixel into the colour it has on average.
-const float COBBLE_M = 0.150;
-const float PEBBLE_M = 0.046;
-const float GRIT_M   = 0.0135;
+// Loose stones over a finer bed: cobbles, pebbles, grit and grains (many: how thick each lies,
+// 0 .. 1), each filtered away as it shrinks under a pixel into the colour it has on average.
+const vec4 STONE_M = vec4(0.150, 0.046, 0.0150, 0.0062);
 
-void stony(vec2 uv, vec3 p, float footprint, vec3 many, inout Ground ground)
+void stony(vec2 uv, vec3 p, float footprint, vec4 many, inout Ground ground)
 {
-    const vec3 USUAL  = vec3(0.176, 0.166, 0.147);
-    vec3  near        = vec3(detail(footprint, 1.4 * COBBLE_M), detail(footprint, 1.4 * PEBBLE_M), detail(footprint, 1.4 * GRIT_M));
-    vec3  far         = clamp(many * vec3(0.42, 0.50, 0.55), 0.0, 1.0) * (1.0 - near);
-    ground.albedo     = mix(ground.albedo, USUAL * 0.86, far.z);
-    ground.albedo     = mix(ground.albedo, USUAL * 0.90, far.y);
+    const vec3 USUAL  = vec3(0.170, 0.158, 0.136);
+    vec4  near        = 1.0 - smoothstep(0.35 * STONE_M, 0.84 * STONE_M, vec4(footprint));
+    vec4  far         = clamp(many * vec4(0.42, 0.50, 0.55, 0.40), 0.0, 1.0) * (1.0 - near);
+    ground.albedo     = mix(ground.albedo, USUAL * 0.74, far.w);
+    ground.albedo     = mix(ground.albedo, USUAL * 0.82, far.z);
+    ground.albedo     = mix(ground.albedo, USUAL * 0.88, far.y);
     ground.albedo     = mix(ground.albedo, USUAL * 0.95, far.x);
     if (near.x <= 0.0)
     {
@@ -251,15 +250,15 @@ void stony(vec2 uv, vec3 p, float footprint, vec3 many, inout Ground ground)
     vec3   color  = vec3(0.0);
     vec2   slope  = vec2(0.0);
     float  open   = 0.0;
-    for (int i = 0; i < 3 && left > 0.02; ++i)
+    for (int i = 0; i < 4 && left > 0.02; ++i)
     {
-        float size = i == 0 ? COBBLE_M : (i == 1 ? PEBBLE_M : GRIT_M);
+        float size = STONE_M[i];
         float fine = near[i];
         if (fine <= 0.0)
         {
             break;
         }
-        Stones s     = stonesAt(uv + (i == 2 ? vec2(0.0) : bent) + 3.7 * float(i), size, many[i], footprint, slant, i == 0);
+        Stones s     = stonesAt(uv + (i < 2 ? bent : vec2(0.0)) + 3.7 * float(i), size, many[i], footprint, slant, i == 0);
         float  cover = s.seen * fine * left;
         if (cover > 0.0)
         {
@@ -430,14 +429,13 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         vec3  silt   = mix(vec3(0.108, 0.098, 0.074), vec3(0.074, 0.073, 0.050), smoothstep(0.4, 2.8, depth));
         vec3  bed    = mix(sand, silt * (0.80 + 0.40 * mottle), max(under * 0.55, deep));
         bed          = mix(bed, vec3(0.094, 0.074, 0.050) * (0.7 + 0.6 * mottle), 0.85 * earthy);
-        float finest = detail(footprint, 0.0075);
         float coarse = detail(footprint, 0.022);
-        vec3  grain  = finest > 0.0 ? gradientNoise(uv * 230.0) * finest : vec3(0.0);
-        vec3  crumbs = coarse > 0.0 ? gradientNoise(uv * 78.0) * coarse : vec3(0.0);
+        float finest = mix(0.5, valueNoise(uv * 390.0), detail(footprint, 0.0026));
+        vec3  crumbs = coarse > 0.0 ? gradientNoise(uv * 86.0) * coarse : vec3(0.0);
         vec3  lumps  = gradientNoise(uv / 0.061) * detail(footprint, 0.09);
-        bed *= clamp(1.0 + 1.10 * grain.x + 0.85 * crumbs.x + 0.30 * lumps.x, 0.35, 1.9);
+        bed *= clamp(0.72 + 0.56 * finest + 0.42 * crumbs.x + 0.30 * lumps.x, 0.35, 1.9);
         ground.albedo = mix(ground.albedo, bed, beach);
-        ground.slope  = mix(ground.slope, 0.20 * grain.yz + 0.22 * crumbs.yz + 0.13 * lumps.yz, beach);
+        ground.slope  = mix(ground.slope, 0.17 * crumbs.yz + 0.13 * lumps.yz, beach);
         ground.shade  = mix(ground.shade, 0.92, beach);
         // Sand under water lies in ripples, their crests along the shore.
         float ripple = fine * smoothstep(0.06, 0.3, depth) * (1.0 - deep) * detail(footprint, 0.11);
@@ -455,10 +453,9 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
             ground.albedo *= 1.0 + 0.16 * ripple * crest;
         }
 
-        vec3 many = vec3(0.62 * smoothstep(0.42, 0.66, drifts),
-                         mix(0.96, 0.52, smoothstep(0.55, 0.8, lines)),
-                         mix(0.72, 0.98, lines));
-        many *= mix(vec3(1.0), vec3(0.16, 0.07, 0.24), fine);
+        vec4 many = vec4(0.62 * smoothstep(0.42, 0.66, drifts), mix(0.96, 0.52, smoothstep(0.55, 0.8, lines)),
+                         mix(0.80, 1.0, lines), 0.95);
+        many *= mix(vec4(1.0), vec4(0.16, 0.08, 0.30, 0.55), fine);
         many *= loose * (1.0 - 0.9 * deep);
         // Nothing lies loose on a steep bank.
         vec3  face = cross(dFdx(p), dFdy(p));
@@ -468,6 +465,8 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         stony(uv, p, footprint, many, ground);
 
         // What is always under water wears a brown and green slime, some of it more than the rest.
+        // (Under water nothing shines, but it is as dark as when it has just come out.)
+        ground.albedo = mix(ground.albedo, pow(max(ground.albedo, vec3(1e-4)), vec3(1.10)) * 0.62, smoothstep(-0.005, 0.03, depth));
         float slime   = smoothstep(0.02, 0.45, depth) * (0.55 + 0.45 * valueNoise(uv / 0.37 + 40.0));
         ground.albedo = mix(ground.albedo, ground.albedo * vec3(0.66, 0.68, 0.42) + vec3(0.004, 0.006, 0.0), slime);
         // Soaked by the lake itself, to just above the water: stones shine, sand only darkens, and
@@ -477,6 +476,7 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         soaked       = (1.0 - smoothstep(0.35 * lap, lap, above)) * beach;
         float damp   = (1.0 - smoothstep(lap, 0.05 + 2.4 * lap, above)) * beach * (1.0 - soaked);
         ground.albedo *= 1.0 - 0.34 * damp;
+        soaked *= 1.0 - smoothstep(0.0, 0.03, depth);
     }
 
     if (path > 0.0)
@@ -491,10 +491,11 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
             float hollow  = smoothstep(0.42, 0.10, abs(abs(across) - 0.42));
             float grain   = mix(0.5, valueNoise(uv * 150.0), detail(footprint, 0.0067));
             float worn    = valueNoise(uv / 0.62 + 21.0);
-            ground.albedo = mix(ground.albedo, vec3(0.182, 0.164, 0.134) * (0.70 + 0.36 * grain + 0.24 * worn), on);
+            float patchy  = valueNoise(uv / 2.7 + 5.0) - 0.5;
+            ground.albedo = mix(ground.albedo, vec3(0.190, 0.170, 0.136) * (0.62 + 0.36 * grain + 0.40 * worn + 0.34 * patchy), on);
             ground.slope *= 1.0 - on;
             ground.shade  = mix(ground.shade, 1.0, on);
-            stony(uv, p, footprint, vec3(0.0, mix(0.34, 0.08, hollow), mix(0.85, 0.50, hollow * worn)) * on, ground);
+            stony(uv, p, footprint, vec4(0.0, mix(0.30, 0.10, hollow), mix(0.95, 0.60, hollow * worn), 0.95) * on, ground);
             float spine   = smoothstep(0.62, 0.8, valueNoise(uv / 1.9)) * (1.0 - smoothstep(0.05, 0.22, abs(across)));
             ground.albedo = mix(ground.albedo, vec3(0.084, 0.130, 0.042), 0.8 * spine * on);
             float low     = 0.62 * valueNoise(uv / 1.35 + 3.7) + 0.26 * valueNoise(uv / 0.42) + 0.30 * hollow;
