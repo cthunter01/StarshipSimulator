@@ -1,0 +1,115 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+// The lake over the drawn scene, and what it mirrors. One shader for both sides of the comparison:
+// OFF marches the mirrored ray through the picture, as the simulator's water.frag does, and knows
+// nothing of what lies beyond the picture's edge; ON asks the acceleration structure. Where either
+// finds nothing they fall back on the same surroundings.
+#include "scene.glsl"
+#include "paint.glsl"
+#include "light.glsl"
+#include "water.glsl"
+#include "rays.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(constant_id = 0) const uint REFLECTION = 0u;  // 0: the picture, 1: rays, 2: the picture, then rays
+
+layout(set = 0, binding = 1) uniform sampler2D sceneColor;
+layout(set = 0, binding = 2) uniform sampler2D sceneDistance;
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D result;
+
+const vec3 ABSORPTION = vec3(0.46, 0.115, 0.135);      // water.frag's, per metre
+const vec3 SCATTERING = vec3(0.0042, 0.0150, 0.0150);
+
+vec2 screenUv(vec4 clip) { return vec2(0.5 + 0.5 * clip.x / clip.w, 0.5 - 0.5 * clip.y / clip.w); }
+
+// water.frag's reflectedInView, without its smear. rgb: what it hit; a: how far to trust it.
+vec4 inPicture(vec3 from, vec3 dir)
+{
+    float t    = 0.35 + 0.004 * length(from);
+    float last = 0.0;
+    for (int i = 0; i < 34; ++i)
+    {
+        vec4 clip = frame.viewProjection * vec4(from + dir * t, 1.0);
+        vec2 uv   = screenUv(clip);
+        if (clip.w <= 0.02 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
+        {
+            return vec4(0.0);
+        }
+        if (length(from + dir * t) > textureLod(sceneDistance, uv, 0.0).r)
+        {
+            float low = last, high = t;
+            for (int k = 0; k < 6; ++k)
+            {
+                float middle = 0.5 * (low + high);
+                vec3  m      = from + dir * middle;
+                bool  behind = length(m) > textureLod(sceneDistance, screenUv(frame.viewProjection * vec4(m, 1.0)), 0.0).r;
+                low          = behind ? low : middle;
+                high         = behind ? middle : high;
+            }
+            vec3  hit   = from + dir * high;
+            vec2  at    = screenUv(frame.viewProjection * vec4(hit, 1.0));
+            float there = textureLod(sceneDistance, at, 0.0).r;
+            if (length(hit) - there <= 0.06 * length(hit) + 1.5 * (high - low))
+            {
+                vec2 margin = smoothstep(vec2(0.0), vec2(0.06), min(at, 1.0 - at));
+                return vec4(textureLod(sceneColor, at, 0.0).rgb, margin.x * margin.y);
+            }
+        }
+        last = t;
+        t *= 1.27;
+    }
+    return vec4(0.0);
+}
+
+vec3 mirrored(Water water)
+{
+    vec3  from  = mirroredFrom(water);
+    vec3  way   = mirroredWay(water);
+    vec3  found = vec3(0.0);
+    float share = 0.0;
+    if (REFLECTION != 1u)
+    {
+        vec4 near = inPicture(from - frame.cameraPosition.xyz, way);
+        found     = near.rgb;
+        share     = near.a;
+    }
+    if (REFLECTION != 0u && share < 1.0)
+    {
+        Hit hit = firstHit(from, way, 0.0, 2000.0);
+        if (hit.t >= 0.0)
+        {
+            return mix(seenBy(hit, from, way, (water.distance + hit.t) * test.options.z), found, share);
+        }
+    }
+    return share < 1.0 ? mix(environment(from, way), found, share) : found;
+}
+
+void main()
+{
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, ivec2(frame.viewport.xy))))
+    {
+        return;
+    }
+    float seen  = texelFetch(sceneDistance, pixel, 0).r;
+    vec3  under = texelFetch(sceneColor, pixel, 0).rgb;
+    Water water = waterAt(pixel, seen);
+    if (!water.here)
+    {
+        vec3 light = seen < 1e8 ? under : environment(frame.cameraPosition.xyz, water.view);
+        imageStore(result, pixel, vec4(light, 1.0));
+        return;
+    }
+    float facing  = clamp(-dot(water.view, water.normal), 0.0, 1.0);
+    float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+    // Down to the bed, bent toward the vertical, and up again.
+    float depth   = min(max(seen - water.distance, 0.0), 40.0) * max(-dot(water.view, water.up), 0.0);
+    fresnel      *= smoothstep(0.0, 0.05, depth);
+    vec3  through = exp(-ABSORPTION * depth * 2.3) * (1.0 - fresnel);
+    vec3  lit     = lightOn(water.p, water.up);
+    vec3  body    = SCATTERING * lit * (1.0 - exp(-ABSORPTION * depth * 2.3)) * (1.0 - fresnel) * 2.2;
+    Haze  haze    = aerialPerspective(frame.cameraPosition.xyz, water.p);
+    vec3  surface = mirrored(water) * fresnel + body;
+    imageStore(result, pixel, vec4(under * through + surface * haze.transmittance + haze.inscatter * (1.0 - through), 1.0));
+}

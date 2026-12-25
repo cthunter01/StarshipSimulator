@@ -1,0 +1,90 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+// Evidence. A ray query through every pixel, against how far off the rasteriser found the scene
+// there: the same known view twice. And some of the lake's mirrored rays written down with what
+// they hit, for the processor to work out again triangle by triangle.
+#include "scene.glsl"
+#include "water.glsl"
+#include "paint.glsl"
+#include "light.glsl"
+#include "rays.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 2) uniform sampler2D sceneDistance;
+
+struct Sample
+{
+    vec4  from;  // w: t, negative for nothing
+    vec4  way;
+    uvec4 hit;   // instance, triangle
+};
+layout(std430, set = 0, binding = 8) buffer Checks
+{
+    uint   compared;    // pixels where either sees anything
+    uint   agree;       // within 1 cm or a thousandth
+    uint   onlyOne;     // where one sees something and the other does not
+    uint   edges;       // disagreements next to a step in the distances: a matter of coverage
+    uint   samples;
+    uint   room;
+    uint   spare[2];
+    Sample list[];
+}
+checks;
+
+float seenAt(ivec2 pixel)
+{
+    return texelFetch(sceneDistance, clamp(pixel, ivec2(0), ivec2(frame.viewport.xy) - 1), 0).r;
+}
+
+void main()
+{
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, ivec2(frame.viewport.xy))))
+    {
+        return;
+    }
+    float seen  = seenAt(pixel);
+    bool  drawn = seen < 1e8;
+    Hit   hit   = firstHit(frame.cameraPosition.xyz, viewRay(pixel), 0.05, 2000.0);
+    if (drawn || hit.t >= 0.0)
+    {
+        atomicAdd(checks.compared, 1u);
+        bool both = drawn && hit.t >= 0.0;
+        if (both && abs(hit.t - seen) <= max(0.01, 0.001 * seen))
+        {
+            atomicAdd(checks.agree, 1u);
+        }
+        else
+        {
+            atomicAdd(checks.onlyOne, both ? 0u : 1u);
+            // The two sample a pixel's middle alike but round differently: along an outline one may
+            // take the near side and the other the far one. Then a neighbour shows what the ray saw.
+            float t    = hit.t < 0.0 ? 1e9 : hit.t;
+            bool  edge = false;
+            for (int k = 0; k < 9; ++k)
+            {
+                float next = seenAt(pixel + ivec2(k % 3 - 1, k / 3 - 1));
+                edge       = edge || abs(next - t) <= max(0.05, 0.02 * t);
+            }
+            atomicAdd(checks.edges, edge ? 1u : 0u);
+        }
+    }
+
+    int stride = int(test.options.w);
+    if (pixel.x % stride == stride / 2 && pixel.y % stride == stride / 2)
+    {
+        Water water = waterAt(pixel, seen);
+        if (water.here)
+        {
+            uint slot = atomicAdd(checks.samples, 1u);
+            if (slot < checks.room)
+            {
+                vec3 from = mirroredFrom(water);
+                vec3 way  = mirroredWay(water);
+                Hit  met  = firstHit(from, way, 0.0, 2000.0);
+                checks.list[slot] = Sample(vec4(from, met.t), vec4(way, 0.0), uvec4(met.instance, met.triangle, 0u, 0u));
+            }
+        }
+    }
+}
