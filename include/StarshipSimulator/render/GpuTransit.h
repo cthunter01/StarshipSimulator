@@ -25,7 +25,7 @@ struct TransitInstance
 static_assert(sizeof(TransitInstance) == 32);
 
 /// A car of a train near the camera, for the track under it to stand in its shade (32 bytes); must
-/// match shaders/include/railway.glsl. The first entry of the list holds their number in `count`.
+/// match shaders/transit.frag. The first entry of the list holds their number in `count`.
 struct TransitShade
 {
     Vec3f position{0.0F};  // on the rail head under its middle, relative to the camera
@@ -91,6 +91,14 @@ private:
         std::vector<TrackSpot> sleepers;  // relative to the origin
     };
 
+    struct NearSleeper
+    {
+        TransitInstance instance;
+        double          distance = 0.0;
+        std::uint32_t   lies     = 0;  // TrackSpot::Lies
+        bool            inView   = false;
+    };
+
     /// Adds one draw of a mesh for `count` instances already staged from `first` on.
     static void draw(std::vector<TransitDraw>& into, const Chunk& mesh, std::uint32_t first,
                      std::uint32_t count = 1);
@@ -122,6 +130,7 @@ private:
     DynamicBuffer                instances_;
     DynamicBuffer                shades_;
     std::vector<TransitShade>    nearCars_;
+    std::vector<NearSleeper>     nearSleepers_;
     std::vector<TransitInstance> staging_;
     std::vector<TransitDraw>     draws_;
     std::vector<TransitDraw>     shadowDraws_;
