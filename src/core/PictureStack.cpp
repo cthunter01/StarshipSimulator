@@ -108,4 +108,33 @@ std::vector<std::uint8_t> PictureStack::average() const
     return pixels;
 }
 
+std::vector<std::uint8_t> PictureStack::developed() const
+{
+    constexpr int kCrispness = 70;  // hundredths of the difference from the four pixels around
+
+    const std::vector<std::uint8_t> plain = average();
+    if (count_ < 2 || width_ < 3 || height_ < 3)
+    {
+        return plain;
+    }
+    std::vector<std::uint8_t> crisp = plain;
+    const std::size_t         row   = static_cast<std::size_t>(width_) * kBytesPerPixel;
+    for (std::size_t y = 1; y + 1 < height_; ++y)
+    {
+        for (std::size_t x = 1; x + 1 < width_; ++x)
+        {
+            const std::size_t pixel = (y * row) + (x * kBytesPerPixel);
+            for (std::size_t i = pixel; i < pixel + kChannels; ++i)
+            {
+                const int around = plain[i - kBytesPerPixel] + plain[i + kBytesPerPixel] +
+                                   plain[i - row] + plain[i + row];
+                const int apart  = (4 * plain[i]) - around;  // four times the difference
+                const int value  = plain[i] + ((kCrispness * apart) / 400);
+                crisp[i]         = static_cast<std::uint8_t>(std::clamp(value, 0, 255));
+            }
+        }
+    }
+    return crisp;
+}
+
 }  // namespace StarshipSimulator

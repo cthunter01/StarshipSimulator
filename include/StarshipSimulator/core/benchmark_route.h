@@ -63,8 +63,8 @@ struct RouteMoment
 /// Nothing once the route is done.
 [[nodiscard]] std::optional<RouteMoment> routeAt(const BenchmarkRoute& route, int frame);
 
-/// When a train next comes nearest to a place, at or after `fromS` on the clock tramsAt goes by
-/// (s), and which one. Nothing where no train runs.
+/// When the middle of a train next comes nearest to a place, at or after `fromS` on the clock
+/// tramsAt goes by (s), and which one. Nothing where no train runs.
 struct TrainPass
 {
     std::size_t   line     = 0;

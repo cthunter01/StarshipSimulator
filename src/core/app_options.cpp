@@ -1,5 +1,6 @@
 #include "StarshipSimulator/core/app_options.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <expected>
 #include <format>
@@ -12,6 +13,7 @@
 
 #include "StarshipSimulator/core/astro/astro_time.h"
 #include "StarshipSimulator/core/astro/ephemeris.h"
+#include "StarshipSimulator/core/benchmark_route.h"
 #include "StarshipSimulator/core/habitat/weather.h"
 #include "StarshipSimulator/core/parse_number.h"
 #include "StarshipSimulator/core/quality_level.h"
@@ -187,6 +189,20 @@ std::expected<void, std::string> applyShowOption(AppOptions& options, std::strin
         }
         options.quality = *level;
     }
+    else if (name == "--route")
+    {
+        if (benchmarkRouteNamed(value) == nullptr)
+        {
+            std::string known;
+            for (const BenchmarkRoute& route : benchmarkRoutes())
+            {
+                known += std::format("{}{}", known.empty() ? "" : ", ", route.name);
+            }
+            return std::unexpected(std::format(
+                "--route expects one of the benchmark's routes ({}), got '{}'", known, value));
+        }
+        options.route = std::string(value);
+    }
     else if (name == "--tour")
     {
         options.tour = std::string(value);
@@ -311,9 +327,9 @@ bool applyFlag(AppOptions& options, std::string_view name)
     {
         options.gpuDebug = name == "--gpu-debug";
     }
-    else if (name == "--no-vsync")
+    else if (name == "--no-vsync" || name == "--vsync")
     {
-        options.vsync = false;
+        options.vsync = name == "--vsync";
     }
     else if (name == "--capture-ui")
     {
@@ -345,7 +361,7 @@ bool takesValue(std::string_view name)
            name == "--capture-every" || name == "--scenario" || name == "--postcard" ||
            name == "--view" || name == "--mirror" || name == "--weather" || name == "--panel" ||
            name == "--tour" || name == "--journey" || name == "--keys" || name == "--quality" ||
-           isSkyOption(name);
+           name == "--route" || isSkyOption(name);
 }
 
 }  // namespace
@@ -407,6 +423,14 @@ std::optional<Weather> weatherNamed(std::string_view name)
 std::expected<AppOptions, std::string> parseAppOptions(std::span<const std::string_view> args)
 {
     AppOptions options;
+    if (std::ranges::find(args, "--route") != args.end())
+    {
+        // Timed along a route: as fast as it goes and at one size, unless something else is asked
+        // for, so that one short command gives numbers to compare.
+        options.benchmark  = true;
+        options.vsync      = false;
+        options.windowSize = WindowSize{.width = 1920, .height = 1080};
+    }
     for (std::size_t i = 0; i < args.size(); ++i)
     {
         const std::string_view arg = args[i];
@@ -471,7 +495,8 @@ Options:
   --weather NAME           Hold the weather: clear, fair, cloudy, overcast, mist, rain,
                            after_rain, storm
   --size WxH               Window size, e.g. 1920x1080
-  --no-vsync               Present as fast as possible (mailbox or immediate)
+  --no-vsync               Present as fast as possible (mailbox or immediate); --vsync holds
+                           frames to the display, as it does by itself
   --mute                   No sound (captures and benchmarks are always silent)
   --quality LEVEL          lighter (for slower machines: under half the pixels, enlarged to the
                            window, with coarser shadows and plainer light), standard, or high
@@ -490,9 +515,16 @@ Options:
   --journey SECONDS        Set off on the habitat's guided crossing, this far into it (0: the
                            beginning)
   --keys LIST              Press keys by themselves, to check what they do: T@2 taps T two
-                           seconds in, W@5-9 holds W, QUIT@12 closes the window
+                           seconds in, W@5-9 holds W, WHEEL_UP@3 scrolls a step, QUIT@12
+                           closes the window
   --benchmark              Fly a fixed tour of viewpoints (or with --journey the crossing),
                            print frame times, then exit
+  --route NAME             The benchmark along a short route instead, drawing the same frames on
+                           every machine; prints the median, 95th and 99th percentiles and what
+                           they were measured on. up_close: a passing train, the shore from low
+                           down, then up to the land overhead. By itself it is run in Kalpana One
+                           at 1920x1080, not held to the display; --scenario, --size, --quality
+                           and --vsync change that
 
 Controls:
   Click the view to capture the mouse, Esc to release it
@@ -503,6 +535,8 @@ Controls:
   I identify the star, planet or moon under the crosshair, B binoculars
   P pause the clock, comma/period slower/faster time
   K almanac, F2 photo mode, Tab habitat editor, F1 HUD, F5 reload shaders, F12 screenshot
+  In photo mode the world stands still: P lets it run, comma/period move the moment, mouse wheel
+  the lens, Q/E tilt, R level, F12 takes the picture and writes its postcard, F2 goes back
 )";
 }
 

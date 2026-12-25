@@ -180,6 +180,28 @@ TEST(AppOptions, QualityHasThreeNamedLevels)
               std::string::npos);
 }
 
+TEST(AppOptions, ARouteIsABenchmarkByItself)
+{
+    const auto route = parse({"--route", "up_close"});
+    ASSERT_TRUE(route.has_value()) << route.error();
+    EXPECT_EQ(route->route, "up_close");
+    EXPECT_TRUE(route->benchmark);
+    EXPECT_FALSE(route->vsync);
+    EXPECT_EQ(route->windowSize.value_or(StarshipSimulator::WindowSize{}).height, 1080);
+    // What is asked for stands, before or after it.
+    const auto held = parse({"--size", "1280x720", "--vsync", "--route", "up_close"});
+    ASSERT_TRUE(held.has_value()) << held.error();
+    EXPECT_TRUE(held->vsync);
+    EXPECT_EQ(held->windowSize.value_or(StarshipSimulator::WindowSize{}).height, 720);
+    EXPECT_NE(parse({"--route", "nowhere"}).error().find("up_close"), std::string::npos);
+    EXPECT_FALSE(parse({})->benchmark);
+}
+
+TEST(AppOptions, PostcardsAreOpenedByTheirFile)
+{
+    EXPECT_EQ(parse({"--postcard", "out/shot.toml"})->postcardPath, "out/shot.toml");
+}
+
 TEST(AppOptions, HelpFlag)
 {
     EXPECT_TRUE(parse({"-h"})->showHelp);

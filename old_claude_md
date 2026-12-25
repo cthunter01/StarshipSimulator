@@ -57,11 +57,16 @@ draws, push and fetch the pictures of the macOS CI job, `gh run download <run id
   window),
   `--fov 2.5` to zoom in. Captures step a fixed 1/60 s per frame and load the sky data synchronously, so they
   are repeatable; keep the window size small (e.g. 960x540), the compositor may resize large windows
-- Photo mode (F2) hides the HUD, frees the camera and offers a long exposure and an enlarged
-  picture. The exposure keeps the brightest each pixel has been (`BlendMode::LIGHTEN` into a
-  separate target), so the stars draw arcs as the habitat turns while everything still stays sharp;
-  an enlarged picture renders the scene at 2-4x and scales it down. The two do not combine: an
-  exposure is held at one size, so while one is running the picture comes out at the window's size
+- Photo mode (F2, `src/app/photo_mode.cpp`) holds the world: `worldHeld()` stops the clock, `simulate`, the
+  weather and the sound, and nothing else moves by itself. A picture is N exposures of the held scene through
+  `Camera::lensShift` (sub-pixel offsets), averaged in linear light by `core/PictureStack`; nothing is kept from
+  one picture to the next, so there is no history to ghost. Its postcard (`core/scenario/postcard.h`) is written
+  beside it and `--postcard FILE.toml [--capture out.png]` takes it again. The long exposure is another thing:
+  it keeps the brightest each pixel has been (`BlendMode::LIGHTEN` into a separate target), needs the world to
+  run, and is held at one size, so a picture taken meanwhile comes out at the window's size
+- `--route up_close` (`core/benchmark_route`, `src/app/route_benchmark.cpp`) times the same frames on every
+  run; the world steps 1/30 s a frame whatever the machine makes of it. Legs name bookmarks and fall back to
+  the next one, then to where the visit starts, so a new habitat needs no work for it
 - Performance: `build/clang-release/bin/StarshipSimulator --size 1920x1080 --no-vsync --no-gpu-debug --benchmark`
   prints average/p99 frame times over a fixed tour and per view (M3 on the RTX A1000: ~6 ms average, ~13 ms
   p99; towns and physics in M4 added about 1 ms; M6, with the clouds, the crowds and the tramway, measures

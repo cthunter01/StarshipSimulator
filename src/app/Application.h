@@ -61,6 +61,7 @@
 #include "StarshipSimulator/render/passes/MarkerPass.h"
 #include "hud.h"
 #include "photo_mode.h"
+#include "route_benchmark.h"
 #include "sky_loader.h"
 
 struct ImDrawData;
@@ -259,6 +260,13 @@ private:
     [[nodiscard]] std::optional<int>  stepBenchmark(double realSeconds);
     [[nodiscard]] std::optional<int>  stepCrossingBenchmark(double realSeconds);
 
+    // Benchmark routes (route_benchmark.cpp)
+    void                             startRoute(const BenchmarkRoute& route);
+    void                             arriveAtLeg(const RouteLeg& leg);
+    void                             aimAlongRoute(const RouteLeg& leg, const RouteMoment& moment);
+    [[nodiscard]] std::optional<int> stepRoute(double wallSeconds);
+    void                             reportRoute();
+
     AppOptions                                 options_;
     std::optional<Postcard>                    postcard_;  // to go to when the habitat is ready
     SdlContext                                 sdl_;
@@ -316,6 +324,7 @@ private:
     double                       stride_ = 0.0;  // metres walked since the last footstep
     gpu::CloudSettings           cloudSettings_;
     std::optional<Benchmark>     benchmark_;
+    std::optional<RouteRun>      route_;  // a benchmark along a route instead
     std::vector<Tour>            tours_;
     std::optional<std::size_t>   touring_;  // which tour is running
     double                       tourSeconds_ = 0.0;

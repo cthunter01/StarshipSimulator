@@ -395,7 +395,8 @@ void Application::takePicture(const std::filesystem::path& path, bool byCapture)
     const int scale =
         byCapture && options_.captureScale ? *options_.captureScale : hudSettings_.captureScale;
     photo_->taking.emplace(
-        PictureTaking{.offsets   = subpixelOffsets(std::clamp(hudSettings_.photoExposures, 1, 256)),
+        PictureTaking{.stack     = {},
+                      .offsets   = subpixelOffsets(std::clamp(hudSettings_.photoExposures, 1, 256)),
                       .path      = path,
                       .scale     = std::clamp(scale, 1, 4),
                       .byCapture = byCapture});
@@ -478,6 +479,7 @@ Postcard Application::postcard(int scale, int exposures) const
     card.bookmark       = Bookmark{
         .name       = "my_view",
         .caption    = "",
+        .band       = std::nullopt,
         .alongM     = tidy(plan.y, 100.0),
         .acrossM    = tidy(plan.x, 100.0),
         .aboveM     = standing ? 0.0 : tidy(above, 100.0),
@@ -485,6 +487,7 @@ Postcard Application::postcard(int scale, int exposures) const
         .pitchDeg   = tidy(radiansToDegrees(look_.pitch()), 100.0),
         .fovDeg     = tidy(static_cast<double>(hudSettings_.fieldOfViewDeg), 100.0),
         .localHour  = tidy(astro::hourOfDay(simTime_, scenario_.sky.utcOffsetHours), 1000.0),
+        .weather    = "",
         .visitS     = tidy(animationSeconds_, 100.0)};
     return card;
 }

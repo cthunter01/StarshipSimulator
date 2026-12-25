@@ -1350,9 +1350,11 @@ void drawPhotoMode(const HudModel& model, HudSettings& settings, HudActions& act
     {
         ui::textWrapped(model.status);
     }
-    ui::textMuted(
-        "Click the view to look about; WASD, Space and Ctrl move the camera,\n"
-        "Shift faster. F1 hides this panel, Esc frees the mouse.");
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+    ui::textWrapped(
+        "Click the view to look about; WASD, Space and Ctrl move the camera, Shift faster. 1 to 9 "
+        "go to the habitat's views, F1 hides this panel, Esc frees the mouse.");
+    ImGui::PopStyleColor();
     ImGui::End();
 }
 

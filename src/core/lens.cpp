@@ -56,11 +56,14 @@ std::vector<Vec2d> subpixelOffsets(int count)
     {
         return {Vec2d(0.0)};
     }
+    // Each exposure's own samples already spread over the pixel, so together they would reach well
+    // into the next ones and blur the picture: they look a little less far apart.
+    constexpr double   kSpread = 0.75;
     std::vector<Vec2d> offsets;
     Vec2d              sum(0.0);
     for (int i = 1; i <= count; ++i)
     {
-        offsets.emplace_back(halton(i, 2) - 0.5, halton(i, 3) - 0.5);
+        offsets.push_back(Vec2d(halton(i, 2) - 0.5, halton(i, 3) - 0.5) * kSpread);
         sum += offsets.back();
     }
     // Their middle is the pixel's, so the picture does not shift against the view it was taken of.

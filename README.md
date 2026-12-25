@@ -61,8 +61,9 @@ The place explains itself. Press K for the almanac: seven pages on what this hab
 words, worked out from the one you are standing in rather than quoted from a book — the drop of a dropped ball
 is flown through the same free-flight code the ball itself uses. Guided tours (in the HUD, or `--tour 1`) fly
 you around and talk: the whole place in five minutes, how the mirrors make a day, and what the sky outside is
-doing; moving takes the controls back. F2 is photo mode: the HUD gets out of the way, and you can hold the
-shutter open for star trails or save a picture at four times the screen's size. The habitat editor (Tab) is the
+doing; moving takes the controls back. F2 is photo mode: the whole world holds
+its breath, wind and water and train and all, while you walk the camera round it, choose a lens and take a
+picture made of many exposures; the small file saved beside it brings you, or a friend, back to that exact moment. The habitat editor (Tab) is the
 whole file, not just the shape: valleys, endcaps, mirrors and the day they keep, terrain, rivers, woods, towns,
 air, clouds, the length of the year, where in the solar system it flies and when the visit starts, with every
 derived number updating as you drag and every problem spelled out before you can build it. The gallery lists
@@ -113,7 +114,7 @@ Controls: click the view to capture the mouse (Esc releases it). J sets off on t
 1 to 9 go to its bookmarked views, where it has them (every habitat that comes with the program does). T takes a seat on the train and gets off
 again. WASD to move, Shift to run, Space to jump
 (walk), rise (fly) or flap (wings), Ctrl to descend, F toggles walking/flying, V straps on a pair of wings,
-K opens the almanac (what this place is, in numbers), F2 is photo mode (long exposures and enlarged pictures),
+K opens the almanac (what this place is, in numbers), F2 is photo mode (below),
 G throws a ball (its path is compared with the
 same throw on a planet), E kicks whatever is in front of you, C toggles comfort mode (no Coriolis force on you), mouse wheel sets fly speed, Tab opens
 the habitat editor, I names the star, planet or moon under the crosshair, B toggles binoculars, P pauses time,
@@ -122,13 +123,26 @@ F12 saves a screenshot to `screenshots/` in your data folder, and saved habitats
 folder is `~/.local/share/StarshipSimulator/` on Linux, `~/Library/Application Support/StarshipSimulator/` on macOS
 and `%APPDATA%\StarshipSimulator\` on Windows.
 
+Photo mode (F2, from anywhere, also from a seat on the train or halfway across the valley) stops the wind, the
+water, the clouds, the birds, the people, the train and everything loose. WASD, Space and Ctrl move the camera
+(Shift faster), the mouse wheel changes the lens from 10 to 800 mm (as on a 35 mm camera), Q and E tilt it, R levels it and
+1 to 9 go to the habitat's views. Comma and period move the moment back and on by a quarter of a second, and P
+lets the world run until you press it again. F12 takes the picture: the still scene is drawn up to 64 times,
+each through a slightly different part of every pixel, at up to four times the window's size. A long exposure
+(star trails, lights in the dusk) needs the world to run, and is ticked in the panel, which F1 hides. F2 again
+puts you back where you were, at the time it was, with the lens you had.
+
+Beside every such picture is a postcard, a small `.toml` file with the habitat, the place, the lens, the light
+and the moment. `StarshipSimulator --postcard FILE.toml` goes back there in photo mode; with `--capture` as well
+it takes the picture again.
+
 Useful options (`--help` lists all):
 ```sh
 StarshipSimulator                                     # After Rain, on the shore
 StarshipSimulator --journey 0                         # ... and set off across at once
 StarshipSimulator --view blue_hour                    # one of its views (or shore, reveal, other_shore, crossing)
 StarshipSimulator --view train                        # in a seat on the train
-StarshipSimulator --lighter                           # for a slower machine: fewer pixels, coarser shadows
+StarshipSimulator --quality lighter                   # for a slower machine: fewer pixels, coarser shadows (or standard, high)
 StarshipSimulator --scenario data/presets/island_three.toml   # three valleys; same views, and promenade
 StarshipSimulator --view lookup                       # start looking up at the far side (or river, lake, ...)
 StarshipSimulator --view town                         # on a town square (or street, rooftops)
@@ -148,7 +162,15 @@ StarshipSimulator --panel gallery                     # open a panel at startup 
 StarshipSimulator --capture shot.png --capture-ui     # render, save a PNG, exit
 StarshipSimulator --no-vsync --benchmark              # frame times over a fixed tour (use a Release build)
 StarshipSimulator --no-vsync --benchmark --journey 0  # ... or over the guided crossing
+StarshipSimulator --route up_close                    # ... or up close: a passing train, the shore, the land overhead
+StarshipSimulator --postcard picture.toml             # back to where a photograph was taken, and when
 ```
+
+`--route up_close` is the one to compare machines, settings and changes with: about 20 seconds along the same 600
+or so frames every time, at 1920x1080 in Kalpana One and not held to the display. It prints the median, 95th and 99th percentile
+frame times of each part and of the whole, the graphics card, the resolution and the quality, whether anything
+held the frames back, and the graphics memory where `nvidia-smi` can say. Add `--quality`, `--size` or
+`--scenario` to measure something else, and have no other copy running.
 
 | Preset | Platforms | What it is |
 | --- | --- | --- |

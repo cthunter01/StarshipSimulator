@@ -826,8 +826,8 @@ std::expected<std::filesystem::path, std::string> Renderer::captureAndSubmit(
     {
         return path;  // one more laid on, and nothing to save yet
     }
-    std::vector<std::uint8_t> average = options.stack->average();
-    return savePng(path, *pixelFormat, average.data(), options.stack->width(),
+    std::vector<std::uint8_t> picture = options.stack->developed();
+    return savePng(path, *pixelFormat, picture.data(), options.stack->width(),
                    options.stack->height());
 }
 
