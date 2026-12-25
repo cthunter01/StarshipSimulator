@@ -207,6 +207,7 @@ void addShoulders(MeshWriter& mesh, MeshWriter* rolled, const Way& way, double f
         std::array<Vec3d, 4>  last{};
         std::array<Vec3d, 4>  lastNormals{};
         std::array<double, 4> lastV{};
+        Vec3d                 lastRolls(0.0);
         for (int k = 0; k <= pieces; ++k)
         {
             const double    along = std::lerp(from, to, static_cast<double>(k) / pieces);
@@ -216,10 +217,13 @@ void addShoulders(MeshWriter& mesh, MeshWriter* rolled, const Way& way, double f
             const double out   = loose * ((0.050 * std::sin((along * 2.9) + (side * 1.3))) +
                                           (0.035 * std::sin((along * 7.7) + (side * 4.1))));
             const double sag   = loose * 0.022 * std::sin((along * 4.3) + (side * 2.2));
-            const std::array<Vec2d, 4> points{
-                Vec2d(kBedHalfM, kStonesTopM), Vec2d(kBedHalfM + 0.16, kStonesTopM - 0.045 + sag),
-                Vec2d(kBedToeM + out, -kFormationDropM + (closeBy ? 0.015 : -0.03)),
-                Vec2d(kBedToeM + 0.42, -kFormationDropM + 0.012)};
+            const std::array<Vec2d, 4> points{Vec2d(kBedHalfM, kStonesTopM),
+                                              Vec2d(kBedHalfM + 0.16, kStonesTopM - 0.045 + sag),
+                                              Vec2d(kBedToeM + out, -kFormationDropM - 0.03),
+                                              Vec2d(kBedToeM + 0.42, -kFormationDropM + 0.010)};
+            // The strip of rolled stones starts a little up the slope, and lies just over the
+            // ground.
+            const Vec3d rolls = frame.at(side * (kBedToeM - 0.14 + out), -kFormationDropM + 0.030);
             const std::array<Vec2d, 4> facing{Vec2d(0.12, 1.0), Vec2d(0.42, 1.0), Vec2d(0.60, 1.0),
                                               Vec2d(0.40, 1.0)};
             std::array<Vec3d, 4>       here{};
@@ -244,7 +248,8 @@ void addShoulders(MeshWriter& mesh, MeshWriter* rolled, const Way& way, double f
                         break;
                     }
                     MeshWriter& into = p == 2 ? *rolled : mesh;
-                    into.smoothQuad({last.at(p), here.at(p), here.at(p + 1), last.at(p + 1)},
+                    into.smoothQuad({p == 2 ? lastRolls : last.at(p), p == 2 ? rolls : here.at(p),
+                                     here.at(p + 1), last.at(p + 1)},
                                     {lastNormals.at(p), normals.at(p), normals.at(p + 1),
                                      lastNormals.at(p + 1)},
                                     {Vec2d(before, lastV.at(p)), Vec2d(along, v.at(p)),
@@ -253,6 +258,7 @@ void addShoulders(MeshWriter& mesh, MeshWriter* rolled, const Way& way, double f
                 }
             }
             last        = here;
+            lastRolls   = rolls;
             lastNormals = normals;
             lastV       = v;
         }

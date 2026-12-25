@@ -224,7 +224,7 @@ std::uint32_t ribMaterial(std::size_t r, std::uint32_t side)
 }
 
 /// How far a car's doors stand back from its side, and between which ribs.
-constexpr double      kDoorDeepM   = 0.045;
+constexpr double      kDoorDeepM   = 0.038;
 constexpr std::size_t kDoorFromRib = 1;
 constexpr std::size_t kDoorToRib   = 6;
 
@@ -419,9 +419,12 @@ void addNose(MeshWriter& mesh)
     }
     // The plough under it, the coupler and the floor.
     const double z = car_layout::kNoseFromM;
-    mesh.quad({Vec3d(-1.31, 0.78, z), Vec3d(1.31, 0.78, z), Vec3d(0.9, 0.78, z + 1.5),
-               Vec3d(-0.9, 0.78, z + 1.5)},
-              -kY, {Vec2d(0.0), Vec2d(0.0), Vec2d(0.0), Vec2d(0.0)}, kCarUnder);
+    for (int k = 0; k < kRound; ++k)
+    {
+        mesh.triangle({Vec3d(0.0, kRibs[0].y, z), nosePoint(0.0, static_cast<double>(k) / kRound),
+                       nosePoint(0.0, static_cast<double>(k + 1) / kRound)},
+                      -kY, {Vec2d(0.0), Vec2d(0.0), Vec2d(0.0)}, kCarUnder);
+    }
     const Vec3d tip(0.0, 0.22, z + 1.72);
     for (const double way : {-1.0, 1.0})
     {

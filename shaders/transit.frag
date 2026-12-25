@@ -100,6 +100,12 @@ vec3 railwayLight(vec3 p, vec3 n)
     {
         light = (light * 0.35) + (insideLight() * 1.6);  // what comes in at the windows
     }
+    if (inMaterial == CAR_WHEEL || inMaterial == CAR_UNDER || (inMaterial >= CAR_CASE && inMaterial <= RUBBER))
+    {
+        // Sunlight comes back up off the ballast to either side.
+        light += habitat.sunColor.rgb * vec3(0.036, 0.034, 0.030) * habitat.atmosphere.w *
+                 (0.75 - 0.45 * dot(s.normal, localUp(p))) * smoothstep(0.1, 1.0, abs(inLocal.x));
+    }
     vec3 colour = (s.albedo * light) + s.glow;
     if (s.gloss > 0.0 && !inside)
     {

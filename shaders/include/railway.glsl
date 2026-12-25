@@ -258,7 +258,7 @@ vec3 surroundings(vec3 p, vec3 r, float soft, bool true_)
 // bits: the upper four rows, then the lower three. Digits first, then R I N G L E.
 const uint  LETTER_R = 10u, LETTER_I = 11u, LETTER_N = 12u, LETTER_G = 13u, LETTER_L = 14u, LETTER_E = 15u, BLANK = 16u;
 const uvec2 GLYPHS[16] = uvec2[](
-    uvec2(0x74675u, 0x662Eu), uvec2(0x23084u, 0x108Eu), uvec2(0x74422u, 0x111Fu), uvec2(0xF8882u, 0x062Eu),
+    uvec2(0x74631u, 0x462Eu), uvec2(0x23084u, 0x108Eu), uvec2(0x74422u, 0x111Fu), uvec2(0xF8882u, 0x062Eu),
     uvec2(0x11952u, 0x7C42u), uvec2(0xFC3C1u, 0x062Eu), uvec2(0x3221Eu, 0x462Eu), uvec2(0xF8444u, 0x2108u),
     uvec2(0x7462Eu, 0x462Eu), uvec2(0x7462Fu, 0x044Cu), uvec2(0xF463Eu, 0x5251u), uvec2(0x71084u, 0x108Eu),
     uvec2(0x8E6B3u, 0x4631u), uvec2(0x74617u, 0x462Fu), uvec2(0x84210u, 0x421Fu), uvec2(0xFC21Eu, 0x421Fu));
@@ -275,19 +275,44 @@ float dot_(uint letter, ivec2 at)
     return float(((at.y < 4 ? rows.x : rows.y) >> bit_) & 1u);
 }
 
-// A painted letter: p from 0 to 1 across and up it, aa a pixel's size in the same units. The dots
-// run together into rounded strokes.
+// How far p (in dots) is from the stroke between two dots, if both are there.
+float strokeFrom(uint letter, ivec2 a, ivec2 way, vec2 p)
+{
+    if (dot_(letter, a) * dot_(letter, a + way) < 0.5)
+    {
+        return 9.0;
+    }
+    vec2  ab = vec2(way);
+    vec2  ap = p - vec2(a);
+    return length(ap - ab * saturate(dot(ap, ab) / dot(ab, ab)));
+}
+
+// A painted letter: p from 0 to 1 across and up it, aa a pixel's size in the same units. Its dots
+// are joined up into strokes of one width.
 float painted(uint letter, vec2 p, float aa)
 {
     vec2  at    = vec2(p.x * 5.0, (1.0 - p.y) * 7.0) - 0.5;
     ivec2 cell  = ivec2(floor(at));
-    vec2  f     = at - vec2(cell);
-    f           = f * f * (3.0 - 2.0 * f);
-    float above = mix(dot_(letter, cell), dot_(letter, cell + ivec2(1, 0)), f.x);
-    float below = mix(dot_(letter, cell + ivec2(0, 1)), dot_(letter, cell + ivec2(1, 1)), f.x);
-    float ink   = mix(above, below, f.y);
-    float soft  = clamp(aa * 5.0, 0.08, 0.5);
-    return smoothstep(0.46 - soft, 0.46 + soft, ink);
+    float least = 9.0;
+    for (int y = -1; y <= 1; ++y)
+    {
+        for (int x = -1; x <= 2; ++x)
+        {
+            ivec2 from = cell + ivec2(x, y);
+            least      = min(least, strokeFrom(letter, from, ivec2(1, 0), at));
+            least      = min(least, strokeFrom(letter, from, ivec2(0, 1), at));
+            // Across a corner only where the strokes do not already go round it.
+            if (dot_(letter, from + ivec2(1, 0)) + dot_(letter, from + ivec2(0, 1)) < 0.5)
+            {
+                least = min(least, strokeFrom(letter, from, ivec2(1, 1), at));
+            }
+            if (dot_(letter, from + ivec2(-1, 0)) + dot_(letter, from + ivec2(0, 1)) < 0.5)
+            {
+                least = min(least, strokeFrom(letter, from, ivec2(-1, 1), at));
+            }
+        }
+    }
+    return within(least - 0.52, aa * 7.0);
 }
 
 // The digit of a number at a place counted from its left, of `digits` in all.
@@ -309,7 +334,7 @@ float paintedNumber(uint number, int digits, vec2 p, float aa)
     }
     float x     = p.x * float(digits);
     int   place = int(x);
-    return painted(digitOf(number, place, digits), vec2((fract(x) - 0.08) / 0.80, p.y), aa);
+    return painted(digitOf(number, place, digits), vec2((fract(x) - 0.10) / 0.80, p.y), aa);
 }
 
 // Where the trains go: round and round. Amber dots on a dark board, `p` from 0 to 1 over it.
@@ -327,7 +352,7 @@ vec3 lineBoard(vec2 p, vec2 aa)
     float pixel  = max(aa.x * grid.x, aa.y * grid.y);
     float round_ = mix(1.0 - smoothstep(0.34, 0.46, length(fract(at) - 0.5)), 0.55, saturate(pixel * 1.6 - 0.4));
     float edge   = step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0);
-    return vec3(1.0, 0.40, 0.045) * ((0.012 + on) * round_ * edge);
+    return vec3(1.0, 0.40, 0.045) * ((0.012 + 1.8 * on) * round_ * edge);
 }
 
 // ---- Stone -------------------------------------------------------------------------------------
@@ -451,7 +476,7 @@ void coping(vec2 uv, float upward, inout Surface s)
 vec3 ballastColour(float across)
 {
     float x = abs(across);
-    vec3  c = mix(vec3(0.138, 0.131, 0.121), vec3(0.096, 0.073, 0.055), 0.85 * exp(-pow((x - 0.52) / 0.24, 2.0)));
+    vec3  c = mix(vec3(0.128, 0.125, 0.116), vec3(0.090, 0.073, 0.057), 0.85 * exp(-pow((x - 0.52) / 0.24, 2.0)));
     c       = mix(c, vec3(0.074, 0.064, 0.054), 0.65 * exp(-pow(x / 0.22, 2.0)));
     return c;
 }
@@ -495,6 +520,7 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
     // A little blurred, or the upright sides of the stones would come out in rags.
     float level = max(log2(minor / STONE_TILE * STONE_PIXELS), 0.0) + 0.7;
     float steep = max(-dot(view, s.normal), 0.16);
+    float hit   = 1.0;  // the height at which the line of sight meets a stone
     if (deep > 0.0)
     {
         const int STEPS = 14;
@@ -534,11 +560,18 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
                 }
             }
             float under = is - layer;
-            at          = mix(at, out_, under / max(under + high - was, 1e-3));
+            float back  = saturate(under / max(under + high - was, 1e-3));
+            at          = mix(at, out_, back);
+            layer       = mix(layer, high, back);
         }
+        hit = layer;
     }
     vec4  stone  = textureGrad(stoneMap, at, gx, gy);
-    float height = stone.b;
+    float height = mix(stone.b, hit, deep);
+    // A stone's own number, unmixed with its neighbour's as long as a pixel is smaller than one of
+    // the relief's.
+    float own    = textureLod(stoneMap, (floor(at * STONE_PIXELS) + 0.5) / STONE_PIXELS, 0.0).a;
+    stone.a      = mix(own, stone.a, saturate(level - 1.2));
     vec2  lean   = stone.rg * 2.0 - 1.0;
     vec3  normal = normalize(along * lean.x + over_ * lean.y + s.normal * sqrt(max(1.0 - dot(lean, lean), 0.05)));
 
@@ -553,6 +586,10 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
     c            = mix(c, vec3(0.135, 0.118, 0.098), 0.30 * dusty * (1.0 - smoothstep(1.0, 1.7, abs(uv.y))));
     // Patches tipped at different times, and streaks where water has run or oil has dripped.
     c           *= 0.78 + 0.44 * fbm2(uv * vec2(0.9, 1.7));
+    // Stones too small to tell apart still make a rough grey, not a smooth one.
+    float wide   = max(length(dx), length(dy));
+    c           *= 1.0 + (1.0 - apart) * (0.9 * (valueNoise(uv * 9.0) - 0.5) * (1.0 - smoothstep(0.05, 0.16, wide)) +
+                                          0.8 * (valueNoise(uv * vec2(3.1, 4.3) + 5.0) - 0.5) * (1.0 - smoothstep(0.15, 0.50, wide)));
     // Out at the toe they thin out: what lies between the last of them is the ground's own, and a
     // little soil at their feet.
     float thin = smoothstep(BED_TOE - 0.04, BED_END, abs(uv.y) + 0.24 * (fbm2(uv * 3.1) - 0.5));
@@ -565,7 +602,7 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
                      foot * mix(0.45, 0.9 - 0.9 * smoothstep(0.30, 0.72, height), apart));
 
     s.normal = normalize(mix(s.normal, normal, mix(0.55, 1.0, apart)));
-    s.open   = mix(0.72, 0.14 + 0.86 * smoothstep(0.10, 0.86, height), apart);
+    s.open   = mix(0.66, 0.14 + 0.86 * smoothstep(0.10, 0.86, height), apart);
     if (deep > 0.0)
     {
         // The sun, looked for over the neighbours' heads.
@@ -580,7 +617,7 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
         }
         s.sunny = 1.0 - deep * smoothstep(0.0, 0.14, over);
     }
-    s.sunny  = mix(0.80, s.sunny, deep);  // about a fifth of it stands in the shade of the rest
+    s.sunny  = mix(0.74, s.sunny, deep);  // about a quarter of it stands in the shade of the rest
     s.albedo = c * mix(1.0, 0.58, wetness());
     s.gloss  = 0.30 * wetness();
     s.round_ = 30.0;
@@ -668,11 +705,11 @@ void railHead(vec2 uv, vec3 along, inout Surface s)
 // Its sides: rust, dark under the head, and dust on the foot. uv.y the height from the rail head.
 void railSide(vec2 uv, inout Surface s)
 {
-    vec3  c     = mix(vec3(0.050, 0.034, 0.025), vec3(0.070, 0.046, 0.032), fbm2(uv * vec2(6.0, 60.0)));
+    vec3  c     = mix(vec3(0.040, 0.030, 0.023), vec3(0.058, 0.041, 0.030), fbm2(uv * vec2(6.0, 60.0)));
     float flake = valueNoise(uv * vec2(90.0, 160.0));
     float minor = min(length(dFdx(uv)), length(dFdy(uv)));
     c          *= 1.0 + 0.5 * (flake - 0.5) * (1.0 - smoothstep(0.002, 0.008, minor));
-    c           = mix(c, vec3(0.094, 0.077, 0.062), 0.55 * smoothstep(-0.115, -0.138, uv.y));
+    c           = mix(c, vec3(0.076, 0.065, 0.052), 0.55 * smoothstep(-0.115, -0.138, uv.y));
     c          *= 0.80 + 0.4 * valueNoise(vec2(uv.x * 0.8, 4.0));
     s.open      = mix(0.45, 1.0, smoothstep(0.0, 0.04, abs(uv.y + 0.062)));
     float gap   = railGap(uv.x, max(fwidth(uv.x), 5e-4));
@@ -685,7 +722,7 @@ void railSide(vec2 uv, inout Surface s)
 void fastening(vec3 local, inout Surface s)
 {
     float n  = valueNoise(local.xz * 95.0 + local.y * 60.0);
-    s.albedo = mix(vec3(0.060, 0.040, 0.028), vec3(0.120, 0.078, 0.050), n);
+    s.albedo = mix(vec3(0.044, 0.032, 0.024), vec3(0.085, 0.060, 0.042), n);
     s.gloss  = 0.30 + 0.3 * wetness();
     s.metal  = 0.10;
     s.round_ = 24.0;
@@ -718,7 +755,7 @@ void trackFar(vec2 uv, inout Surface s)
 // Must match car_layout in train_mesh.h.
 const float SILL = 1.72, HEAD = 2.72, CAB_FROM = 5.5, NOSE_FROM = 6.55;
 
-const vec3 TRAIN_RED   = vec3(0.330, 0.017, 0.013);
+const vec3 TRAIN_RED   = vec3(0.300, 0.013, 0.011);
 const vec3 TRAIN_CREAM = vec3(0.600, 0.545, 0.420);
 const vec3 TRAIN_DARK  = vec3(0.022, 0.023, 0.026);
 
@@ -839,7 +876,7 @@ void glaze(vec3 behind, float amount, inout Surface s)
     s.glow   = mix(s.glow, behind * 0.80, amount);
     s.gloss  = mix(s.gloss, 1.0, amount);
     s.metal  = mix(s.metal, 0.085, amount);  // two panes, four faces, and a tint
-    s.round_ = mix(s.round_, 9000.0, amount);
+    s.round_ = mix(s.round_, 30000.0, amount);
 }
 
 // No two panes hang quite alike, and each is a little bent, so what they mirror breaks from one to
@@ -851,7 +888,7 @@ void hang(float pane, vec2 across, vec3 along, vec3 up, inout Surface s)
 }
 
 // The dust and rust a train carries low down.
-const vec3 BRAKE_DUST = vec3(0.112, 0.082, 0.060);
+const vec3 BRAKE_DUST = vec3(0.100, 0.081, 0.062);
 
 // The livery at height y: red below, cream round the windows, a red line under the roof.
 vec3 livery(float y, float aa)
@@ -870,12 +907,12 @@ uint fleetNumber(uint tint) { return 500u + ((tint >> 12u) % 10u) * 10u + ((tint
 void weather(float u, float y, float aa, inout Surface s)
 {
     float cloud = fbm2(vec2(u * 0.9, y * 1.6));
-    float dust  = exp(-max(y - 0.80, 0.0) / 0.30) * (0.30 + 0.80 * cloud);
+    float dust  = exp(-max(y - 0.80, 0.0) / 0.20) * (0.35 + 0.90 * cloud);
     // Streaks drawn out backward along the side by the wind of its running.
     dust       += 0.16 * smoothstep(1.55, 0.95, y) * smoothstep(0.45, 0.75, valueNoise(vec2(u * 0.7, y * 21.0)));
     float fine  = 1.0 - smoothstep(0.004, 0.020, aa);
     float run   = smoothstep(0.55, 0.90, valueNoise(vec2(u * 23.0, y * 0.7))) * smoothstep(0.95, 1.70, y) * smoothstep(1.80, 1.66, y) * fine;
-    s.albedo    = mix(s.albedo, BRAKE_DUST, saturate(0.62 * dust));
+    s.albedo    = mix(s.albedo, BRAKE_DUST, saturate(0.42 * dust));
     s.albedo   *= 1.0 - 0.16 * run - 0.07 * (cloud - 0.5);
     s.gloss    *= 1.0 - 0.75 * saturate(dust);
 }
@@ -924,7 +961,7 @@ void carSide(vec3 at, vec3 p, vec3 eye, uint tint, vec3 rel, inout Surface s)
     s.albedo   = paint;
     s.open     = open_;
     s.gloss    = mix(0.70, 0.90, wetness());
-    s.metal    = 0.045;
+    s.metal    = 0.030;
     s.round_   = 420.0;
     // Sheet metal is never flat: it bellies a little between its ribs.
     vec3 belly = gradientNoise(vec2(z * 0.85 + seed * 3.0, y * 1.5));
@@ -982,7 +1019,7 @@ void carNose(vec3 at, vec3 localNormal, uint tint, inout Surface s)
     paint      *= 1.0 - 0.55 * front * stroke(lid, 0.0035, aa);
     s.albedo    = paint;
     s.gloss     = mix(0.70, 0.90, wetness());
-    s.metal     = 0.045;
+    s.metal     = 0.030;
     s.round_    = 420.0;
     weather(at.x * 1.7 + 40.0, at.y, aa, s);
 
@@ -1052,7 +1089,7 @@ float besideCar(vec3 local)
         return 1.0;
     }
     float out_ = smoothstep(0.10, 1.20, abs(local.x));
-    return mix(0.22, 1.0, out_) * mix(1.0, 0.55, smoothstep(0.48, 0.76, local.y) * (1.0 - smoothstep(1.15, 1.27, abs(local.x))));
+    return mix(0.30, 1.0, out_) * mix(1.0, 0.70, smoothstep(0.48, 0.76, local.y) * (1.0 - smoothstep(1.15, 1.27, abs(local.x))));
 }
 
 // What hangs under a car, painted dark once: dust settles on whatever faces up, and is thrown at
@@ -1063,7 +1100,7 @@ void underneath(vec3 local, float upward, vec3 paint, inout Surface s)
     float fine  = valueNoise(local.zy * 31.0 + local.x * 17.0);
     float dust  = saturate(0.30 + 0.45 * upward + 0.35 * smoothstep(0.62, 0.30, local.y) + 0.5 * (cloud - 0.5) + 0.25 * (fine - 0.5));
     s.albedo    = mix(paint * (0.75 + 0.5 * cloud), BRAKE_DUST * 0.80, dust * 0.62);
-    s.albedo   *= mix(1.0, 0.45, smoothstep(0.68, 0.86, valueNoise(local.zy * 6.0 + 9.0)) * (1.0 - upward));
+    s.albedo   *= mix(1.0, 0.60, smoothstep(0.62, 0.86, valueNoise(local.zy * vec2(17.0, 5.0) + 9.0)) * (1.0 - upward));
     s.gloss     = 0.10 + 0.3 * wetness();
     s.round_    = 24.0;
     s.open      = besideCar(local);
@@ -1309,16 +1346,16 @@ Surface railwaySurface(uint material, vec2 uv, vec3 n, vec3 p, vec3 local, vec3 
             break;
         case CAR_CAB: carNose(local, localNormal, tint, s); break;
         case CAR_ROOF: carRoof(local, s); break;
-        case CAR_UNDER: underneath(local, upward, vec3(0.030, 0.029, 0.028), s); break;
-        case BOGIE: underneath(local, upward, vec3(0.062, 0.062, 0.063), s); break;
+        case CAR_UNDER: underneath(local, upward, vec3(0.042, 0.041, 0.040), s); break;
+        case BOGIE: underneath(local, upward, vec3(0.105, 0.106, 0.108), s); break;
         case CAR_CASE:
             // Painted grey, with soot where it breathes.
             underneath(local, upward, vec3(0.088, 0.090, 0.092), s);
-            s.albedo *= 1.0 - 0.45 * smoothstep(0.45, 0.80, valueNoise(vec2(local.z * 1.7, local.y * 6.0)));
+            s.albedo *= 1.0 - 0.30 * smoothstep(0.40, 0.85, valueNoise(vec2(local.z * 13.0, local.y * 2.0)));
             break;
         case SPRING: spring(uv, local, up, s); break;
         case RUBBER:
-            s.albedo = vec3(0.020, 0.020, 0.021) * (0.8 + 0.4 * valueNoise(local.zy * 9.0 + local.x * 5.0));
+            s.albedo = vec3(0.040, 0.040, 0.041) * (0.8 + 0.4 * valueNoise(local.zy * 9.0 + local.x * 5.0));
             s.albedo = mix(s.albedo, BRAKE_DUST * 0.6, 0.25 * upward);
             s.gloss  = 0.35;
             s.round_ = 14.0;
