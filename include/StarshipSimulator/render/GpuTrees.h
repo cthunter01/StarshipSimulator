@@ -29,9 +29,6 @@ struct TreeDraw
     std::uint32_t indexCount    = 0;
     std::int32_t  vertexOffset  = 0;
     bool          leaves        = false;
-    // Of those that cast shadows: how far any part of its trees gets from the middle of their
-    // height, in heights.
-    double reach = 0.0;
 };
 
 /// A run of distant trees (GpuTrees::canopy), each a single square.
@@ -105,7 +102,6 @@ private:
         std::uint32_t firstLeaf   = 0;
         std::uint32_t leafCount   = 0;
         std::int32_t  vertexStart = 0;
-        Vec2d         reach{0.0};  // reachOf the model
     };
     static constexpr std::size_t kModels = kTreeSpeciesCount * kTreeVariants;
     static constexpr std::size_t kRings  = 6;
@@ -128,8 +124,6 @@ private:
     void addDraws(const Models& trees, double seenM, std::vector<TreeDraw>& draws);
     /// Gathers a tile's trees near enough to cast shadows with their models.
     void gatherCasters(const TreeTile& tile, const Vec3d& camera);
-    void addCasting(const TreeDraw& draw, const Vec3d& camera, const Frustum& light,
-                    std::vector<TreeDraw>& draws) const;
 
     TreeLayer                            layer_;
     std::array<ModelRange, kModels>      models_{};

@@ -19,7 +19,6 @@
 #include "StarshipSimulator/core/Frustum.h"
 #include "StarshipSimulator/core/SplitMix64.h"
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
-#include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/leaf_atlas.h"
 #include "StarshipSimulator/core/procgen/tree_kit.h"
@@ -78,29 +77,6 @@ std::uint32_t treesIn(const TreeTile& tile)
 std::size_t modelOf(const TreeInstance& tree)
 {
     return (((tree.packed >> 20U) & 0xFU) * kTreeVariants) + treeVariant(tree.packed);
-}
-
-/// How far a model gets from the middle of its height, in heights, spread as wide as trees grow and
-/// leaning in the wind: the middles of its cards and boughs, and the most they add to that.
-Vec2d reachOf(const TreeModel& model)
-{
-    constexpr double kWind = 0.04;
-    const Vec3d      widest(1.15, 1.0, 1.15);
-    Vec2d            most(0.0);
-    for (const TreeVertex& vertex : model.vertices)
-    {
-        const Vec3d anchor(vertex.anchor);
-        const Vec3d out = Vec3d(vertex.position) - anchor;
-        most.x          = std::max(most.x, glm::length((widest * anchor) - Vec3d(0.0, 0.5, 0.0)));
-        most.y          = std::max(most.y, glm::length(widest * out));
-    }
-    return {most.x + kWind, most.y};
-}
-
-/// How much the cards left at a distance have grown (treeCardGrowth in shaders/include/tree.glsl).
-double cardGrowth(double seenM)
-{
-    return std::pow(std::min(1.12 * treeCardShare(seenM), 1.0), -0.46);
 }
 
 /// Adds a tile's first `count` trees to runs of the canopy: neighbours follow one another in the
@@ -233,7 +209,6 @@ void GpuTrees::uploadModels(SDL_GPUDevice* device)
             range.stemCount        = static_cast<std::uint32_t>(model.stem);
             range.firstLeaf        = range.firstWood + range.woodCount;
             range.leafCount        = static_cast<std::uint32_t>(model.leaves.size());
-            range.reach            = reachOf(model);
             vertices.insert(vertices.end(), model.vertices.begin(), model.vertices.end());
             indices.insert(indices.end(), model.wood.begin(), model.wood.end());
             indices.insert(indices.end(), model.leaves.begin(), model.leaves.end());
@@ -378,17 +353,6 @@ void GpuTrees::gatherCasters(const TreeTile& tile, const Vec3d& camera)
                          .firstDraw = casters_.size()};
     addDraws(casting_, nearest * kShadowCoarser, casters_);
     gathered.endDraw = casters_.size();
-    for (TreeDraw& draw : std::span(casters_).subspan(gathered.firstDraw))
-    {
-        const auto planted  = std::span(upload_).subspan(draw.firstInstance, draw.instanceCount);
-        float      farthest = 0.0F;
-        for (const TreeInstance& tree : planted)
-        {
-            farthest = std::max(farthest, glm::dot(tree.position, tree.position));
-        }
-        const Vec2d& reach = models_.at(modelOf(planted.front())).reach;
-        draw.reach         = reach.x + (cardGrowth(std::sqrt(farthest) * kShadowCoarser) * reach.y);
-    }
     if (gathered.endDraw > gathered.firstDraw)
     {
         castingTiles_.push_back(gathered);
@@ -427,39 +391,6 @@ void GpuTrees::addDraws(const Models& trees, double seenM, std::vector<TreeDraw>
                  std::next(leaves.begin(), static_cast<std::ptrdiff_t>(kinds)));
 }
 
-/// Adds the runs of a draw's trees whose shadows may fall in the light's view. A tile is far wider
-/// than the maps used close by.
-void GpuTrees::addCasting(const TreeDraw& draw, const Vec3d& camera, const Frustum& light,
-                          std::vector<TreeDraw>& draws) const
-{
-    const auto    trees = std::span(upload_).subspan(draw.firstInstance, draw.instanceCount);
-    std::uint32_t run   = 0;  // how many in a row, up to this one
-    for (std::uint32_t i = 0; i <= draw.instanceCount; ++i)
-    {
-        bool casts = false;
-        if (i < draw.instanceCount)
-        {
-            const Vec3d  foot(trees[i].position);
-            const double height = static_cast<double>(trees[i].packed & 0xFFFU) * 0.1;
-            const Vec3d  middle = foot + (0.5 * height * HabitatGeometry::localUp(camera + foot));
-            const Vec3d  half(draw.reach * height);
-            casts = light.intersects(middle - half, middle + half);
-        }
-        if (casts)
-        {
-            ++run;
-        }
-        else if (run > 0)
-        {
-            TreeDraw part      = draw;
-            part.firstInstance = draw.firstInstance + i - run;
-            part.instanceCount = run;
-            draws.push_back(part);
-            run = 0;
-        }
-    }
-}
-
 TreeCasters GpuTrees::selectCasters(const Vec3d& camera, const Frustum& light,
                                     double detailEnd) const
 {
@@ -471,11 +402,9 @@ TreeCasters GpuTrees::selectCasters(const Vec3d& camera, const Frustum& light,
         {
             if (light.intersects(tile.boundsMin, tile.boundsMax))
             {
-                for (const TreeDraw& draw :
-                     std::span(casters_).subspan(tile.firstDraw, tile.endDraw - tile.firstDraw))
-                {
-                    addCasting(draw, camera, light, casters.models);
-                }
+                const std::span<const TreeDraw> draws =
+                    std::span(casters_).subspan(tile.firstDraw, tile.endDraw - tile.firstDraw);
+                casters.models.insert(casters.models.end(), draws.begin(), draws.end());
             }
         }
     }
