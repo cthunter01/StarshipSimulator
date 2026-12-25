@@ -446,8 +446,8 @@ void addFlowers(PlantBuilder& plant, SplitMix64& random, std::uint32_t variant,
                 std::uint32_t detail)
 {
     const bool   fine  = detail == 0;
-    const double fat   = detail == 0 ? 1.0 : 2.0;
     const bool   seeds = variant == 4;
+    const double fat   = detail == 0 ? 1.0 : (seeds ? 1.35 : 2.0);
     const int    stems = seeds ? 5 : (variant == 5 ? 1 : 3);
     for (int s = 0; s < stems; ++s)
     {
@@ -461,7 +461,7 @@ void addFlowers(PlantBuilder& plant, SplitMix64& random, std::uint32_t variant,
                          .lean   = lean,
                          .droop  = droop,
                          .length = length};
-        const double thick = (variant == 5 ? 0.0058 : 0.0036) * fat;
+        const double thick = (variant == 5 ? 0.0058 : (seeds ? 0.0024 : 0.0036)) * fat;
         plant.stem(arc, thick, thick * 0.6, fine ? 4 : 2, fine, cover_material::kStem);
         const Vec3d  top  = arc.at(1.0);
         const Vec3d  axis = arc.tangent(1.0);
@@ -538,9 +538,54 @@ void addFlowers(PlantBuilder& plant, SplitMix64& random, std::uint32_t variant,
     }
 }
 
-/// What grows in the shade: a fern, a clump of big soft leaves, a carpet of small ones.
+/// Young growth at the foot of a tree: shoots standing up from its roots, leafy all the way
+/// (variant 3), or a tangle of canes that arch over and root again (4).
+void addShoots(PlantBuilder& plant, SplitMix64& random, bool arching, std::uint32_t detail)
+{
+    const int    canes  = arching ? 6 : 7;
+    const int    leaves = detail == 0 ? 9 : 6;
+    const double fat    = detail == 0 ? 1.0 : 1.5;
+    for (int i = 0; i < canes; ++i)
+    {
+        const double turn   = (2.0 * kPi * i / canes) + random.uniform(-0.5, 0.5);
+        const double out    = random.uniform(0.01, arching ? 0.10 : 0.14);
+        const double lean   = arching ? random.uniform(0.25, 0.75) : random.uniform(0.02, 0.32);
+        const double droop  = arching ? random.uniform(0.9, 1.9) : random.uniform(0.05, 0.4);
+        const double length = arching ? random.uniform(0.85, 1.35) : random.uniform(0.55, 1.05);
+        const Arc    cane{.foot   = heading(turn) * out,
+                          .angle  = turn,
+                          .lean   = lean,
+                          .droop  = droop,
+                          .length = length};
+        plant.stem(cane, 0.0085 * fat, 0.0035 * fat, detail == 0 ? 4 : 2, false,
+                   cover_material::kStem);
+        const double side = random.uniform(0.0, 2.0 * kPi);
+        for (int k = 0; k < leaves; ++k)
+        {
+            const double t      = 0.16 + (0.84 * (k + random.uniform(0.0, 0.6)) / leaves);
+            const double around = side + (2.399963 * k) + random.uniform(-0.3, 0.3);
+            const double raised = random.uniform(0.55, 1.15);
+            const double bend   = random.uniform(0.3, 1.0);
+            const double size   = random.uniform(0.11, 0.17) * (1.2 - (0.45 * t)) * std::sqrt(fat);
+            plant.leaf({.foot   = cane.at(std::min(t, 1.0)),
+                        .angle  = around,
+                        .lean   = raised,
+                        .droop  = bend,
+                        .length = size},
+                       size * 0.30, detail == 0 ? 3 : 2, cover_material::kFrond, ovalWidth);
+        }
+    }
+}
+
+/// What grows in the shade: a fern, a clump of big soft leaves, a carpet of small ones, and young
+/// growth.
 void addShade(PlantBuilder& plant, SplitMix64& random, std::uint32_t variant, std::uint32_t detail)
 {
+    if (variant >= 3)
+    {
+        addShoots(plant, random, variant == 4, detail);
+        return;
+    }
     if (variant == 0)
     {
         const int fronds = detail == 0 ? 9 : 7;

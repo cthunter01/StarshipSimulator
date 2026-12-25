@@ -263,4 +263,52 @@ TreeLayer plantTrees(const HabitatGeometry& geometry, const TerrainGrid& grid,
     return layer;
 }
 
+void stampTreeFeet(TerrainGrid& grid, const TreeLayer& trees)
+{
+    const double texelM = 2.0 * grid.layout.cellU;  // the cover map has half the heights' detail
+    const auto   wide   = static_cast<std::int64_t>(grid.coverColumns);
+    const auto   high   = static_cast<std::int64_t>(grid.coverRows);
+    for (const TreeTile& tile : trees.tiles)
+    {
+        std::uint32_t count = 0;
+        for (const std::uint32_t n : tile.counts)
+        {
+            count += n;
+        }
+        for (std::uint32_t i = tile.first; i < tile.first + count; ++i)
+        {
+            const TreeInstance& tree    = trees.instances[i];
+            const Vec3d         foot    = tile.origin + Vec3d(tree.position);
+            const double        heightM = 0.1 * static_cast<double>(tree.packed & 0xFFFU);
+            const double        reachM  = 0.9 + (0.11 * heightM);
+            // Where the map is coarser than that, a fainter mark over the nearest texels.
+            const double spanM  = std::max(reachM, 0.9 * texelM);
+            const double depth  = std::min(1.0, reachM / spanM);
+            const Vec2d  cell   = grid.cellAt(foot.z, HabitatGeometry::angleOf(foot)) / 2.0;
+            const double arcM   = 2.0 * grid.layout.cellArcM;
+            const auto   across = static_cast<std::int64_t>(std::ceil(spanM / arcM));
+            const auto   along  = static_cast<std::int64_t>(std::ceil(spanM / texelM));
+            const auto   column = static_cast<std::int64_t>(std::llround(cell.x));
+            const auto   row    = static_cast<std::int64_t>(std::llround(cell.y));
+            for (std::int64_t r = std::max<std::int64_t>(row - along, 0);
+                 r <= std::min(row + along, high - 1); ++r)
+            {
+                for (std::int64_t c = column - across; c <= column + across; ++c)
+                {
+                    const double away = std::hypot((static_cast<double>(c) - cell.x) * arcM,
+                                                   (static_cast<double>(r) - cell.y) * texelM);
+                    const double open =
+                        1.0 - (depth * (1.0 - glm::smoothstep(0.15 * spanM, spanM, away)));
+                    std::uint8_t& mark =
+                        grid.cover[(static_cast<std::size_t>((r * wide) +
+                                                             (((c % wide) + wide) % wide)) *
+                                    4) +
+                                   3];
+                    mark = std::min(mark, static_cast<std::uint8_t>(std::lround(open * 255.0)));
+                }
+            }
+        }
+    }
+}
+
 }  // namespace StarshipSimulator

@@ -81,10 +81,10 @@ void main()
                         valueNoise(grain + 37.0) - 0.5) * (1.3 * close);
     vec3  normal = normalize(ball / crown.zyz * crown.z + bump);
 
-    vec3  albedo = leafAlbedo(species, inTree.y);
     float wet    = habitat.weather.z;
     float open   = crownOpen(ball.y + lumps * 0.8 * close);
-    vec3  color  = albedo * (1.0 - 0.22 * wet) * mix(inBelow, inAbove, normal.y * 0.5 + 0.5) * mix(0.62, 1.30, open);
+    vec3  albedo = leafAlbedo(species, inTree.y) * leafVariety(clamp(0.5 + lumps * close, 0.0, 1.0), open);
+    vec3  color  = albedo * (1.0 - 0.22 * wet) * mix(inBelow, inAbove, normal.y * 0.5 + 0.5) * crownFill(open);
     for (int i = 0; i < 2; ++i)
     {
         vec3  sun    = i == 0 ? inSun0.rgb : inSun1.rgb;
@@ -95,9 +95,9 @@ void main()
         // through them, more of either where the crown faces it.
         float back   = dot(inNear, toward) * 0.5 + 0.5;
         color += sun * reach * (albedo * (1.0 - 0.22 * wet) * mix(0.14, 0.38, back) +
-                                leafThrough(albedo) * mix(0.36, 0.10, back));
+                                leafThrough(albedo) * mix(0.40, 0.14, back));
     }
-    color += inAbove * open * (0.012 + 0.020 * wet);
+    color += inAbove * open * (0.026 + 0.020 * wet);
 
     // Between the clumps of leaves one looks into the dark of the crown.
     color *= 1.0 + 1.1 * lumps * close;

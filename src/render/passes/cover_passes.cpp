@@ -30,6 +30,8 @@ namespace
 /// The breeze blows mostly along the axis, as the clouds drift, and a little round it.
 constexpr Vec2d kWindWay(0.45, 0.893);  // as WIND_WAY in cover_draw.glsl
 
+constexpr double kNever = 1e6;  // m
+
 constexpr std::uint32_t kGroup = 64;  // cover.comp's local size
 
 /// What a draw of the cover reads: the frame and the light, and what has been placed.
@@ -179,9 +181,11 @@ void CoverPass::place(SDL_GPUCommandBuffer* commands, const GpuGroundCover& cove
                                 std::min(cover.settings().density, 1.0),
                                 cover.cover().hasShorePath() ? 1.0 : 0.0)),
             .mesh =
-                Vec4f(Vec4d(recipe.detailEndM[0], recipe.detailEndM[1],
-                            GpuGroundCover::drawSlot(batch.kind, 0, 0),
-                            hasContact(batch.kind) ? GpuGroundCover::contactSlot(batch.kind) : 0U)),
+                // A level that is never drawn begins out of reach.
+            Vec4f(Vec4d(coverDetails(batch.kind) > 1 ? recipe.detailEndM[0] : kNever,
+                        coverDetails(batch.kind) > 2 ? recipe.detailEndM[1] : kNever,
+                        GpuGroundCover::drawSlot(batch.kind, 0, 0),
+                        hasContact(batch.kind) ? GpuGroundCover::contactSlot(batch.kind) : 0U)),
             .wind = Vec4f(Vec4d(kWindWay.x, kWindWay.y, cover.settings().windMS, count))};
         SDL_PushGPUComputeUniformData(commands, 3, &uniforms, sizeof(uniforms));
         SDL_DispatchGPUCompute(pass, (count + kGroup - 1) / kGroup, 1, 1);
@@ -218,7 +222,7 @@ DrawStats CoverPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
         }
         for (std::uint32_t variant = 0; variant < coverRecipe(kind).variants; ++variant)
         {
-            for (std::uint32_t detail = 0; detail < GpuGroundCover::kDetails; ++detail)
+            for (std::uint32_t detail = 0; detail < coverDetails(kind); ++detail)
             {
                 drawSlot(commands, pass, cover, GpuGroundCover::drawSlot(kind, variant, detail),
                          kind, variant, detail);

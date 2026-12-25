@@ -56,13 +56,13 @@ constexpr std::array<CoverRecipe, kCoverKindCount> kRecipes{{
      .reachM     = 110.0,
      .detailEndM = {18.0, 50.0},
      .variants   = 2},
-    // Ferns and broad leaves.
-    {.perM2      = 1.2,
+    // Ferns, broad leaves and young growth.
+    {.perM2      = 8.0,
      .fullOutToM = 22.0,
      .thinPower  = 1.0,
      .reachM     = 75.0,
      .detailEndM = {16.0, 75.0},
-     .variants   = 3},
+     .variants   = 5},
     // Gravel.
     {.perM2      = 230.0,
      .fullOutToM = 3.5,
@@ -135,6 +135,17 @@ bool isStone(CoverKind kind)
            kind == CoverKind::DRIFTWOOD;
 }
 
+std::uint32_t coverDetails(CoverKind kind)
+{
+    const CoverRecipe& recipe = coverRecipe(kind);
+    // How near a stone's meshes change depends on its size.
+    if (isStone(kind) || recipe.detailEndM[1] < recipe.reachM)
+    {
+        return 3;
+    }
+    return recipe.detailEndM[0] < recipe.reachM ? 2 : 1;
+}
+
 double coverStepShare(std::size_t step)
 {
     return std::pow(kStepRatio, static_cast<double>(step));
@@ -180,7 +191,10 @@ double GroundCover::woodsAt(const Vec2d& cell) const
     const auto        high   = static_cast<std::int64_t>(terrain_->coverRows);
     const std::size_t at     = static_cast<std::size_t>(
         (std::clamp<std::int64_t>(row, 0, high - 1) * wide) + (((column % wide) + wide) % wide));
-    return static_cast<double>(terrain_->cover[at * 4]) / 255.0;
+    // Under a lone tree it is much as in a wood (stampTreeFeet).
+    return static_cast<double>(
+               std::max<int>(terrain_->cover[at * 4], 255 - terrain_->cover[(at * 4) + 3])) /
+           255.0;
 }
 
 GroundCover::Facts GroundCover::survey(const CoverTiling& tiling, std::uint32_t round,

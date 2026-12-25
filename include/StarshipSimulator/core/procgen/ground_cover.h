@@ -55,6 +55,9 @@ struct CoverRecipe
 /// Stones of any size, and driftwood: lying on the ground, not growing out of it.
 [[nodiscard]] bool isStone(CoverKind kind);
 
+/// How many of a kind's detail levels are ever drawn: not those that would begin past its reach.
+[[nodiscard]] std::uint32_t coverDetails(CoverKind kind);
+
 struct CoverSettings
 {
     double density = 1.0;  // 0 none .. 1 all of it
@@ -116,7 +119,7 @@ private:
         double        halfHeightM = 0.0;  // how far its ground strays from the centre's height
         float         shoreMin    = 0.0F;
         float         shoreMax    = 0.0F;
-        float         woods       = 0.0F;  // the most wooded part
+        float         woods       = 0.0F;  // the most wooded part, or how near a tree
         std::uint16_t barred      = 0;     // squares nothing may be on
         bool          land        = false;
     };

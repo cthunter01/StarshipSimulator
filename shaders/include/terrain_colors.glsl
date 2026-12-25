@@ -169,6 +169,8 @@ vec3 shoreAlbedo(vec3 land, vec2 uv, float depth)
 // Towns: lawns and gardens instead of fields; cobbled streets and stone-flagged squares.
 // town: from townGround() (town_ground.glsl).
 const vec3 LAWN   = vec3(0.080, 0.130, 0.040);
+// What the drip, the shade and the fallen leaves about a trunk make of the ground's colour.
+const vec3 UNDER_TREE = vec3(0.78, 0.66, 0.60);
 const vec3 COBBLE = vec3(0.150, 0.138, 0.120);
 const vec3 FLAGS  = vec3(0.250, 0.232, 0.205);
 

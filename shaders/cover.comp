@@ -75,8 +75,10 @@ bool placeGrass(CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, inout Cove
     float broad  = valueNoise(spot.uv / 19.0 + 7.0);
     float woods  = smoothstep(0.35, 0.7, spot.cover.r);
     float lush   = 1.0 - smoothstep(3.0, 17.0, spot.shore);
-    float height = mix(0.13, 0.40, 0.55 * clump + 0.45 * middle) * mix(0.85, 1.2, broad) *
-                   mix(1.0, 1.35, lush);
+    Meadow sward = meadowAt(spot.uv, 0.0);
+    // Tussocks and hollows a pace across, under slower swells; poor soil and clover keep it low.
+    float height = mix(0.11, 0.44, 0.55 * smoothstep(0.12, 0.88, clump) + 0.45 * middle) *
+                   mix(0.82, 1.25, broad) * mix(1.0, 1.35, lush) * mix(1.15, 0.72, sward.fine);
     float turf   = smoothstep(0.03, 0.16, -spot.depth);
     float trod   = 0.0;  // by the feet that keep to the path's edge, more or less
     if (spot.shore < 12.0)
@@ -93,8 +95,14 @@ bool placeGrass(CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, inout Cove
     }
     float paving = town.x;
     turf *= smoothstep(0.0, 0.25, paving);
-    float mown = smoothstep(0.2, 0.6, town.z);
-    height     = mix(height, 0.055, mown);
+    // Lawns are mown, but for corners left to grow.
+    float mown = smoothstep(0.2, 0.6, town.z) *
+                 smoothstep(0.40, 0.46, valueNoise(spot.uv / 12.0 + 23.0) + 0.10 * (clump - 0.5));
+    height     = mix(height, mix(0.06, 0.11, middle), mown);
+    // No scythe comes near a trunk; right against it little grows.
+    float foot = treeFoot(spot);
+    height *= 1.0 + 0.55 * smoothstep(0.05, 0.4, foot) - 0.5 * smoothstep(0.75, 1.0, foot);
+    turf *= 1.0 - 0.55 * smoothstep(0.7, 1.0, foot);
     turf *= 1.0 - 0.72 * woods;
     if (pick.x >= turf)
     {
@@ -110,11 +118,21 @@ bool placeGrass(CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, inout Cove
     {
         return false;
     }
-    float dryness  = 0.10 + 0.55 * smoothstep(0.50, 0.9, valueNoise(spot.uv / 7.3 + 19.0));
+    float dryness  = 0.08 + 0.55 * sward.straw + 0.30 * sward.seed * (1.0 - sward.straw);
+    bool  clover   = pick.z < 0.66 * sward.clover * (1.0 - woods) || pick.z > 0.992;
+    // Rain and wind lay the long grass over, a patch one way and the next another.
+    float laid     = 5.0 * valueNoise(spot.uv / 5.7 + 63.0) * PI;
+    float flat_    = smoothstep(0.45, 0.85, valueNoise(spot.uv / 3.3 + 87.0)) * smoothstep(0.14, 0.40, height);
+    if (clover)
+    {
+        height = mix(0.055, 0.15, middle) * mix(1.0, 0.55, max(mown, trod));
+        flat_  = 0.0;
+    }
     far   = smoothstep(14.0, 0.74 * cover.thin.w, spot.distance);
     sheen = far * (1.0 - woods);
     it.foot.w = height;
     it.own.xy = packFour(vec4(trod, lush, mown > 0.5 ? 0.0 : dryness, middle));
+    it.own.zw = packFour(vec4(clover ? 2.0 : sward.fine, sward.seed, flat_ * cos(laid), flat_ * sin(laid)));
     return true;
 }
 
@@ -177,7 +195,7 @@ Growth growthAt(int kind, int variant, CoverSpot spot, vec3 pick)
         // Each kind has its own patches; feet and shade keep them away.
         float here = valueNoise(spot.uv / 5.5 + float(variant) * 17.3) + 0.35 * (valueNoise(spot.uv / 1.4 + float(variant) * 5.1) - 0.5);
         float rare = variant == 4 ? 0.36 : (variant == 1 ? 0.52 : (variant == 5 ? 0.70 : 0.60));
-        g.chance   = smoothstep(rare, rare + 0.22, here) * (variant == 4 ? 0.9 : (variant == 5 ? 0.3 : 0.55));
+        g.chance   = smoothstep(rare, rare + 0.22, here) * (variant == 4 ? 0.55 : (variant == 5 ? 0.3 : 0.55));
         g.chance *= smoothstep(-0.2, 1.0, -beach) * smoothstep(0.35, 1.6, path) * (1.0 - 0.9 * woods);
         const float TALL[6] = float[](0.46, 0.38, 0.48, 0.30, 0.62, 0.86);
         g.height = TALL[variant] * mix(0.75, 1.15, pick.y);
@@ -186,12 +204,18 @@ Growth growthAt(int kind, int variant, CoverSpot spot, vec3 pick)
     else if (kind == KIND_FERNS)
     {
         float patches = smoothstep(0.45, 0.68, valueNoise(spot.uv / 6.0 + float(variant) * 29.0) + 0.2 * (pick.x - 0.5));
-        g.chance = woods * patches * (variant == 0 ? 1.0 : 0.6);
-        g.height = (variant == 0 ? 0.62 : (variant == 1 ? 0.42 : 0.26)) * mix(0.65, 1.2, pick.y);
+        const float SHARE[5] = float[](1.0, 0.6, 0.6, 0.65, 0.55);
+        const float TALL[5]  = float[](0.62, 0.42, 0.26, 0.95, 0.70);
+        // Out in the open they gather about the foot of a tree: most trees, not all.
+        float foot = smoothstep(0.03, 0.40, treeFoot(spot));
+        float kept = smoothstep(0.30, 0.55, valueNoise(spot.uv / 7.0 + 13.0 + float(variant) * 17.0));
+        g.chance = max(0.25 * woods * patches, 0.85 * foot * kept) * SHARE[variant];
+        g.chance *= smoothstep(0.2, 0.8, path) * smoothstep(-0.2, 0.6, -beach);
+        g.height = TALL[variant] * mix(0.55, 1.2, pick.y);
     }
     else if (kind == KIND_LITTER)
     {
-        g.chance = smoothstep(0.30, 0.6, spot.cover.r);
+        g.chance = max(smoothstep(0.30, 0.6, spot.cover.r), 0.8 * smoothstep(0.1, 0.6, treeFoot(spot)));
         g.height = mix(0.035, 0.075, pick.y);
     }
     return g;

@@ -64,4 +64,8 @@ struct TreeSettings
 [[nodiscard]] TreeLayer plantTrees(const HabitatGeometry& geometry, const TerrainGrid& grid,
                                    const TreeSettings& settings);
 
+/// Marks the feet of trees in the land cover's fourth channel: 255 on open ground, down to 0 at a
+/// trunk. What grows and lies under a tree, and the shade about its foot, follow from it.
+void stampTreeFeet(TerrainGrid& grid, const TreeLayer& trees);
+
 }  // namespace StarshipSimulator

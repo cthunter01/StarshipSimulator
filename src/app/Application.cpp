@@ -345,6 +345,7 @@ GeneratedWorld generateWorld(const HabitatSpec& spec, const ClimateSpec& climate
         world.trees =
             std::make_shared<TreeLayer>(plantTrees(*world.geometry, *world.terrain, trees));
         addStandingTrees(*world.trees, world.settlements);
+        stampTreeFeet(*world.terrain, *world.trees);
         world.settlementMeshes = buildSettlementMeshes(world.settlements);
         world.track            = buildTrackMeshes(world.tramLines);
         world.clouds           = makeHabitatClouds(*world.geometry, climate);

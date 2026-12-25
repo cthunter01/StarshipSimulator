@@ -2,6 +2,7 @@
 // mountainsides, and the stony shore, gravel path and puddles round a drawn lake. Include
 // habitat.glsl, landscape.glsl, noise.glsl and terrain_colors.glsl first.
 #include "stone_color.glsl"
+#include "meadow.glsl"
 
 // What a piece of ground is made of, for lighting.
 struct Ground
@@ -314,20 +315,16 @@ float aslant(vec2 uv)
     return max(sqrt(abs(dx.x * dy.y - dx.y * dy.x)), 0.22 * length(fwidth(uv)));
 }
 
-// What grows in a meadow, stand by stand: tall grass gone to seed, clover, damp dark tufts, thin
-// dry patches. Returns the colour to multiply by; relief: how the stands' tops lean the light.
-vec3 meadowStands(vec2 uv, float footprint, out vec2 relief)
+// The unevenness of a meadow's top, stand by stand: how much lighter or darker (to multiply by).
+// relief: how the stands lean the light.
+float meadowStands(vec2 uv, float footprint, out vec2 relief)
 {
-    vec3  wide  = gradientNoise(uv / 3.7 + 1.7);
-    vec3  close = gradientNoise(uv / 1.45 + 9.1);
     float a     = detail(footprint, 3.6);
     float b     = detail(footprint, 1.4);
-    relief      = 0.34 / 3.7 * a * wide.yz + 0.17 / 1.45 * b * close.yz;
-    float tall  = a * wide.x + 0.55 * b * close.x;                                 // about -1 .. 1
-    float kind  = a * gradientNoise(uv.yx / vec2(5.3, 4.1) + 23.0).x;              // seed heads or clover
-    vec3  tint  = mix(vec3(1.0), vec3(1.20, 1.05, 1.02), smoothstep(0.08, 0.42, kind));
-    tint        = mix(tint, vec3(0.80, 0.92, 0.92), smoothstep(0.08, 0.42, -kind));
-    return tint * (1.0 + 0.40 * tall);
+    vec3  wide  = a > 0.0 ? gradientNoise(uv / 3.7 + 1.7) * a : vec3(0.0);
+    vec3  close = b > 0.0 ? gradientNoise(uv / 1.45 + 9.1) * b : vec3(0.0);
+    relief      = 0.34 / 3.7 * wide.yz + 0.17 / 1.45 * close.yz;
+    return 1.0 + 0.34 * (wide.x + 0.55 * close.x);
 }
 
 Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetness, float shore,
@@ -347,8 +344,10 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     vec3 grass = mix(GRASS, DRY, smoothstep(0.35, 0.8, 0.6 * broad + 0.4 * middling));
     grass      = mix(grass, DAMP, smoothstep(0.5, 0.95, wetness) * (0.4 + 0.5 * middling));
     grass *= 0.86 + 0.28 * small;
-    vec2 stands;
-    grass *= meadowStands(uv, aslant(uv), stands);
+    float  seen  = aslant(uv);
+    Meadow sward = meadowAt(uv, seen);
+    vec2   stands;
+    grass = meadowColor(grass, sward) * meadowStands(uv, seen, stands);
 
     // Fields on the gentle land, gently out of true with the grid they were measured on.
     vec2  warp   = landRunsRound() ? vec2(fbm3(p / 700.0), fbm3(p / 700.0 + 7.3))
@@ -359,6 +358,7 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     vec3  crop   = farmColor(field.x, field.y);
     crop *= 0.90 + 0.20 * landNoise(uv, p, 17.0);
     crop *= 0.94 + 0.12 * small;
+    crop = field.x < 0.66 ? meadowColor(crop, sward) : crop;  // pasture, hay, clover
     if (field.x > 0.66)
     {
         float across = ploughed > 0.5 ? warped.x : warped.y;
@@ -422,6 +422,14 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
         ground.slope += turf * (0.13 / 0.62 * clump.yz + fine * 0.035 / 0.21 * tuft.yz);
         ground.albedo *= 1.0 + turf * 0.42 * clump.x + fine * 0.40 * tuft.x;
         ground.shade   = 1.0 - turf * 0.16 * (1.0 - clump.x) ;
+        // Close by, where the tufts stand thick, one looks between them at old thatch in the shade.
+        float thatch  = detail(footprint, 0.055) * (1.0 - forest);
+        if (thatch > 0.0)
+        {
+            float litter  = valueNoise(uv * vec2(38.0, 131.0)) + valueNoise(uv.yx * vec2(29.0, 117.0) + 9.0);
+            ground.albedo = mix(ground.albedo, ground.albedo * vec3(0.95, 0.76, 0.72) * (0.55 + 0.45 * litter), thatch);
+            ground.shade *= 1.0 - 0.52 * thatch;
+        }
     }
     return ground;
 }

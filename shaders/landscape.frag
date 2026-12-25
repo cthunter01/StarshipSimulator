@@ -96,6 +96,7 @@ void main()
     if (onFloor && cover.b > 0.0)
     {
         town   = townGround(profile.x, theta, uv.y, planDx, planDy);
+        town.z *= gardenEnd(shore);
         if (shore > 0.5)
         {
             ground.albedo = townAlbedo(ground.albedo, uv, town, metres);
@@ -106,6 +107,10 @@ void main()
             ground.gloss  = mix(ground.gloss, 0.75 * habitat.weather.z, paved);
         }
     }
+    // About the foot of a tree: worn and brown, and shaded by the trunk itself.
+    float foot = smoothstep(0.0, 0.9, 1.0 - cover.a);
+    ground.albedo *= mix(vec3(1.0), UNDER_TREE, foot);
+    ground.shade *= 1.0 - 0.35 * foot;
     // The small-scale relief leans the normal. Along the profile: the way uv.y grows.
     vec3 alongUp = radial * tangent.y + vec3(0.0, 0.0, tangent.x);
     vec3 fine    = normalize(n - ground.slope.x * around - ground.slope.y * alongUp);

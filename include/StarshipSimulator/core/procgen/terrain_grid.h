@@ -46,7 +46,8 @@ struct TerrainGrid
     std::vector<std::uint16_t> heights;  // rows x columns, row-major
 
     // Land cover at half resolution (coverRows x coverColumns, RGBA8): woods, wetness (meadows
-    // beside water), and two spare channels.
+    // beside water), towns (stampSettlements), and the feet of trees (stampTreeFeet: 255 where
+    // there are none).
     std::uint32_t             coverColumns = 0;
     std::uint32_t             coverRows    = 0;
     std::vector<std::uint8_t> cover;
