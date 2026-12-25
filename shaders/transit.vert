@@ -24,7 +24,8 @@ layout(location = 5) out vec3 outLocal;
 layout(location = 6) flat out vec3 outEye;  // the camera in the mesh's own frame
 layout(location = 7) out vec3 outLocalNormal;
 
-const uint CAR_FAR = 46u;  // transit_material::kCarFar
+// transit_material::kCarFar, kLooseStone, kFastening
+const uint CAR_FAR = 46u, LOOSE_STONE = 53u, FASTENING = 54u;
 
 vec3 rotate(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
@@ -38,6 +39,16 @@ void main()
         float scale = length(vec3(frame.viewProjection[0][1], frame.viewProjection[1][1], frame.viewProjection[2][1]));
         float pixel = 2.0 * distance / (scale * frame.viewport.y);
         local.xy *= max(1.0, 1.15 * pixel / 2.7);
+    }
+    // Loose stones and the clips on the sleepers sink into what they lie on before they are left out
+    // (kLooseStonesM, kFasteningsM in GpuTransit.cpp), so none of them pops.
+    if (inMaterial == LOOSE_STONE)
+    {
+        local.y -= 0.055 * smoothstep(9.0, 15.0, distance);
+    }
+    else if (inMaterial == FASTENING)
+    {
+        local.y -= 0.050 * smoothstep(17.0, 24.0, distance);
     }
     vec3 relative     = inOffset + rotate(inRotation, local);
     outNormal         = rotate(inRotation, inNormal);

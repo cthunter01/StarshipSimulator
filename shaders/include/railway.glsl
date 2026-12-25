@@ -1,5 +1,7 @@
 // A drawn railway's surfaces: its track, masonry, steel, stations and trains (transit.frag).
-// Include frame, habitat, noise and lit first. Lengths are metres; colours are linear albedos.
+// Include frame, habitat, landscape, noise, shadow, sky_glass and lit first, and declare heightMap,
+// profileMap, arcMap, coverMap, shoreMap and stoneMap (the crushed stone's relief) before it.
+// Lengths are metres; colours are linear albedos.
 
 // Must match StarshipSimulator::transit_material, from kStones on.
 const uint STONES = 9u, SLEEPER = 10u, TRACK_BED = 11u, TRACK_FAR = 12u, RAIL_HEAD = 13u,
@@ -10,12 +12,17 @@ const uint PAVING = 24u, PLASTER = 25u, BOARDS = 26u, TIMBER = 27u, SLATES = 28u
 const uint CAR_SHELL = 40u, CAR_CAB = 41u, CAR_ROOF = 42u, CAR_UNDER = 43u, CAR_WHEEL = 44u,
            CAR_KIT = 45u, CAR_FAR = 46u, PANTOGRAPH = 47u, IN_WALL = 48u, IN_TRIM = 49u,
            IN_FLOOR = 50u, IN_SEAT = 51u, IN_LAMP = 52u;
+const uint LOOSE_STONE = 53u, FASTENING = 54u, NUMBER_PLATE = 55u;
 
 // Bits of a train car's tint; must match GpuTransit.cpp. Above bit 8: a number of its own.
 const uint CAR_WHITE_LAMPS = 4u, CAR_RED_LAMPS = 8u, CAR_DRIVING = 16u;
 
 const float SLEEPER_STEP = 0.65;  // kSleeperStepM
 const float LAMP_STEP    = 14.0;  // kPlatformLampM
+const float RAIL_LENGTH  = 18.2;  // kRailSleepers of them
+// Must match track_details.h.
+const float STONE_TILE = 1.6, STONE_RELIEF = 0.050, STONE_PIXELS = 1024.0;
+const float BED_HALF = 1.30, BED_TOE = 2.02;
 
 // What a surface is, before the light falls on it.
 struct Surface
@@ -26,7 +33,15 @@ struct Surface
     float metal;   // how much of its mirror is there face on
     float round_;  // how sharp the sun's glint is (a power)
     vec3  glow;    // light of its own
+    float open;    // how much of the light from all round gets to it
+    float sunny;   // and of the sun's
 };
+
+// The track's own surfaces, which the trains stand over.
+bool isTrack(uint material)
+{
+    return (material >= STONES && material <= RAIL_SIDE) || material == LOOSE_STONE || material == FASTENING;
+}
 
 float saturate(float x) { return clamp(x, 0.0, 1.0); }
 
@@ -197,85 +212,233 @@ void coping(vec2 uv, float upward, inout Surface s)
 
 // ---- The track ---------------------------------------------------------------------------------
 
-// The stones' colour by how far from the middle: rust from the brakes beside the rails, oil down
-// the middle.
+// The stones' colour by how far from the middle: brake dust and rust beside the rails, oil down the
+// middle, clean stone out on the shoulders.
 vec3 ballastColour(float across)
 {
-    float x    = abs(across);
-    vec3  c    = mix(vec3(0.150, 0.140, 0.128), vec3(0.110, 0.080, 0.058), exp(-pow((x - 0.55) / 0.28, 2.0)));
-    return mix(c, vec3(0.085, 0.074, 0.064), 0.55 * exp(-pow(x / 0.20, 2.0)));
+    float x = abs(across);
+    vec3  c = mix(vec3(0.162, 0.155, 0.146), vec3(0.118, 0.090, 0.068), 0.85 * exp(-pow((x - 0.52) / 0.24, 2.0)));
+    c       = mix(c, vec3(0.092, 0.080, 0.068), 0.65 * exp(-pow(x / 0.22, 2.0)));
+    return c;
 }
 
-void ballast(vec2 uv, vec3 up, inout Surface s)
+// One broken stone's colour by its number: granite, mostly grey, a few rusty, a few nearly black.
+vec3 brokenStone(float number)
 {
-    float aa   = max(length(fwidth(uv)), 1e-4);
-    float near = 1.0 - smoothstep(0.012, 0.050, aa);
-    vec3  c    = ballastColour(uv.y) * (0.75 + 0.5 * fbm2(uv * 3.0));
-    if (near > 0.0)
+    float light = fract(number * 7.31);
+    vec3  c     = vec3(0.62 + 0.72 * light);
+    c           = mix(c, vec3(1.10, 0.92, 0.72) * (0.55 + 0.55 * light), step(0.86, number));
+    return mix(c, vec3(0.50, 0.53, 0.58), step(number, 0.12));
+}
+
+// Where the ballast has thinned out: soil between the last stones.
+const vec3 TRACKSIDE_SOIL = vec3(0.105, 0.088, 0.062);
+
+// Crushed stone from its relief: near the eye the line of sight is followed down between the stones
+// (parallax), each lies in the shade of its neighbours, and all of it fades into its own average.
+// `along` and `across` are the ways uv runs, `rel` the point from the camera.
+void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
+{
+    vec2  dx    = dFdx(uv);
+    vec2  dy    = dFdy(uv);
+    vec3  px    = dFdx(rel);
+    vec3  py    = dFdy(rel);
+    float turn  = sign(dx.x * dy.y - dx.y * dy.x);
+    vec3  along = normalize((px * dy.y - py * dx.y) * turn);
+    vec3  over_ = normalize((py * dx.x - px * dy.x) * turn);
+    float minor = min(length(dx), length(dy));  // a pixel's smaller extent (m)
+    vec3  view  = normalize(rel);
+
+    // The relief repeats, so every sleeper's bay starts somewhere else in it. The joins lie under
+    // the sleepers, and beyond their ends they wander.
+    float wander = smoothstep(0.90, 1.05, abs(uv.y)) * 0.30 * (valueNoise(vec2(uv.y * 11.0, 3.0)) - 0.5);
+    float bay    = floor((uv.x + wander) / SLEEPER_STEP);
+    vec2  at     = uv / STONE_TILE + vec2(hash12(vec2(bay, 1.0)), hash12(vec2(bay, 2.0)));
+    vec2  gx     = dx / STONE_TILE;
+    vec2  gy     = dy / STONE_TILE;
+
+    float deep  = 1.0 - smoothstep(0.004, 0.011, minor);
+    float level = max(log2(minor / STONE_TILE * STONE_PIXELS), 0.0);
+    float steep = max(-dot(view, s.normal), 0.16);
+    if (deep > 0.0)
     {
-        // Broken stones about 5 cm across: the nearest of a scatter of points, each a flat tilted
-        // its own way, with dark between them.
-        vec2  g     = uv / 0.052;
-        vec2  cell  = floor(g);
-        float first = 9.0, second = 9.0;
-        vec2  which = vec2(0.0);
-        for (int y = -1; y <= 1; ++y)
+        const int STEPS = 10;
+        vec2  fall  = vec2(dot(view, along), dot(view, over_)) / steep * (STONE_RELIEF / STONE_TILE * deep / float(STEPS));
+        float layer = 1.0;
+        float is    = textureLod(stoneMap, at, level).b;
+        float was   = is;
+        for (int k = 0; k < STEPS && is < layer; ++k)
         {
-            for (int x = -1; x <= 1; ++x)
-            {
-                vec2  at = cell + vec2(x, y);
-                vec2  o  = vec2(hash12(at), hash12(at + 41.7));
-                float d  = length(at + 0.15 + 0.7 * o - g);
-                if (d < first)
-                {
-                    second = first;
-                    first  = d;
-                    which  = at;
-                }
-                else
-                {
-                    second = min(second, d);
-                }
-            }
+            was    = is;
+            at    += fall;
+            layer -= 1.0 / float(STEPS);
+            is     = textureLod(stoneMap, at, level).b;
         }
-        float gap  = smoothstep(0.0, 0.22, second - first);
-        float tone = hash12(which + 7.3);
-        vec3  lean = vec3(hash12(which + 1.1), hash12(which + 2.2), hash12(which + 3.3)) - 0.5;
-        c         *= mix(1.0, (0.55 + 0.9 * tone) * mix(0.30, 1.12, gap) * 1.12, near);
-        s.normal   = normalize(s.normal + lean * (0.9 * near));
+        // Between the last two layers, where the line of sight meets the stone.
+        float under = is - layer;
+        float above = layer + 1.0 / float(STEPS) - was;
+        at         -= fall * (layer < 1.0 ? under / max(under + above, 1e-3) : 0.0);
     }
-    s.albedo = c * mix(1.0, 0.62, wetness());
-    s.gloss  = 0.22 * wetness();
+    vec4  stone  = textureGrad(stoneMap, at, gx, gy);
+    float height = stone.b;
+    vec2  lean   = stone.rg * 2.0 - 1.0;
+    vec3  normal = normalize(along * lean.x + over_ * lean.y + s.normal * sqrt(max(1.0 - dot(lean, lean), 0.05)));
+
+    // How finely one stone can still be told from the next.
+    float apart  = 1.0 - smoothstep(0.010, 0.035, minor);
+    float number = fract(stone.a + hash12(vec2(bay, 5.0)));
+    vec3  c      = ballastColour(uv.y) * mix(vec3(0.97), brokenStone(number), apart);
+    // Grain on their faces, and the dust that lies on whatever faces up.
+    float grain  = 1.0 - smoothstep(0.0008, 0.0030, minor);
+    c           *= 1.0 + grain * (0.55 * (valueNoise(at * STONE_TILE * 420.0) - 0.5) + 0.35 * (valueNoise(at * STONE_TILE * 150.0) - 0.5));
+    float dusty  = saturate(dot(normal, s.normal)) * smoothstep(0.35, 0.95, height);
+    c            = mix(c, vec3(0.170, 0.150, 0.125), 0.22 * dusty * (1.0 - smoothstep(1.0, 1.7, abs(uv.y))));
+    // Patches tipped at different times, and streaks where water has run or oil has dripped.
+    c           *= 0.78 + 0.44 * fbm2(uv * vec2(0.9, 1.7));
+    // Out at the toe the stones thin out into the soil.
+    float toe    = smoothstep(BED_TOE - 0.45, BED_TOE + 0.30, abs(uv.y) + 0.35 * (fbm2(uv * 3.1) - 0.5));
+    c            = mix(c, TRACKSIDE_SOIL * (0.7 + 0.6 * fbm2(uv * 9.0)), toe * mix(0.6, 1.0 - smoothstep(0.35, 0.65, height), apart));
+
+    s.normal = normalize(mix(s.normal, normal, mix(0.55, 1.0, apart)));
+    s.open   = mix(0.72, 0.14 + 0.86 * smoothstep(0.10, 0.86, height), apart);
+    if (deep > 0.0)
+    {
+        // The sun, looked for over the neighbours' heads.
+        vec3  sun_ = beamDirection(p, int(shadow.params.y + 0.5));
+        vec3  way  = vec3(dot(sun_, along), dot(sun_, over_), max(dot(sun_, s.normal), 0.12));
+        vec2  rise = way.xy / way.z * (STONE_RELIEF / STONE_TILE);
+        float over = 0.0;
+        for (int k = 1; k <= 3; ++k)
+        {
+            float up = 0.17 * float(k);
+            over     = max(over, textureLod(stoneMap, at + rise * up, level).b - height - up);
+        }
+        s.sunny = 1.0 - deep * smoothstep(0.0, 0.14, over);
+    }
+    else
+    {
+        s.sunny = mix(0.80, 1.0, 0.0);
+    }
+    s.sunny  = mix(0.80, s.sunny, max(deep, 0.0));
+    s.albedo = c * mix(1.0, 0.58, wetness());
+    s.gloss  = 0.30 * wetness();
+    s.round_ = 30.0;
+}
+
+// A stone lying loose on the rest: uv.x its number, uv.y how far above the bed.
+void looseStone(vec2 uv, vec3 local, inout Surface s)
+{
+    vec3 c   = ballastColour(local.x) * brokenStone(uv.x);
+    c       *= 0.80 + 0.40 * valueNoise(local.xz * 130.0 + local.y * 90.0);
+    s.albedo = c * mix(1.0, 0.58, wetness());
+    s.open   = 0.30 + 0.70 * smoothstep(-0.012, 0.024, uv.y);
+    s.gloss  = 0.30 * wetness();
     s.round_ = 30.0;
 }
 
 vec3 sleeperColour(float number)
 {
-    return vec3(0.225, 0.215, 0.198) * (0.82 + 0.3 * hash12(vec2(number, 1.0)));
+    return vec3(0.205, 0.197, 0.182) * (0.82 + 0.3 * hash12(vec2(number, 1.0)));
 }
 
-void sleeper(vec2 uv, vec3 local, inout Surface s)
+// A concrete sleeper: uv.x along it and uv.y over it, both from its middle.
+void sleeper(vec2 uv, float number, inout Surface s)
 {
-    vec3 c   = sleeperColour(floor(dot(local, vec3(1.7, 1.3, 1.9)))) * (0.8 + 0.4 * fbm2(local.xz * 9.0 + local.y));
-    s.albedo = c * mix(1.0, 0.62, wetness());
-    s.gloss  = 0.35 * wetness();
-    s.round_ = 40.0;
+    float minor = min(length(dFdx(uv)), length(dFdy(uv)));
+    float x     = abs(uv.x);
+    vec3  c     = sleeperColour(number);
+    vec2  at    = uv + vec2(number * 3.7, 0.0);
+    c          *= 0.80 + 0.40 * fbm2(at * vec2(7.0, 11.0));
+    // The stone in it shows where the skin has weathered away, with little holes between.
+    float fine  = 1.0 - smoothstep(0.0012, 0.0045, minor);
+    if (fine > 0.0)
+    {
+        float grit = valueNoise(at * 310.0);
+        float hole = smoothstep(0.80, 0.90, valueNoise(at * 170.0 + 9.0));
+        c         *= 1.0 + fine * (0.45 * (grit - 0.5) - 0.55 * hole);
+        s.normal   = normalize(s.normal + fine * 0.10 * (vec3(grit, valueNoise(at * 310.0 + 40.0), 0.5) - 0.5));
+    }
+    // Rust from the plates runs over it, brake dust lies beside the rails and oil in the middle.
+    float seat = exp(-pow(max(x - 0.5, 0.5 - x) / 0.13, 2.0));
+    float run  = 0.45 + 0.75 * valueNoise(vec2(uv.x * 38.0 + number, uv.y * 6.0));
+    c          = mix(c, vec3(0.100, 0.062, 0.038), saturate(0.72 * seat * run));
+    c          = mix(c, vec3(0.060, 0.050, 0.042), 0.50 * exp(-x * x / 0.035) * fbm2(at * 9.0) * 1.6);
+    // Its sides are in the dirt, and green on some where the water stands.
+    float down = smoothstep(0.10, 0.17, abs(uv.y));
+    c          = mix(c, vec3(0.085, 0.074, 0.060), 0.65 * down);
+    c          = mix(c, vec3(0.060, 0.068, 0.030), 0.5 * smoothstep(0.62, 0.80, fbm2(at * vec2(2.0, 5.0) + 3.0)) * smoothstep(0.6, 0.9, x));
+    s.open     = 1.0 - 0.55 * smoothstep(0.11, 0.20, abs(uv.y));
+    s.albedo   = c * mix(1.0, 0.62, wetness());
+    s.gloss    = 0.35 * wetness();
+    s.round_   = 40.0;
+}
+
+// How much of a rail's length near u is a joint: the gap between two lengths, a few millimetres.
+float railGap(float u, float aa)
+{
+    float from = u - 0.5 * SLEEPER_STEP;
+    return stroke((fract(from / RAIL_LENGTH + 0.5) - 0.5) * RAIL_LENGTH, 0.004, aa);
+}
+
+// The top of a rail: uv.y across it, outward from its middle. The wheels keep a band of it bright;
+// to either side it is the brown of old steel.
+void railHead(vec2 uv, vec3 along, inout Surface s)
+{
+    float aa    = max(length(fwidth(uv.yy)), 5e-4);
+    float edge  = 0.0025 * (valueNoise(vec2(uv.x * 2.3, 1.0)) - 0.5) + 0.0015 * (valueNoise(vec2(uv.x * 37.0, 2.0)) - 0.5);
+    float band  = smoothstep(-0.021 - aa, -0.017 + aa, uv.y + edge) * (1.0 - smoothstep(0.013 - aa, 0.018 + aa, uv.y + edge));
+    // Seen from farther off than its width can be, it is all one brightness.
+    band        = mix(band, 0.52, saturate(aa / 0.030 - 0.5));
+    vec3  old   = vec3(0.080, 0.058, 0.045) * (0.75 + 0.5 * valueNoise(uv * vec2(9.0, 300.0)));
+    // Fine scratches along it, and here and there where a wheel has slipped.
+    float fine  = 1.0 - smoothstep(0.0006, 0.0025, aa);
+    float line  = valueNoise(vec2(uv.x * 3.0, uv.y * 1400.0)) - 0.5;
+    s.normal    = normalize(s.normal + cross(along, s.normal) * (0.07 * line * fine * band));
+    s.albedo    = mix(old, vec3(0.115, 0.113, 0.110) * (1.0 + 0.5 * line * fine), band);
+    s.gloss     = mix(0.25 + 0.4 * wetness(), 1.0, band);
+    s.metal     = mix(0.04, 0.50, band);
+    s.round_    = mix(20.0, 160.0, band);
+    float gap   = railGap(uv.x, max(fwidth(uv.x), 5e-4));
+    s.albedo   *= 1.0 - 0.95 * gap;
+    s.gloss    *= 1.0 - gap;
+    s.open      = 1.0 - 0.9 * gap;
+}
+
+// Its sides: rust, dark under the head, and dust on the foot. uv.y the height from the rail head.
+void railSide(vec2 uv, inout Surface s)
+{
+    vec3  c     = mix(vec3(0.066, 0.041, 0.028), vec3(0.098, 0.060, 0.038), valueNoise(uv * vec2(1.7, 45.0)));
+    float flake = valueNoise(uv * vec2(90.0, 160.0));
+    float minor = min(length(dFdx(uv)), length(dFdy(uv)));
+    c          *= 1.0 + 0.5 * (flake - 0.5) * (1.0 - smoothstep(0.002, 0.008, minor));
+    c           = mix(c, vec3(0.120, 0.098, 0.078), 0.55 * smoothstep(-0.115, -0.138, uv.y));
+    c          *= 0.80 + 0.4 * valueNoise(vec2(uv.x * 0.8, 4.0));
+    s.open      = mix(0.45, 1.0, smoothstep(0.0, 0.04, abs(uv.y + 0.062)));
+    float gap   = railGap(uv.x, max(fwidth(uv.x), 5e-4));
+    s.albedo    = c * (1.0 - 0.9 * gap);
+    s.gloss     = 0.12 + 0.4 * wetness();
+    s.round_    = 24.0;
+}
+
+// The spring clips, screws and plates on the sleepers, and the plates that join two rails.
+void fastening(vec3 local, inout Surface s)
+{
+    float n  = valueNoise(local.xz * 95.0 + local.y * 60.0);
+    s.albedo = mix(vec3(0.060, 0.040, 0.028), vec3(0.120, 0.078, 0.050), n);
+    s.gloss  = 0.30 + 0.3 * wetness();
+    s.metal  = 0.10;
+    s.round_ = 24.0;
 }
 
 // The track drawn on its bed, for when its sleepers are a few pixels apart or less.
 void trackBed(vec2 uv, inout Surface s)
 {
     vec2  aa    = max(fwidth(uv), vec2(1e-3));
-    float x     = abs(uv.y);
-    vec3  c     = ballastColour(uv.y) * (0.75 + 0.5 * fbm2(uv * 3.0));
-    float under = strokes(uv.x, SLEEPER_STEP, 0.12, aa.x) * stroke(uv.y, 0.94, aa.y);
-    c           = mix(c, sleeperColour(floor(uv.x / SLEEPER_STEP + 0.5)), under * 0.92);
-    float web   = stroke(x - 0.5, 0.058, aa.y);
-    float head  = stroke(x - 0.5, 0.034, aa.y);
-    c           = mix(c, vec3(0.050, 0.030, 0.020), web);
-    s.albedo    = mix(c * mix(1.0, 0.62, wetness()), vec3(0.16), head);
-    s.gloss     = mix(0.25 * wetness(), 1.0, head);
-    s.metal     = 0.55 * head;
+    vec3  c     = ballastColour(uv.y) * 0.97 * (0.78 + 0.44 * fbm2(uv * vec2(0.9, 1.7)));
+    float under = strokes(uv.x, SLEEPER_STEP, 0.10, aa.x) * stroke(uv.y, 0.94, aa.y);
+    c           = mix(c * 0.75, sleeperColour(floor(uv.x / SLEEPER_STEP + 0.5)), under * 0.92);
+    s.albedo    = c * mix(1.0, 0.60, wetness());
+    s.gloss     = 0.25 * wetness();
     s.round_    = 60.0;
 }
 
@@ -287,13 +450,6 @@ void trackFar(vec2 uv, inout Surface s)
     s.gloss        = 0.3 * wetness();
     s.metal        = 0.02;
     s.round_       = 20.0;
-}
-
-void railSide(vec2 uv, inout Surface s)
-{
-    s.albedo = mix(vec3(0.060, 0.034, 0.021), vec3(0.095, 0.052, 0.030), valueNoise(uv * vec2(1.5, 40.0)));
-    s.gloss  = 0.4 * wetness();
-    s.round_ = 30.0;
 }
 
 // ---- Trains ------------------------------------------------------------------------------------
@@ -681,23 +837,25 @@ void clockFace(vec2 uv, inout Surface s)
 }
 
 // Everything above, by material. `local` is where on its mesh the point is and `eye` where the
-// camera is in the mesh's frame; `outside` is what a window on a car's far side would show.
+// camera is in the mesh's frame; `rel` is p from the camera; `outside` is what a window on a car's far side would show.
 Surface railwaySurface(uint material, vec2 uv, vec3 n, vec3 p, vec3 local, vec3 localNormal, vec3 eye,
-                       uint tint, vec3 outside)
+                       uint tint, vec3 rel, vec3 outside)
 {
-    Surface s = Surface(vec3(0.2), n, 0.0, 0.03, 30.0, vec3(0.0));
+    Surface s = Surface(vec3(0.2), n, 0.0, 0.03, 30.0, vec3(0.0), 1.0, 1.0);
     vec3    up = localUp(p);
     float   upward = smoothstep(0.55, 0.85, dot(n, up));
     float   night  = lightsOn();
     float   wet    = wetness();
     switch (material)
     {
-        case STONES: ballast(uv, up, s); break;
-        case SLEEPER: sleeper(uv, local, s); break;
+        case STONES: ballast(uv, rel, p, s); break;
+        case LOOSE_STONE: looseStone(uv, local, s); break;
+        case FASTENING: fastening(local, s); break;
+        case SLEEPER: sleeper(uv, float(tint >> 8u), s); break;
         case TRACK_BED: trackBed(uv, s); break;
         case TRACK_FAR: trackFar(uv, s); break;
         case RAIL_HEAD:
-            s = Surface(vec3(0.14), n, 1.0, 0.55, 80.0, vec3(0.0));
+            railHead(uv, normalize(dFdx(rel) * dFdy(uv.y) - dFdy(rel) * dFdx(uv.y)), s);
             break;
         case RAIL_SIDE: railSide(uv, s); break;
         case MASONRY: masonry(uv, up, p, s); break;

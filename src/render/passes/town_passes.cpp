@@ -271,6 +271,15 @@ DrawStats TransitPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* p
     SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
     SDL_PushGPUVertexUniformData(commands, 0, view.frame, sizeof(gpu::FrameUniforms));
     bindLighting(commands, pass, landscape, view);
+    // What the trains' windows mirror, and the crushed stone under them.
+    const std::array<SDL_GPUTextureSamplerBinding, 3> more{{
+        {.texture = landscape.cover(), .sampler = landscape.surfaceSampler()},
+        {.texture = landscape.shore(), .sampler = landscape.surfaceSampler()},
+        {.texture = transit.stones(), .sampler = transit.stoneSampler()},
+    }};
+    SDL_BindGPUFragmentSamplers(pass, 5, more.data(), static_cast<Uint32>(more.size()));
+    SDL_GPUBuffer* shades = transit.shades();
+    SDL_BindGPUFragmentStorageBuffers(pass, 0, &shades, 1);
     for (const TransitDraw& d : transit.draws())
     {
         SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex,

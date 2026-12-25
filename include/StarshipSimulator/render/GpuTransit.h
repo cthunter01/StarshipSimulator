@@ -24,6 +24,17 @@ struct TransitInstance
 };
 static_assert(sizeof(TransitInstance) == 32);
 
+/// A car of a train near the camera, for the track under it to stand in its shade (32 bytes); must
+/// match shaders/include/railway.glsl. The first entry of the list holds their number in `count`.
+struct TransitShade
+{
+    Vec3f position{0.0F};  // on the rail head under its middle, relative to the camera
+    float count = 0.0F;
+    Vec3f forward{0.0F};
+    float halfLengthM = 0.0F;
+};
+static_assert(sizeof(TransitShade) == 32);
+
 /// One instanced draw: a stretch of track, or all the trams.
 struct TransitDraw
 {
@@ -56,7 +67,12 @@ public:
     [[nodiscard]] SDL_GPUBuffer*               vertices() const { return vertices_.get(); }
     [[nodiscard]] SDL_GPUBuffer*               indices() const { return indices_.get(); }
     [[nodiscard]] SDL_GPUBuffer*               instances() const { return instances_.get(); }
-    [[nodiscard]] std::size_t                  chunkCount() const { return chunks_.size(); }
+    /// Of cars near the camera (TransitShade), for the fragment shader.
+    [[nodiscard]] SDL_GPUBuffer* shades() const { return shades_.get(); }
+    /// The crushed stone's relief; a single pixel where no railway is drawn.
+    [[nodiscard]] SDL_GPUTexture* stones() const { return stones_.get(); }
+    [[nodiscard]] SDL_GPUSampler* stoneSampler() const { return stoneSampler_.get(); }
+    [[nodiscard]] std::size_t     chunkCount() const { return chunks_.size(); }
 
 private:
     struct Chunk
@@ -70,12 +86,17 @@ private:
         std::uint32_t firstIndex   = 0;
         std::uint32_t indexCount   = 0;
         std::int32_t  vertexOffset = 0;
+
+        std::vector<TrackSpot> sleepers;  // relative to the origin
     };
 
     /// Adds one draw of a mesh for `count` instances already staged from `first` on.
     static void draw(std::vector<TransitDraw>& into, const Chunk& mesh, std::uint32_t first,
                      std::uint32_t count = 1);
-    void        addTrainCar(const Tram& car, const Vec3d& camera, const Frustum& frustum);
+    /// The sleepers of the chunks near the camera, with the loose stones and the fastenings round
+    /// the nearest.
+    void addSleepers(const Vec3d& camera, const Frustum& frustum);
+    void addTrainCar(const Tram& car, const Vec3d& camera, const Frustum& frustum);
 
     GpuBuffer                    vertices_;
     GpuBuffer                    indices_;
@@ -88,7 +109,17 @@ private:
     Chunk                        farCar_;
     Chunk                        insideDriving_;
     Chunk                        insideCoach_;
+    Chunk                        sleeper_;
+    Chunk                        farSleeper_;
+    Chunk                        fastenings_;
+    Chunk                        railJoint_;
+    std::vector<Chunk>           cribStones_;
+    std::vector<Chunk>           shoulderStones_;
+    GpuTexture                   stones_;
+    GpuSampler                   stoneSampler_;
     DynamicBuffer                instances_;
+    DynamicBuffer                shades_;
+    std::vector<TransitShade>    nearCars_;
     std::vector<TransitInstance> staging_;
     std::vector<TransitDraw>     draws_;
     std::vector<TransitDraw>     shadowDraws_;

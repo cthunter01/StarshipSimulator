@@ -56,6 +56,7 @@ add_library(StarshipSimulator_core STATIC
     procgen/rail_station.cpp
     procgen/railway.cpp
     procgen/railway_mesh.cpp
+    procgen/track_details.cpp
     procgen/settlements.cpp
     procgen/town_mesh.cpp
     procgen/town_mesh_writer.cpp
@@ -90,7 +91,7 @@ set_source_files_properties(
     habitat/HabitatGeometry.cpp habitat/Landscape.cpp habitat/MeridianProfile.cpp
     procgen/birds.cpp procgen/clouds.cpp procgen/SimplexNoise.cpp procgen/hill_town.cpp procgen/people.cpp procgen/settlements.cpp procgen/terrain_grid.cpp procgen/town_mesh.cpp
     procgen/TerrainLod.cpp
-    procgen/railway.cpp procgen/railway_mesh.cpp
+    procgen/railway.cpp procgen/railway_mesh.cpp procgen/track_details.cpp
     procgen/transit.cpp
     procgen/field_pattern.cpp
     procgen/leaf_atlas.cpp

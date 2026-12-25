@@ -147,11 +147,11 @@ struct Tram
     bool        lift    = false;  // a lift's cabin, going up and down: forward is round the axis
 
     // A car of a train on a drawn railway stands on two bogies, each on the track where it is.
-    CarKind       kind  = CarKind::TRAM;
-    std::uint32_t train = 0;      // which of the line's trains
-    std::uint32_t car   = 0;      // from the front
-    bool          last  = false;  // the driving car at the back: `forward` is its cab's way,
-                                  // against the way it is going, and its lamps are red
+    CarKind              kind  = CarKind::TRAM;
+    std::uint32_t        train = 0;      // which of the line's trains
+    std::uint32_t        car   = 0;      // from the front
+    bool                 last  = false;  // the driving car at the back: `forward` is its cab's way,
+                                         // against the way it is going, and its lamps are red
     std::array<Vec3d, 2> bogies{Vec3d(0.0), Vec3d(0.0)};  // on the rail head: front, back
     std::array<Vec3d, 2> bogiesForward{Vec3d(0.0, 0.0, 1.0), Vec3d(0.0, 0.0, 1.0)};
 };
@@ -185,19 +185,35 @@ void addTramStops(std::vector<TramLine>& lines, const Settlements& settlements);
 /// Where a tram is when it has travelled `alongM` down a line (on a loop, as far round as that is).
 [[nodiscard]] TrackPoint pointAlong(const TramLine& line, double alongM);
 
+/// A sleeper of a drawn railway's track: where one goes, and what lies round it (track_details.h).
+struct TrackSpot
+{
+    enum Lies : std::uint32_t
+    {
+        STONES    = 1,  // between it and the next
+        SHOULDERS = 2,  // and heaped at its ends, down to the ground
+        JOINT     = 4,  // the rails are joined between it and the next
+    };
+    Vec3f position{0.0F};      // the middle of the track at the rail head, from the chunk's origin
+    std::uint32_t number = 0;  // along the line
+    Vec4f         rotation{0.0F, 0.0F, 0.0F, 1.0F};  // quaternion (x, y, z, w)
+    std::uint32_t lies = 0;
+};
+
 /// The track's mesh, in chunks: rails, sleepers, ballast, and piers where it crosses water. Each
 /// chunk's vertices are relative to its own origin. A drawn railway has the same stretch several
 /// times over, in less detail for farther away; each is drawn between two distances from its
 /// centre.
 struct TrackChunk
 {
-    Vec3d   origin{0.0};
-    CpuMesh mesh;
-    Vec3d   centre{0.0};  // of its bounding sphere, relative to the origin
-    double  radius = 0.0;
-    double  nearM  = 0.0;
-    double  farM   = 2500.0;
-    bool    wires  = false;  // drawn by the wire pass, and throws no shadow
+    Vec3d                  origin{0.0};
+    CpuMesh                mesh;
+    Vec3d                  centre{0.0};  // of its bounding sphere, relative to the origin
+    double                 radius = 0.0;
+    double                 nearM  = 0.0;
+    double                 farM   = 2500.0;
+    bool                   wires  = false;  // drawn by the wire pass, and throws no shadow
+    std::vector<TrackSpot> sleepers;        // drawn apart from the mesh, a mesh for all of them
 };
 
 [[nodiscard]] std::vector<TrackChunk> buildTrackMeshes(const std::vector<TramLine>& lines);
@@ -273,6 +289,11 @@ inline constexpr std::uint32_t kInsideTrim  = 49;
 inline constexpr std::uint32_t kInsideFloor = 50;
 inline constexpr std::uint32_t kInsideSeat  = 51;
 inline constexpr std::uint32_t kInsideLamp  = 52;
+// The track near the eye (track_details.h).
+inline constexpr std::uint32_t kLooseStone = 53;  // uv: its own number, its height above the bed
+inline constexpr std::uint32_t kFastening  = 54;  // plates, clips and bolts
+inline constexpr std::uint32_t kNumberPlate =
+    55;  // on a mast: uv.x ten times its number and 0 to 9 across, v 0 to 1 up
 }  // namespace transit_material
 
 }  // namespace StarshipSimulator
