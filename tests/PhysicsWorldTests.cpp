@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -317,6 +318,38 @@ TEST(PhysicsWorld, PushedCrateSlidesAndSettles)
     EXPECT_GT(state.position.z, 0.1);  // it slid along the push
     EXPECT_FALSE(state.awake);         // and went back to sleep
     EXPECT_NEAR(std::hypot(state.position.x, state.position.y), kRadius, 0.02);
+}
+
+TEST(PhysicsWorld, PropsGoBackToWhereTheyWere)
+{
+    TestWorld         world;
+    const Quatd       upright = floorOrientation(floorPoint(0.0));
+    const std::size_t crate   = world.physics.addProp(
+        {.kind = PropKind::CRATE, .position = floorPoint(0.0), .orientation = upright});
+    const std::size_t ball = world.physics.addProp(
+        {.kind = PropKind::BALL, .position = floorPoint(5.0), .orientation = upright},
+        Vec3d(0.0, 2.0, 0.0));
+    const std::vector<PropState> before(world.physics.props().begin(), world.physics.props().end());
+    world.physics.push(crate, Vec3d(0.0, 60.0, 0.0), floorPoint(0.3));
+    const auto run = [&] {
+        for (int i = 0; i < 60; ++i)
+        {
+            world.physics.step(kStep, floorPoint(0.0));
+        }
+        return world.physics.props()[ball].position;
+    };
+    const Vec3d landed = run();
+    EXPECT_GT(glm::distance(world.physics.props()[crate].position, before[crate].position), 0.05);
+    for (const std::size_t index : {crate, ball})
+    {
+        world.physics.placeProp(index, before[index].position, before[index].orientation,
+                                before[index].velocity);
+        EXPECT_EQ(world.physics.props()[index].position, before[index].position);
+    }
+    // The ball flies the same way again; the crate stays where it was put.
+    EXPECT_NEAR(glm::distance(run(), landed), 0.0, 0.01);
+    EXPECT_NEAR(glm::distance(world.physics.props()[crate].position, before[crate].position), 0.0,
+                0.01);
 }
 
 TEST(PhysicsWorld, RaysHitPropsAndTheGround)

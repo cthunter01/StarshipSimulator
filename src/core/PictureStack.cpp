@@ -1,0 +1,111 @@
+#include "StarshipSimulator/core/PictureStack.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <stdexcept>
+#include <vector>
+
+namespace StarshipSimulator
+{
+
+namespace
+{
+
+constexpr std::size_t kChannels      = 3;  // of light
+constexpr std::size_t kBytesPerPixel = 4;
+
+float toLight(int byte)
+{
+    const double value = byte / 255.0;
+    return static_cast<float>(value <= 0.04045 ? value / 12.92
+                                               : std::pow((value + 0.055) / 1.055, 2.4));
+}
+
+const std::array<float, 256>& lightOfByte()
+{
+    static const std::array<float, 256> kLight = [] {
+        std::array<float, 256> table{};
+        for (std::size_t i = 0; i < table.size(); ++i)
+        {
+            table.at(i) = toLight(static_cast<int>(i));
+        }
+        return table;
+    }();
+    return kLight;
+}
+
+/// The byte whose light is nearest (as the eye sees it) to each step of light.
+constexpr std::size_t kSteps = 1U << 16U;
+
+const std::vector<std::uint8_t>& byteOfLight()
+{
+    static const std::vector<std::uint8_t> kBytes = [] {
+        std::vector<std::uint8_t> table(kSteps);
+        for (std::size_t i = 0; i < kSteps; ++i)
+        {
+            const double light = static_cast<double>(i) / static_cast<double>(kSteps - 1);
+            const double value =
+                light <= 0.0031308 ? 12.92 * light : (1.055 * std::pow(light, 1.0 / 2.4)) - 0.055;
+            table[i] = static_cast<std::uint8_t>(std::lround(value * 255.0));
+        }
+        return table;
+    }();
+    return kBytes;
+}
+
+}  // namespace
+
+void PictureStack::add(std::span<const std::uint8_t> pixels, std::uint32_t width,
+                       std::uint32_t height)
+{
+    const std::size_t count = static_cast<std::size_t>(width) * height;
+    if (pixels.size() < count * kBytesPerPixel)
+    {
+        throw std::invalid_argument("PictureStack::add: fewer pixels than the picture's size");
+    }
+    if (width != width_ || height != height_ || count_ == 0)
+    {
+        light_.assign(count * kChannels, 0.0F);
+        width_  = width;
+        height_ = height;
+        count_  = 0;
+    }
+    const std::array<float, 256>& light = lightOfByte();
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        for (std::size_t c = 0; c < kChannels; ++c)
+        {
+            light_[(i * kChannels) + c] += light[pixels[(i * kBytesPerPixel) + c]];
+        }
+    }
+    ++count_;
+}
+
+void PictureStack::clear()
+{
+    *this = PictureStack();
+}
+
+std::vector<std::uint8_t> PictureStack::average() const
+{
+    const std::size_t                count = static_cast<std::size_t>(width_) * height_;
+    const std::vector<std::uint8_t>& bytes = byteOfLight();
+    const float scale = static_cast<float>(kSteps - 1) / static_cast<float>(std::max(count_, 1));
+    std::vector<std::uint8_t> pixels(count * kBytesPerPixel, 255);
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        for (std::size_t c = 0; c < kChannels; ++c)
+        {
+            const float step = std::clamp((light_[(i * kChannels) + c] * scale) + 0.5F, 0.0F,
+                                          static_cast<float>(kSteps - 1));
+            pixels[(i * kBytesPerPixel) + c] = bytes[static_cast<std::size_t>(step)];
+        }
+    }
+    return pixels;
+}
+
+}  // namespace StarshipSimulator

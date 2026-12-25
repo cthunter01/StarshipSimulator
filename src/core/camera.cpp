@@ -26,8 +26,11 @@ Mat4d viewRotation(const Quatd& orientation)
 
 Mat4d cameraRelativeViewProjection(const Camera& camera, double aspect)
 {
-    return reverseZInfinitePerspective(camera.verticalFovRadians, aspect, camera.nearPlaneMeters) *
-           viewRotation(camera.orientation);
+    Mat4d lens =
+        reverseZInfinitePerspective(camera.verticalFovRadians, aspect, camera.nearPlaneMeters);
+    lens[2][0] = -camera.lensShift.x;  // times z over -z: a shift the same at every distance
+    lens[2][1] = -camera.lensShift.y;
+    return lens * viewRotation(camera.orientation);
 }
 
 Vec3f cameraRelative(const Vec3d& world, const Vec3d& cameraPosition)
