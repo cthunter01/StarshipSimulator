@@ -5,8 +5,8 @@
 // instances of each (StarshipSimulator::GroundCover).
 //
 // For cover.comp, which places it all. Define UNIFORM_SET as 2 and include frame.glsl,
-// habitat.glsl, landscape.glsl, no_pixels.glsl, noise.glsl, clouds.glsl and cover_instance.glsl
-// first.
+// habitat.glsl, landscape.glsl, no_pixels.glsl, noise.glsl, clouds.glsl, rock.glsl and
+// cover_instance.glsl first.
 
 // Must match StarshipSimulator::gpu::CoverUniforms.
 layout(std140, set = UNIFORM_SET, binding = 3) uniform Cover
@@ -93,7 +93,7 @@ struct CoverSpot
     float shore;     // to the nearest shore (m), negative in the water
     vec4  cover;     // the land-cover map
     float distance;  // from the camera (m)
-    bool  barred;    // a railway or a yard: nothing may be here
+    bool  barred;    // a railway, a yard or the face of a rock: nothing may be here
 };
 
 float heightTexel(ivec2 cell)
@@ -155,9 +155,26 @@ CoverSpot coverSpot(vec4 tile, vec2 at)
     spot.cover = textureLod(coverMap, map, 0.0);
     spot.shore = textureLod(shoreMap, map, 0.0).r * SHORE_REACH;
 
+    // The shore's stones and its path lie low: up a bank it is as if the water were farther off.
+    spot.shore += -spot.depth > 1.05 ? 14.0 : 0.0;
+
+    // On bare rock things grow on the ledges only, which stand out from the height field.
+    bool  onFace = false;
+    float steep  = length(slope);
+    float bare   = steep > 0.5 ? rockBare(steep, spot.p) : 0.0;
+    if (bare > 0.0 && spot.distance < ROCK_SHAPED_M)
+    {
+        vec3      q     = vec3(spot.uv, spot.height);
+        RockBlock block = rockShape(q, steep);
+        vec2      out_  = -slope / steep * block.stands * bare * rockShaped(spot.distance);
+        spot.relative += spot.round * out_.x + spot.along * out_.y;
+        spot.normal = normalize(mix(spot.normal, spot.up, bare * block.tread));
+        onFace      = bare > 0.35 && block.tread < 0.55;
+    }
+
     ivec2 square = ivec2(clamp(within / cover.tile.xy, 0.0, 0.999) * 4.0);
     int   bits   = int(tile.w + 0.5);
-    spot.barred  = ((bits >> (square.y * 4 + square.x)) & 1) != 0;
+    spot.barred  = ((bits >> (square.y * 4 + square.x)) & 1) != 0 || onFace;
     return spot;
 }
 

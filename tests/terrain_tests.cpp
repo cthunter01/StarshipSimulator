@@ -295,6 +295,58 @@ TEST(TerrainLod, MorphBandsGrowWithDistance)
     }
 }
 
+TEST(TerrainLod, RockCloseByIsDrawnFinerAndCoversItsLeafExactly)
+{
+    // A flat floor with one crag in it: only the ground round the crag is drawn finer than the
+    // grid, and its patches still cover the land without gaps or overlaps.
+    HabitatSpec spec;
+    spec.radiusM = 400.0;
+    spec.lengthM = 3000.0;
+    const HabitatGeometry geometry(spec);
+    TerrainGrid           grid = sampleTerrain(geometry, 2.0);
+    const std::uint32_t   crag = (grid.layout.columns / 2) + 40;
+    for (std::uint32_t row = 0; row < grid.layout.rows(); ++row)
+    {
+        for (std::uint32_t column = 0; column < grid.layout.columns; ++column)
+        {
+            const bool up = row / 8 == 60 && column >= crag && column < crag + 6;
+            grid.setHeight(column, row, up ? 9.0 : 1.0);
+        }
+    }
+    const TerrainLod lod(grid, geometry, 200.0);
+    const double     theta = grid.layout.theta(crag);
+    Camera           camera;
+    camera.position = Vec3d((spec.radiusM - 5.0) * std::cos(theta),
+                            (spec.radiusM - 5.0) * std::sin(theta), grid.profile[486].x);
+    LookRig look(HabitatGeometry::localUp(camera.position), Vec3d(0.0, 0.0, 1.0));
+    look.setAngles(0.0, degreesToRadians(-40.0));
+    camera.orientation = look.orientation();
+    const auto patches =
+        lod.select(camera.position, Frustum(cameraRelativeViewProjection(camera, 1.6)));
+
+    std::vector<int> covered(static_cast<std::size_t>(grid.layout.columns) * grid.layout.rows(), 0);
+    std::uint32_t    finest = 0;
+    for (const TerrainPatch& patch : patches)
+    {
+        finest = std::max(finest, patch.finer);
+        EXPECT_TRUE(patch.finer == 0 || (patch.level == 0 && patch.fineRangeM > 0.0));
+        const std::uint32_t cells = grid.layout.nodeCells(patch.level) >> patch.finer;
+        for (std::uint32_t r = patch.row; r < patch.row + cells; ++r)
+        {
+            for (std::uint32_t c = patch.column; c < patch.column + cells; ++c)
+            {
+                ++covered.at((static_cast<std::size_t>(r) * grid.layout.columns) + c);
+            }
+        }
+    }
+    EXPECT_EQ(finest, 3U);
+    EXPECT_EQ(*std::ranges::max_element(covered), 1);
+    // The leaf that holds the crag's foot is whole.
+    EXPECT_EQ(covered.at((std::size_t{486} * grid.layout.columns) + crag), 1);
+    EXPECT_LT(lod.fineRange(3), lod.fineRange(2));
+    EXPECT_LT(lod.fineRange(1), lod.morphs().front().start + 1e-9);
+}
+
 // ---- Trees
 // ----------------------------------------------------------------------------------------
 

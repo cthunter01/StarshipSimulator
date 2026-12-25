@@ -2200,10 +2200,12 @@ private:
                 const std::size_t i = (static_cast<std::size_t>(y) * map.width) + x;
                 const Vec2d       p = map.origin + Vec2d(x, y) + 0.5;
                 const auto        d = static_cast<double>(nearest[i]);
-                const double      built =
-                    std::max({1.0 - glm::smoothstep(0.95, 1.15, reach(p)),
-                              1.0 - glm::smoothstep(0.35 * kBuiltReachM, 0.85 * kBuiltReachM, d),
-                              static_cast<double>(tended[i]), kMeadowMark * meadow(p)});
+                // Mown and gardened round the paving and wherever someone tends it; the rest of the
+                // town's land is meadow, long grass and what rock comes through it.
+                const double within = 1.0 - glm::smoothstep(0.95, 1.15, reach(p));
+                const double built  = std::max(
+                    {1.0 - glm::smoothstep(0.20 * kBuiltReachM, 0.55 * kBuiltReachM, d),
+                     static_cast<double>(tended[i]), kMeadowMark * std::max(within, meadow(p))});
                 map.texels[(i * 4) + 0] = toByte((d + kRange) / (2.0 * kRange));
                 map.texels[(i * 4) + 1] = style[i];
                 map.texels[(i * 4) + 2] = toByte(built);

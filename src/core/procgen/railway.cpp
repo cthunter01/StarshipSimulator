@@ -15,6 +15,7 @@
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/math.h"
+#include "StarshipSimulator/core/procgen/SimplexNoise.h"
 #include "StarshipSimulator/core/procgen/settlements.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/transit.h"
@@ -41,7 +42,11 @@ constexpr double kBankSlope      = 1.55;  // metres out for each metre up or dow
 constexpr double kCutSlope       = 1.15;  // cuttings stand steeper than banks ...
 constexpr double kRockFromM      = 4.0;   // ... and are down to the rock this far out,
 constexpr double kRockSlope      = 0.45;  // which stands steeper still
-constexpr double kVergeM         = 4.5;   // the woods stand back this far from the earthworks
+
+constexpr double kVergeM = 4.5;  // the woods stand back this far from the earthworks
+
+// Where there is no room for a bank between the line and a river: a crag (RiverCrag).
+constexpr std::uint64_t kCragSeed = 0x5EA0F0C4A6ULL;
 
 // Bridges.
 constexpr double kViaductFromM   = 40.0;  // water wider than this is crossed on arches
@@ -1075,6 +1080,91 @@ double earthwork(double natural, double formation, double run)
     return std::clamp(natural, formation - (out / kBankSlope), formation + soil + rock);
 }
 
+/// Where a river runs too close under the line for a bank to lie at its own slope, the line was
+/// laid on a shelf blasted from the rock the river had already cut into: the ground falls to the
+/// water as a crag instead. Its foot stands in the shallows, stepping out into the river as
+/// buttresses and drawing back as gullies between them.
+class RiverCrag
+{
+public:
+    explicit RiverCrag(std::uint64_t seed) : noise_(seed) { }
+
+    /// The crag's height, `run` metres out from the level strip at a place `shore` metres from the
+    /// water's edge (negative in the water), or nothing where a bank has room enough. at: the place
+    /// on the band's plan, in metres.
+    [[nodiscard]] std::optional<double> heightAt(double formation, double run, double shore,
+                                                 const Vec2d& at) const
+    {
+        const double drop = formation - kWaterLevelM;
+        const double bank = kBankSlope * drop;
+        const double room = run + shore;  // from the level strip to the water's edge
+        if (drop < kLeastDropM || room > bank)
+        {
+            return std::nullopt;
+        }
+        const double broad = noise_.sample(Vec3d(at / kButtressM, 0.0));
+        const double small = noise_.sample(Vec3d(at / kKnobM, 7.3));
+        const double foot =
+            std::max(room + kFootM, 1.2 * drop / kSteepest) + (0.9 * broad) + (0.45 * small);
+        // 0 where a bank would do, 1 where the rock is needed: the one runs over into the other.
+        const double tight = 1.0 - glm::smoothstep(0.62, 1.0, room / bank);
+        const double reach = std::lerp(bank, std::max(foot, drop / kSteepest), tight);
+        const double out   = std::max(run, 0.0) / reach;
+        if (out >= 1.0)
+        {
+            return kWaterLevelM - ((out - 1.0) * reach * kFootSlope);
+        }
+        // Steepest half way down; rounded off at the brow, and easing out onto fallen stone.
+        const double fall = out - (0.42 * tight * std::sin(2.0 * kPi * out) / (2.0 * kPi));
+        return formation - (drop * fall);
+    }
+
+private:
+    static constexpr double kLeastDropM = 1.2;  // lower than this, a bank's foot just gets wet
+    static constexpr double kFootM      = 0.4;  // how far the foot stands out in the water
+    static constexpr double kSteepest   = 2.6;  // metres down for each metre out, at the most
+    static constexpr double kFootSlope  = 0.9;  // metres down for each metre out, under water
+    static constexpr double kButtressM  = 6.5;
+    static constexpr double kKnobM      = 2.6;
+
+    SimplexNoise noise_;
+};
+
+/// The distance to the nearest water's edge at a place on the grid (m), from its own shore map.
+double shoreAt(const TerrainGrid& grid, const Vec2d& cell)
+{
+    // The map has a quarter of the points, each in the middle of four.
+    const double x  = (0.5 * (cell.x + 0.5)) - 0.5;
+    const double y  = std::clamp((0.5 * (cell.y + 0.5)) - 0.5, 0.0, grid.coverRows - 1.0);
+    const double fx = x - std::floor(x);
+    const auto   y0 = static_cast<std::uint32_t>(y);
+    const auto   y1 = std::min(y0 + 1, grid.coverRows - 1);
+    const auto   x0 =
+        static_cast<std::uint32_t>(std::floor(x) + grid.coverColumns) % grid.coverColumns;
+    const auto x1    = (x0 + 1) % grid.coverColumns;
+    const auto texel = [&](std::uint32_t c, std::uint32_t r) {
+        return static_cast<double>(
+            grid.shore[(static_cast<std::size_t>(r) * grid.coverColumns) + c]);
+    };
+    const double low  = std::lerp(texel(x0, y0), texel(x1, y0), fx);
+    const double high = std::lerp(texel(x0, y1), texel(x1, y1), fx);
+    return std::lerp(low, high, y - y0) / 32767.0 * kShoreMapReachM;
+}
+
+/// Whether a river's middle lies between two places on the grid.
+bool acrossWater(const TerrainGrid& grid, const Vec2d& from, const Vec2d& to)
+{
+    Vec2d way         = to - from;
+    way.x             = std::remainder(way.x, static_cast<double>(grid.layout.columns));
+    const int steps   = static_cast<int>(std::ceil(glm::length(way)));
+    double    deepest = 0.0;  // how far out in the water the way between them leads
+    for (int k = 1; k < steps; ++k)
+    {
+        deepest = std::min(deepest, shoreAt(grid, from + (way * (static_cast<double>(k) / steps))));
+    }
+    return deepest < -0.2 && deepest < shoreAt(grid, to) - 0.4;
+}
+
 }  // namespace
 
 void gradeForRailway(TerrainGrid& grid, const TramLine& line)
@@ -1108,6 +1198,7 @@ void gradeForRailway(TerrainGrid& grid, const TramLine& line)
         double        woods  = 1.0;  // how much of them is left
     };
     std::vector<Change> changes;
+    const RiverCrag     crag(kCragSeed);
     for (std::size_t i = 0; i + 1 < line.track.size(); i += 2)
     {
         const TrackPoint& point = line.track[i];
@@ -1143,14 +1234,30 @@ void gradeForRailway(TerrainGrid& grid, const TramLine& line)
                 const Shelf  shelf  = shelfAt(line, alongM, on.side);
                 const double raised = on.distance > kRaisedFromM ? shelf.raiseM : 0.0;
                 // Round the end of a bank, under the first span of a bridge, there is no level
-                // strip: the bank comes straight down in a cone.
-                const bool beyond =
-                    nearestSegment(line, p, reach, false).distance < on.distance - 0.05;
-                const double run    = on.distance - (beyond ? 0.0 : shelf.widthM + spare);
-                double       height = earthwork(natural, formation + raised, run);
+                // strip: it narrows to nothing, and the bank comes down in a cone.
+                const double nearest = nearestSegment(line, p, reach, false).distance;
+                const double past    = std::sqrt(std::max(
+                    0.0, (on.distance * on.distance) - (nearest * nearest)));  // along the bridge
+                const double narrow  = 1.0 - glm::smoothstep(0.3, 5.5, past);
+                const double run     = on.distance - ((shelf.widthM + spare) * narrow);
+                double       height  = earthwork(natural, formation + raised, run);
                 if (natural < kWaterLevelM)
                 {
                     height = natural;  // nothing is tipped into the lake
+                }
+                const Vec2d  here(static_cast<double>(at), static_cast<double>(r));
+                const double shore = shoreAt(grid, here);
+                if (const auto rock = crag.heightAt(formation + raised, run, shore, p);
+                    rock && natural < formation + raised)
+                {
+                    height = std::max(natural, *rock);
+                }
+                // What is tipped on one bank of a river does not come out on the other.
+                const Vec3d& track = (on.t < 0.5 ? a : b).position;
+                if (height > natural &&
+                    acrossWater(grid, grid.cellAt(track.z, HabitatGeometry::angleOf(track)), here))
+                {
+                    height = natural;
                 }
                 // The woods stand back from the track and from its cuttings, thinning out toward
                 // them rather than ending at a line.

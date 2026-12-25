@@ -277,6 +277,30 @@ local_hour = 20.8
 weather = "fair"
 visit_s = 4.0
 
+[[bookmarks]]
+name = "river_cut"
+caption = "In the shallows among the bulrushes, where the line runs along the crag over the river."
+along_m = -156.0
+across_m = -2.4
+heading_deg = 10.0
+pitch_deg = 1.0
+fov_deg = 62.0
+local_hour = 9.0
+weather = "fair"
+visit_s = 288.6
+
+[[bookmarks]]
+name = "far_bank"
+caption = "The same crag from across the water. The railway is on a shelf cut in it."
+along_m = -128.0
+across_m = -6.0
+heading_deg = 25.0
+pitch_deg = 6.0
+fov_deg = 60.0
+local_hour = 9.0
+weather = "fair"
+visit_s = 287.0
+
 # The crossing on the J key.
 [journey]
 from = "shore"

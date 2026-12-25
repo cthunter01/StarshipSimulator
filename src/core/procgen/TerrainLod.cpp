@@ -1,6 +1,7 @@
 #include "StarshipSimulator/core/procgen/TerrainLod.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -21,6 +22,12 @@ namespace
 
 constexpr double kMorphFraction = 0.35;  // the outer part of each level's band where it morphs
 constexpr double kUnlimited     = 1.0e30;
+
+// Rock. shaders/include/rock.glsl draws none on ground less steep than this (rise over run).
+constexpr double                       kRockSteepness = 0.5;
+constexpr std::uint32_t                kFinest        = 3;  // halvings: 6 cm quads on a 0.5 m grid
+constexpr double                       kFineReach     = 150.0;   // in quads of that size
+constexpr std::array<std::uint32_t, 4> kFineStart{0, 0, 4, 20};  // of each halving's boxes
 
 double distanceSquaredToBox(const Vec3d& p, const Vec3d& boxMin, const Vec3d& boxMax)
 {
@@ -133,6 +140,10 @@ TerrainLod::TerrainLod(const TerrainGrid& grid, const HabitatGeometry& geometry,
             node.boxMax           = leaf.boxMax;
             node.hidden           = leaf.hidden;
             node.water            = leaf.water;
+            if (!node.hidden)
+            {
+                addRocks(grid, node, x, y);
+            }
         }
     }
 
@@ -171,6 +182,104 @@ const TerrainLod::Node& TerrainLod::node(std::uint32_t level, std::uint32_t x,
     return nodes_[level][(static_cast<std::size_t>(y) * nodesAcross_[level]) + x];
 }
 
+double TerrainLod::fineRange(std::uint32_t finer) const
+{
+    const double quadM =
+        std::max(layout_.cellArcM, layout_.cellU) / static_cast<double>(1U << finer);
+    // Never so far that the grid's own quads have begun to morph into the coarser ones.
+    const double most =
+        ranges_[0] * (1.0 - kMorphFraction) / static_cast<double>(1U << (finer - 1));
+    return std::min(kFineReach * quadM, most);
+}
+
+/// Notes the bounds of a leaf's finer patches, if there is ground in it steep enough for bare rock.
+/// Its edges count, so that where it borders on a leaf without rock nothing stands out from either.
+void TerrainLod::addRocks(const TerrainGrid& grid, Node& node, std::uint32_t x, std::uint32_t y)
+{
+    const std::uint32_t quads    = layout_.nodeQuads;
+    const std::uint32_t columns  = layout_.columns;
+    const std::uint32_t rows     = layout_.rows();
+    double              steepest = 0.0;
+    for (std::uint32_t row = y * quads; row <= (y + 1) * quads; ++row)
+    {
+        const std::uint32_t below = row > 0 ? row - 1 : 0;
+        const std::uint32_t above = std::min(row + 1, rows - 1);
+        for (std::uint32_t column = x * quads; column <= (x + 1) * quads; ++column)
+        {
+            const std::uint32_t at = column % columns;
+            const double        a  = grid.height((at + 1) % columns, row) -
+                                     grid.height((at + columns - 1) % columns, row);
+            const double        b  = grid.height(at, above) - grid.height(at, below);
+            steepest =
+                std::max(steepest, std::hypot(a / layout_.cellArcM, b / layout_.cellU) / 2.0);
+        }
+    }
+    if (steepest < kRockSteepness)
+    {
+        return;
+    }
+    node.rock = static_cast<std::uint32_t>(rocks_.size()) + 1;
+    for (std::uint32_t finer = 1; finer <= kFinest; ++finer)
+    {
+        const std::uint32_t across = 1U << finer;
+        const std::uint32_t cells  = quads >> finer;
+        for (std::uint32_t j = 0; j < across; ++j)
+        {
+            for (std::uint32_t i = 0; i < across; ++i)
+            {
+                Box box{.boxMin = Vec3d(std::numeric_limits<double>::max()),
+                        .boxMax = Vec3d(std::numeric_limits<double>::lowest())};
+                for (std::uint32_t r = 0; r <= cells; ++r)
+                {
+                    const std::uint32_t row = (y * quads) + (j * cells) + r;
+                    const Vec4d         profile(grid.profile[row]);
+                    for (std::uint32_t c = 0; c <= cells; ++c)
+                    {
+                        const std::uint32_t column = (x * quads) + (i * cells) + c;
+                        const double        radius = profile.y - grid.height(column % columns, row);
+                        const double        theta  = layout_.theta(column);
+                        const Vec3d         p(radius * std::cos(theta), radius * std::sin(theta),
+                                              profile.x);
+                        box.boxMin = glm::min(box.boxMin, p);
+                        box.boxMax = glm::max(box.boxMax, p);
+                    }
+                }
+                rocks_.push_back(box);
+            }
+        }
+    }
+}
+
+/// Draws one of a leaf's finer patches, or the finer ones it is made of where they are in reach.
+void TerrainLod::selectRock(const Node& leaf, const Vec3d& camera, const Frustum& frustum,
+                            std::uint32_t finer, std::uint32_t x, std::uint32_t y,
+                            const TerrainPatch& whole, std::vector<TerrainPatch>& out) const
+{
+    // The ledges stand out from the bounds of the ground they are on by up to a metre.
+    const Box& box = rocks_[leaf.rock - 1 + kFineStart.at(finer) + (y << finer) + x];
+    if (!frustum.intersects(box.boxMin - Vec3d(1.2) - camera, box.boxMax + Vec3d(1.2) - camera))
+    {
+        return;
+    }
+    const double away = distanceSquaredToBox(camera, box.boxMin, box.boxMax);
+    if (finer < kFinest && away <= fineRange(finer + 1) * fineRange(finer + 1))
+    {
+        for (std::uint32_t k = 0; k < 4; ++k)
+        {
+            selectRock(leaf, camera, frustum, finer + 1, (2 * x) + (k % 2), (2 * y) + (k / 2),
+                       whole, out);
+        }
+        return;
+    }
+    const std::uint32_t cells = layout_.nodeQuads >> finer;
+    TerrainPatch        patch = whole;
+    patch.column += x * cells;
+    patch.row += y * cells;
+    patch.finer      = finer;
+    patch.fineRangeM = fineRange(finer);
+    out.push_back(patch);
+}
+
 bool TerrainLod::select(std::uint32_t level, std::uint32_t x, std::uint32_t y, const Vec3d& camera,
                         const Frustum& frustum, std::vector<TerrainPatch>& out) const
 {
@@ -188,7 +297,18 @@ bool TerrainLod::select(std::uint32_t level, std::uint32_t x, std::uint32_t y, c
     const double        finer = level > 0 ? ranges_[level - 1] : 0.0;
     if (level == 0 || distanceSquaredToBox(camera, n.boxMin, n.boxMax) > finer * finer)
     {
-        out.push_back({.column = x * cells, .row = y * cells, .level = level, .water = n.water});
+        const TerrainPatch whole{
+            .column = x * cells, .row = y * cells, .level = level, .water = n.water};
+        if (level == 0 && n.rock > 0 &&
+            distanceSquaredToBox(camera, n.boxMin, n.boxMax) <= fineRange(1) * fineRange(1))
+        {
+            for (std::uint32_t k = 0; k < 4; ++k)
+            {
+                selectRock(n, camera, frustum, 1, k % 2, k / 2, whole, out);
+            }
+            return true;
+        }
+        out.push_back(whole);
         return true;
     }
     for (std::uint32_t k = 0; k < 4; ++k)

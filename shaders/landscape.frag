@@ -17,7 +17,9 @@
 #define TOWN_ATLAS_BINDING 5
 #define TOWN_RECORDS_BINDING 8
 #include "town_ground.glsl"
+#include "rock.glsl"
 #include "land.glsl"
+#include "rock_surface.glsl"
 #include "sky_glass.glsl"
 #include "surroundings.glsl"
 
@@ -63,6 +65,7 @@ void main()
     vec3  alongCol = around * ((profile.y - h) * landscape.grid.w) - radial * dhdc;
     vec3  n        = normalize(cross(alongRow, alongCol));
 
+    vec3  at    = vec3(radial.xy * (profile.y - h), profile.x);  // on the height field itself
     vec4  cover = texture(coverMap, heightUv(inCell));
     vec2  uv    = vec2(theta * landscape.heights.w, inCell.y * cellU);  // metres: around, along
     float shore = texture(shoreMap, heightUv(inCell)).r * SHORE_REACH;  // metres, < 0 in the water
@@ -102,10 +105,23 @@ void main()
     // The small-scale relief leans the normal. Along the profile: the way uv.y grows.
     vec3 alongUp = radial * tangent.y + vec3(0.0, 0.0, tangent.x);
     vec3 fine    = normalize(n - ground.slope.x * around - ground.slope.y * alongUp);
+    vec2  rockSlope = vec2(0.0);
+    float rocky     = 0.0;
+    if (onFloor)
+    {
+        vec2  slope = vec2(dhdc / (landscape.grid.w * landscape.heights.w), dhdr / cellU);
+        float bare  = rockBare(length(slope), at) * (1.0 - smoothstep(0.15, 0.6, town.z)) * smoothstep(-0.02, 0.05, town.x);
+        if (bare > 0.0)
+        {
+            vec3 lean = rockGround(vec3(uv, h), at, slope, bare, -depth, max(length(fwidth(at)), 1e-4), ground);
+            fine      = normalize(mix(fine, normalize(lean.x * around + lean.y * alongUp - lean.z * radial), bare));
+            rockSlope = slope;
+            rocky     = bare * rockShaped(length(inCameraRelative));
+        }
+    }
 
     // Sunlight, shadowed by hills and mountains. The march starts from the height field's own
     // surface (the patch mesh can differ from it by metres far away).
-    vec3 at     = vec3(radial.xy * (profile.y - h), profile.x);
     vec3 view   = normalize(inCameraRelative);
     vec3 shine  = vec3(0.0);
     vec3 direct = vec3(0.0);
@@ -119,6 +135,11 @@ void main()
                                   0.5 + 0.004 * length(inCameraRelative)) *
                     treeShadow(inCameraRelative, n, i) *
                     cloudShade(cloudMap, at, towardSun);
+            if (rocky > 0.0)
+            {
+                vec3 light = vec3(dot(towardSun, around), dot(towardSun, alongUp), -dot(towardSun, radial));
+                beam *= mix(1.0, rockShadow(vec3(uv, h), rockSlope, light), 0.80 * rocky);
+            }
             if (ground.gloss > 0.0)
             {
                 // The sun in the film of water on the ground (GGX, Schlick, Smith-ish).

@@ -255,7 +255,7 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     vec3  alp   = mix(grass, vec3(0.092, 0.100, 0.052), high);
     color       = mix(color, alp, (1.0 - tilled) * high);
     // (A floor that leans by itself, a sphere's or a torus's, keeps its turf on it.)
-    float bare  = smoothstep(0.50, 0.78, slope - 0.75 * floorLean(p) + 0.30 * (fbm3(p / 46.0) - 0.5) + 0.10 * high);
+    float bare  = rockBare(slope - 0.75 * floorLean(p) + 0.10 * high, p);
     if (bare > 0.0)
     {
         float strata = valueNoise3(vec3(p.xy / 60.0, p.z / 60.0) + vec3(0.0, 0.0, length(p.xy) / 5.5));
@@ -301,8 +301,10 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
     float wander    = valueNoise(uv / 9.0) + 0.5 * valueNoise(uv / 2.3);  // 0 .. 1.5
     // The beach: a strip whose width comes and goes, stones first, then grit, then turf.
     float width = mix(0.9, 5.2, smoothstep(0.35, 1.15, wander));
+    // Waves wash stones along a shore, not up a bank: nothing of it lies high over the water.
+    float low   = 1.0 - smoothstep(0.75, 1.35, -depth + 0.5 * (wander - 0.75));
     float edge  = width - shore + 0.8 * (valueNoise(uv / 0.45) - 0.5);
-    float beach = smoothstep(-0.25, 0.45, edge);
+    float beach = smoothstep(-0.25, 0.45, edge) * low;
     if (beach > 0.0)
     {
         vec3 bed  = mix(vec3(0.150, 0.136, 0.108), vec3(0.075, 0.074, 0.052), smoothstep(0.3, 2.6, depth));
@@ -322,7 +324,7 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         float across = shore - SHORE_PATH;
         float ragged = 0.35 * (valueNoise(uv / 0.8) - 0.5) + 0.22 * (valueNoise(uv / 0.23) - 0.5);
         float on     = 1.0 - smoothstep(-0.16, 0.16, abs(across) + ragged - SHORE_PATH_HALF_WIDTH);
-        on *= path * min(1.0, 2.0 * SHORE_PATH_HALF_WIDTH / max(footprint, 1e-3));
+        on *= path * (1.0 - smoothstep(1.5, 2.1, -depth)) * min(1.0, 2.0 * SHORE_PATH_HALF_WIDTH / max(footprint, 1e-3));
         if (on > 0.0)
         {
             // Worn into two hollows by feet and barrows, with a grassy spine here and there.

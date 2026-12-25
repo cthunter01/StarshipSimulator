@@ -140,7 +140,8 @@ void GpuLandscape::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Fru
     for (const TerrainPatch& patch : selected)
     {
         const Vec4f data(static_cast<float>(patch.column), static_cast<float>(patch.row),
-                         static_cast<float>(patch.level), 0.0F);
+                         static_cast<float>(patch.level) - static_cast<float>(patch.finer),
+                         static_cast<float>(patch.fineRangeM));
         all.push_back(data);
         if (patch.water)
         {

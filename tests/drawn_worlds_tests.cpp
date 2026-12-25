@@ -144,7 +144,11 @@ TEST_P(DrawnWorld, ItsBookmarksStandOnOpenGround)
             continue;
         }
         const SurfaceSpot at = w.spotOf(mark);
-        EXPECT_GT(w.geometry.landscape().shoreDistance(at.z, at.theta, 500.0), 0.5) << mark.name;
+        // On dry land, or no more than paddling among the reeds.
+        const double shore = w.geometry.landscape().shoreDistance(at.z, at.theta, 500.0);
+        EXPECT_GT(shore, -2.0) << mark.name;
+        EXPECT_GT(w.grid.groundHeight(at.z, at.theta), w.geometry.waterLevelAt(at.z) - 0.45)
+            << mark.name;
         for (const Building& building : w.settlements.buildings)
         {
             const FloorPlane& plane = w.settlements.places.at(building.settlement).plane;
@@ -251,6 +255,38 @@ TEST_P(DrawnWorld, ItsRailwaysAreRingsOverDryGroundWithoutSteepPlaces)
     }
     EXPECT_EQ(rings, static_cast<int>(world().scenario.habitat.railways.size()));
     EXPECT_GE(rings, 1);
+}
+
+TEST_P(DrawnWorld, NoBankDropsStraightIntoTheWater)
+{
+    // Where a river runs close under a line there is no room for a bank to lie at its own slope,
+    // and nothing may be left standing upright instead: it is a crag, with a foot in the water.
+    const TerrainGrid& grid = world().grid;
+    for (const TramLine& line : world().lines)
+    {
+        for (const TrackPoint& point : line.track)
+        {
+            if (!line.drawn || point.carried)
+            {
+                continue;
+            }
+            const Vec2d cell =
+                grid.cellAt(point.position.z, HabitatGeometry::angleOf(point.position));
+            for (int side = -1; side <= 1; side += 2)
+            {
+                // Twelve metres straight out to either side, across the land and along it.
+                for (int out = 2; out < 8; ++out)
+                {
+                    const double a = grid.heightAt(cell.x + (side * out), cell.y);
+                    const double b = grid.heightAt(cell.x + (side * (out + 1)), cell.y);
+                    const double c = grid.heightAt(cell.x, cell.y + (side * out));
+                    const double d = grid.heightAt(cell.x, cell.y + (side * (out + 1)));
+                    EXPECT_LT(std::abs(b - a) / grid.layout.cellArcM, 3.6) << point.alongM;
+                    EXPECT_LT(std::abs(d - c) / grid.layout.cellU, 3.6) << point.alongM;
+                }
+            }
+        }
+    }
 }
 
 TEST_P(DrawnWorld, TheSunReachesTheGroundWhereItsVisitStarts)

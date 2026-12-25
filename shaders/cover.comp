@@ -14,6 +14,8 @@ layout(local_size_x = 64) in;
 #include "noise.glsl"
 #include "clouds.glsl"
 #include "cover_instance.glsl"
+#include "terrain_colors.glsl"
+#include "rock.glsl"
 #include "cover.glsl"
 #include "cover_ground.glsl"
 
