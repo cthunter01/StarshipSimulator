@@ -83,7 +83,7 @@ bool placeGrass(CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, inout Cove
     float trod   = 0.0;  // by the feet that keep to the path's edge, more or less
     if (spot.shore < 12.0)
     {
-        float beach = beachEdge(spot.uv, spot.shore);
+        float beach = insideBeach(spot.uv, spot.shore, spot.depth);
         turf *= 1.0 - smoothstep(-0.75, 0.55, beach);
     }
     if (cover.kind.w > 0.5 && spot.shore < SHORE_PATH + 4.0)
@@ -161,7 +161,7 @@ float reedBed(vec2 uv)
 Growth growthAt(int kind, int variant, CoverSpot spot, vec3 pick)
 {
     Growth g    = Growth(0.0, 0.0, 0.0);
-    float beach = beachEdge(spot.uv, spot.shore);
+    float beach = insideBeach(spot.uv, spot.shore, spot.depth);
     float woods = smoothstep(0.35, 0.7, spot.cover.r);
     float path  = cover.kind.w > 0.5 ? pathEdge(spot.uv, spot.shore) : 10.0;
     if (kind == KIND_REEDS)
@@ -251,7 +251,7 @@ bool placeStone(int kind, CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, 
     vec3 more = coverRandomOf(seed.who, 1u);
 
     // Bigger stones have the lower ranks: the small ones are the first to go with distance.
-    float beach  = beachEdge(spot.uv, spot.shore);
+    float beach  = insideBeach(spot.uv, spot.shore, spot.depth);
     float path   = cover.kind.w > 0.5 ? pathEdge(spot.uv, spot.shore) : 10.0;
     float small  = 1.0 - seed.rank;
     float chance = 0.0;
@@ -269,7 +269,7 @@ bool placeStone(int kind, CoverSeed seed, CoverSpot spot, vec3 pick, vec4 town, 
     else if (kind == KIND_COBBLES)
     {
         // Washed into drifts, big ones and small ones together.
-        float heaps = valueNoise(spot.uv / 2.7 + 9.0) * 0.6 + valueNoise(spot.uv / 9.0 + 71.0) * 0.5;
+        float heaps = 1.1 * cobbleHeaps(spot.uv);
         chance = smoothstep(-0.5, 0.6, beach) * smoothstep(0.30, 0.85, heaps) * (1.0 - smoothstep(0.6, 1.3, spot.depth));
         // One here and there that the path was edged with.
         chance = max(chance, path < 9.0 ? 0.05 * smoothstep(-0.12, 0.04, path) * (1.0 - smoothstep(0.12, 0.32, path)) : 0.0);

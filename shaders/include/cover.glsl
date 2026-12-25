@@ -43,6 +43,7 @@ coverTiles;
 #define TOWN_ATLAS_BINDING 6
 #define TOWN_RECORDS_BINDING 8
 #include "town_ground.glsl"
+#include "shore_edge.glsl"
 
 // One instance: which it is and where in its tile.
 struct CoverSeed
@@ -198,21 +199,12 @@ float coverPresence(float rank, float distance)
 // ---- What the ground is like --------------------------------------------------------------------
 
 // Lakes drawn in the habitat's file have a gravel path round them (cover.kind.w) and a stony
-// beach; landscape.frag paints both, and these say the same.
-
-// How far inside the stony beach a point is (m), negative on the turf behind it.
-float beachEdge(vec2 uv, float shore)
-{
-    float wander = valueNoise(uv / 9.0) + 0.5 * valueNoise(uv / 2.3);
-    float width  = mix(0.9, 5.2, smoothstep(0.35, 1.15, wander));
-    return width - shore + 0.8 * (valueNoise(uv / 0.45) - 0.5);
-}
+// beach (insideBeach): landscape.frag paints both, by the same formulas (shore_edge.glsl).
 
 // How far outside the gravel path's edge a point is (m), negative on it.
 float pathEdge(vec2 uv, float shore)
 {
-    float ragged = 0.35 * (valueNoise(uv / 0.8) - 0.5) + 0.22 * (valueNoise(uv / 0.23) - 0.5);
-    return abs(shore - SHORE_PATH) + ragged - SHORE_PATH_HALF_WIDTH;
+    return abs(shore - SHORE_PATH) + pathRagged(uv) - SHORE_PATH_HALF_WIDTH;
 }
 
 // How near the foot of a tree: 1 at its trunk, 0 a few paces off (StarshipSimulator::stampTreeFeet).

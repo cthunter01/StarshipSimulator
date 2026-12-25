@@ -34,6 +34,9 @@ layout(set = 2, binding = 3) uniform sampler2D arcMap;      // profile arc lengt
 layout(set = 2, binding = 6) uniform sampler2D cloudMap;   // the cloud deck's cover
 layout(set = 2, binding = 7) uniform sampler2D shoreMap;   // distance to the nearest shore
 
+// How far out blades of grass are drawn (m; kGrassM in GroundCover).
+const float COVER_GRASS_M = 75.0;
+
 layout(location = 0) out vec4 outColor;
 
 float heightAt(vec2 cell, float lod) { return decodeHeight(textureLod(heightMap, heightUv(cell), lod).r); }
@@ -111,6 +114,17 @@ void main()
             ground.puddle *= 1.0 - paved;
             ground.gloss  = mix(ground.gloss, 0.75 * habitat.weather.z, paved);
         }
+    }
+    // As far out as blades stand on it, what shows between them is old thatch in their shade. (Right
+    // underfoot landGround and townAlbedo draw it.)
+    float away = length(inCameraRelative);
+    if (onFloor && away < COVER_GRASS_M)
+    {
+        float green  = smoothstep(1.06, 1.24, ground.albedo.g / max(ground.albedo.r, 1e-3)) *
+                      smoothstep(1.3, 1.7, ground.albedo.g / max(ground.albedo.b, 1e-3));
+        float stands = green * (1.0 - detail(metres, 0.055)) * (1.0 - smoothstep(0.5 * COVER_GRASS_M, 0.95 * COVER_GRASS_M, away));
+        ground.albedo *= mix(vec3(1.0), vec3(0.95, 0.80, 0.76), stands);
+        ground.shade *= 1.0 - 0.34 * stands;
     }
     // About the foot of a tree: worn and brown, and shaded by the trunk itself.
     float foot = smoothstep(0.0, 0.9, 1.0 - cover.a);

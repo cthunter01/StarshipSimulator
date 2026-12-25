@@ -3,6 +3,7 @@
 // habitat.glsl, landscape.glsl, noise.glsl and terrain_colors.glsl first.
 #include "stone_color.glsl"
 #include "meadow.glsl"
+#include "shore_edge.glsl"
 
 // What a piece of ground is made of, for lighting.
 struct Ground
@@ -454,8 +455,7 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
 // Where the water has left cobbles in drifts, 0 .. 1: how much of a spot they may cover.
 float cobbleDrifts(vec2 uv)
 {
-    float drifts = 0.55 * evenNoise(uv / 2.7 + 9.0) + 0.45 * evenNoise(uv / 9.0 + 71.0);
-    return 0.68 * smoothstep(0.38, 0.62, drifts);
+    return 0.68 * smoothstep(0.38, 0.62, cobbleHeaps(uv));
 }
 
 // Twigs, stalks and scraps of bark that the water has left behind: x: how much of the pixel one
@@ -494,15 +494,6 @@ vec3 scraps(vec2 uv, float size, float many, float footprint)
 // How far a spot is inside the beach (m), which is a strip whose width comes and goes: stones
 // first, then grit, then turf. From BEACH_SURE on nothing of the turf is left to see.
 const float BEACH_SURE = 0.80;
-
-float insideBeach(vec2 uv, float shore, float depth)
-{
-    float wander = evenNoise(uv / 9.0) + 0.5 * evenNoise(uv / 2.3);  // 0 .. 1.5
-    float width  = mix(0.9, 5.2, smoothstep(0.35, 1.15, wander));
-    // Waves wash stones along a shore, not up a bank: nothing of it lies high over the water.
-    float high   = smoothstep(0.75, 1.35, -depth + 0.5 * (wander - 0.75));
-    return width - shore + 0.8 * (evenNoise(uv / 0.45) - 0.5) - 9.0 * high;
-}
 
 // Round a drawn lake: the stony beach, wet where the waves reach, the lake bed, and the gravel
 // path with puddles in its hollows. rough: the depth from the height map; shore as above.
@@ -607,8 +598,7 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
     if (path > 0.0)
     {
         float across = shore - SHORE_PATH;
-        float ragged = 0.35 * (evenNoise(uv / 0.8) - 0.5) + 0.22 * (evenNoise(uv / 0.23) - 0.5);
-        float on     = 1.0 - smoothstep(-0.16, 0.16, abs(across) + ragged - SHORE_PATH_HALF_WIDTH);
+        float on     = 1.0 - smoothstep(-0.16, 0.16, abs(across) + pathRagged(uv) - SHORE_PATH_HALF_WIDTH);
         on *= path * min(1.0, 2.0 * SHORE_PATH_HALF_WIDTH / max(footprint, 1e-3));
         if (on > 0.0)
         {
