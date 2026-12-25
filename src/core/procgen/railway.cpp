@@ -67,7 +67,12 @@ constexpr double kHaltEveryM     = 3000.0;
 constexpr double kPlatformSpareM = 6.0;   // the platform is this much longer than the train
 constexpr double kStationDepthM  = 14.5;  // the level ground behind the edge of its platform
 constexpr double kHaltDepthM     = 7.5;
-constexpr double kRaisedFromM    = 3.3;  // where the ground behind the edge comes up to it
+// The ground behind the edge comes up to it under the slab: by a ramp, for a step there would be
+// steep enough to be taken for bare rock (rockBare in shaders/include/rock.glsl), whose blocks
+// stand out from it. On a coarse grid any step is a ramp.
+constexpr double kRaisedFromM   = 1.9;
+constexpr double kRaisedToM     = 4.3;
+constexpr double kRaisedCoarseM = 3.3;
 
 // Trains.
 constexpr double kLineSpeedMS = 19.0;
@@ -917,6 +922,9 @@ double railbedDistance(const TramLine& line, double z, double theta, double bedM
 {
     constexpr double kFarM    = kPlatformEdgeM + kPlatformWidthM;
     constexpr double kStretch = 1.5;  // a true metre is never more of the plan's than this
+    // Half the margin grass has at a track: what roots are left under the slab are too low to show,
+    // and there is no bare strip beside it.
+    constexpr double kRootsUnderSlabM = 0.5 * kRootsUnderBedM;
     if (line.cells.empty())
     {
         return NearSegment{}.distance;
@@ -944,8 +952,8 @@ double railbedDistance(const TramLine& line, double z, double theta, double bedM
             continue;
         }
         const double beyond = std::abs(std::remainder(along - platform.alongM, line.lengthM)) -
-                              (0.5 * platform.lengthM) - kRootsUnderBedM;
-        const double behind = outM - kFarM - kRootsUnderBedM;
+                              (0.5 * platform.lengthM) - kRootsUnderSlabM;
+        const double behind = outM - kFarM - kRootsUnderSlabM;
         nearest = std::min(nearest, beyond > 0.0 && behind > 0.0 ? std::hypot(beyond, behind)
                                                                  : std::max(beyond, behind));
     }
@@ -1224,6 +1232,7 @@ void gradeForRailway(TerrainGrid& grid, const TramLine& line)
     // On a coarse grid the level strip has to be wider, for its points to lie on every side of the
     // track: the ground between two of them is straight.
     const double spare   = std::max(0.0, 0.75 * (std::max(layout.cellArcM, layout.cellU) - 2.1));
+    const bool   coarse  = std::max(layout.cellArcM, layout.cellU) > kRaisedToM - kRaisedFromM;
     const auto   rowsOut = static_cast<std::int64_t>(std::ceil(reach / layout.cellU));
     const auto   colsOut = static_cast<std::int64_t>(std::ceil(reach / layout.cellArcM)) + 1;
 
@@ -1271,7 +1280,11 @@ void gradeForRailway(TerrainGrid& grid, const TramLine& line)
                     std::lerp(a.railHeightM, b.railHeightM, on.t) - kFormationDropM;
                 const double alongM = std::lerp(a.alongM, b.alongM, on.t);
                 const Shelf  shelf  = shelfAt(line, alongM, on.side);
-                const double raised = on.distance > kRaisedFromM ? shelf.raiseM : 0.0;
+                const double ramp =
+                    coarse ? (on.distance > kRaisedCoarseM ? 1.0 : 0.0)
+                           : std::clamp((on.distance - kRaisedFromM) / (kRaisedToM - kRaisedFromM),
+                                        0.0, 1.0);
+                const double raised = ramp * shelf.raiseM;
                 // Round the end of a bank, under the first span of a bridge, there is no level
                 // strip: it narrows to nothing, and the bank comes down in a cone.
                 const double nearest = nearestSegment(line, p, reach, false).distance;

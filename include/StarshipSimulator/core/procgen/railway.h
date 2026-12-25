@@ -65,8 +65,8 @@ inline constexpr double kRootsUnderBedM = 0.34;
 /// How far a point on the floor is from the edge of what the railway has laid on it, its bed of
 /// stones (`bedM` to each side) and its platforms (m, negative on it), if that is within `reachM`;
 /// farther off, any distance beyond that. In true metres, which the plan's are not where the land
-/// stands high above the hull. A platform counts as wider by kRootsUnderBedM, for no roots reach
-/// under it.
+/// stands high above the hull. A platform counts as a little wider than it is, for hardly any roots
+/// reach under it.
 [[nodiscard]] double railbedDistance(const TramLine& line, double z, double theta, double bedM,
                                      double reachM);
 

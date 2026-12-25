@@ -330,10 +330,9 @@ TEST_P(DrawnWorld, NothingGrowsThroughAPlatform)
             {
                 const double alongM = share * platform.lengthM;
                 EXPECT_LT(edgeAt(alongM, kPlatformEdgeM + 0.1), 0.0) << platform.name;
-                // Right up to its back edge, where grass would still have roots under stones.
-                EXPECT_LT(edgeAt(alongM, kFarM - 0.05), -kRootsUnderBedM) << platform.name;
-                EXPECT_NEAR(edgeAt(alongM, kFarM + 1.0), 1.0 - kRootsUnderBedM, 0.25)
-                    << platform.name;
+                // Nearly up to its back edge, though grass has roots under a track's stones.
+                EXPECT_LT(edgeAt(alongM, kFarM - 0.25), -kRootsUnderBedM) << platform.name;
+                EXPECT_NEAR(edgeAt(alongM, kFarM + 1.0), 0.83, 0.25) << platform.name;
                 // Across the track there is no platform, only the edge of the stones.
                 EXPECT_NEAR(edgeAt(alongM, -(kBedM + 1.0)), 1.0, 0.25) << platform.name;
             }
@@ -341,6 +340,35 @@ TEST_P(DrawnWorld, NothingGrowsThroughAPlatform)
         }
     }
     EXPECT_GE(platforms, 2);
+}
+
+TEST_P(DrawnWorld, NoRockStandsUpUnderAPlatform)
+{
+    // Steep ground is drawn as rock, and its blocks would come up through the track's stones.
+    const TerrainGrid& grid = world().grid;
+    for (const TramLine& line : world().lines)
+    {
+        for (const RailPlatform& platform : line.platforms)
+        {
+            const auto groundAt = [&](double alongM, double outM) {
+                const Vec3d at =
+                    railFrameAt(line, platform.alongM + alongM).at(platform.side * outM, 0.0);
+                // Up is toward the axis.
+                return grid.groundHeight(at.z, HabitatGeometry::angleOf(at)) -
+                       grid.floorRadius(at.z);
+            };
+            for (const double share : {-0.45, -0.2, 0.0, 0.2, 0.45})
+            {
+                const double alongM = share * platform.lengthM;
+                for (double outM = 1.0; outM < kPlatformEdgeM + kPlatformWidthM; outM += 0.5)
+                {
+                    const double rise = groundAt(alongM, outM + 0.5) - groundAt(alongM, outM);
+                    EXPECT_LT(std::abs(rise) / 0.5, 0.5)
+                        << platform.name << ", " << outM << " m from the track";
+                }
+            }
+        }
+    }
 }
 
 TEST_P(DrawnWorld, NoBankDropsStraightIntoTheWater)
