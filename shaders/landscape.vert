@@ -61,7 +61,7 @@ vec3 rockStandsOut(vec2 cell, vec3 at, float away)
     }
     float h      = textureLod(profileMap, profileUv(cell.y), 0.0).y - length(at.xy);
     vec3  q      = vec3(cell * vec2(landscape.grid.w * landscape.heights.w, landscape.grid.z), h);
-    vec2  out_   = -slope / steep * rockShape(q, steep).stands * bare * rockShaped(away);
+    vec2  out_   = -slope / steep * rockShape(q, slope).stands * bare * rockShaped(away);
     vec2  radial = normalize(at.xy);
     return vec3(vec2(-radial.y, radial.x) * out_.x, out_.y);
 }

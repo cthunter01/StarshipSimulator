@@ -167,7 +167,7 @@ CoverSpot coverSpot(vec4 tile, vec2 at)
     if (bare > 0.0 && spot.distance < ROCK_SHAPED_M)
     {
         vec3      q     = vec3(spot.uv, spot.height);
-        RockBlock block = rockShape(q, steep);
+        RockBlock block = rockShape(q, slope);
         vec2      out_  = -slope / steep * block.stands * bare * rockShaped(spot.distance);
         spot.relative += spot.round * out_.x + spot.along * out_.y;
         spot.normal = normalize(mix(spot.normal, spot.up, bare * block.tread));

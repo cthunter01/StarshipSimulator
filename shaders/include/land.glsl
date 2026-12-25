@@ -482,6 +482,11 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
         vec3  silt   = mix(vec3(0.108, 0.098, 0.074), vec3(0.074, 0.073, 0.050), smoothstep(0.4, 2.8, depth));
         vec3  bed    = mix(sand, silt * (0.80 + 0.40 * mottle), max(under * 0.55, deep));
         bed          = mix(bed, vec3(0.094, 0.074, 0.050) * (0.7 + 0.6 * mottle), 0.85 * earthy);
+        // At the foot of a bank lies what has come down it, not what the water has washed clean.
+        vec3  face   = cross(dFdx(p), dFdy(p));
+        float flat_  = abs(dot(face, localUp(p))) / max(length(face), 1e-12);
+        float scree  = smoothstep(0.985, 0.93, flat_) * smoothstep(-0.05, 0.12, -depth);
+        bed          = mix(bed, vec3(0.088, 0.080, 0.064) * (0.6 + 0.8 * mottle), 0.92 * scree);
         float coarse = detail(footprint, 0.022);
         float finest = mix(0.5, valueNoise(uv * 390.0), detail(footprint, 0.0026));
         vec3  crumbs = coarse > 0.0 ? gradientNoise(uv * 86.0) * coarse : vec3(0.0);
@@ -510,10 +515,9 @@ void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Gr
                          mix(0.80, 1.0, lines), 0.95);
         many *= mix(vec4(1.0), vec4(0.16, 0.18, 0.45, 0.70), fine);
         many *= loose * (1.0 - 0.9 * deep);
+        many = mix(many, vec4(0.85, 1.0, 1.0, 1.0) * loose, scree);
         // Nothing lies loose on a steep bank.
-        vec3  face = cross(dFdx(p), dFdy(p));
-        float flat_ = abs(dot(face, localUp(p))) / max(length(face), 1e-12);
-        many *= smoothstep(0.80, 0.92, flat_);
+        many *= smoothstep(0.62, 0.80, flat_);
         many.x *= 1.0 - 0.75 * earthy;
         stony(uv, p, footprint, many, ground);
 
