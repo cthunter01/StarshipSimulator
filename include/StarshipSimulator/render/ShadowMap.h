@@ -43,9 +43,12 @@ public:
     [[nodiscard]] SDL_GPURenderPass* begin(SDL_GPUCommandBuffer* commands,
                                            std::uint32_t         layer) const;
 
-    /// Starts drawing the quarter of kSparingLayer that says how far hills may be in the light's
-    /// way. The rest of the layer keeps what it holds.
-    [[nodiscard]] SDL_GPURenderPass* beginHillReach(SDL_GPUCommandBuffer* commands) const;
+    /// Starts drawing a quarter of kSparingLayer, hillReachAcross() texels square: how far hills
+    /// may be in the way of the beam that casts (quarter 0) or of the other sun (1). The rest of
+    /// the layer keeps what it holds.
+    [[nodiscard]] SDL_GPURenderPass* beginHillReach(SDL_GPUCommandBuffer* commands,
+                                                    std::uint32_t         quarter) const;
+    [[nodiscard]] std::uint32_t      hillReachAcross() const { return resolution_ / 2; }
 
     /// Starts drawing the strip of bounds, which keeps what it holds: a tile is boundsTile() texels
     /// square. placeBounds() then lays the strip over the top of kSparingLayer.

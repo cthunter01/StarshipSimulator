@@ -2,7 +2,7 @@
 
 // How far along the light's way a hill can still stand between the sun and the ground, for every
 // place on the floor: beyond it the way is clear, with room to spare for the Sun's disc. Drawn as
-// depth into a corner of the shadow maps' last layer (hillReach in shadow.glsl), so that the ground
+// depth into a quarter of the shadow maps' last layer (hillReach in shadow.glsl), so that the ground
 // need not follow every ray to the far end of the habitat (terrainShadow in landscape.glsl). Only
 // worked out again when the light has moved.
 #define UNIFORM_SET 3

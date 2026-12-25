@@ -14,7 +14,8 @@ const int SHADOW_CASCADES = 4;
 const int HILL_LAYER      = 4;  // after the cascades: how high the hills' shade reaches
 // And then what spares work: over the top of this layer, the nearest depth in every block of a
 // cascade's texels, in a tile for each cascade, and beside those the farthest (shadow_bounds.frag).
-// In a quarter of it below: how far off a hill can be in the light's way (hill_reach.frag).
+// In the two quarters below: how far off a hill can be in the way of the beam that casts and, where
+// there are two suns, of the other one (hill_reach.frag).
 const int SPARING_LAYER = 5;
 const int SHADOW_BLOCK  = 8;  // texels along each side of a block
 
@@ -256,7 +257,8 @@ float hillShade(vec3 cameraRelative, int beam)
 float hillReach(vec3 p, int beam)
 {
     const float ANYWHERE = 1e6;
-    if (shadow.params.x < 0.5 || beam != int(shadow.params.y + 0.5) || p.z < habitat.shape.y ||
+    bool        casts    = beam == int(shadow.params.y + 0.5);
+    if (shadow.params.x < 0.5 || !(casts || beamCount() == 2) || p.z < habitat.shape.y ||
         p.z > habitat.shape.z)
     {
         return ANYWHERE;
@@ -268,7 +270,7 @@ float hillReach(vec3 p, int beam)
     {
         return ANYWHERE;
     }
-    vec4  r     = textureGather(shadowMap, vec3((at + vec2(0.0, across)) / (2.0 * across),
+    vec4  r     = textureGather(shadowMap, vec3((at + vec2(casts ? 0.0 : across, across)) / (2.0 * across),
                                                 float(SPARING_LAYER)), 0);
     float texel = max(PI * shadow.hills.z, shadow.hills.y - shadow.hills.x) / across;
     return max(max(max(r.x, r.y), max(r.z, r.w)) * SHADOW_MARCH, 2.0 * texel);
