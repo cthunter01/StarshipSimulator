@@ -7,6 +7,7 @@
 
 #include "StarshipSimulator/core/Frustum.h"
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
+#include "StarshipSimulator/core/gpu_abi/viaduct_image.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/TerrainLod.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
@@ -28,6 +29,9 @@ public:
     /// them. Call in a copy pass before the render pass that draws the terrain.
     void prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frustum& frustum);
 
+    /// What the water mirrors of the railway while it is out of view. Without it: nothing.
+    void setViaducts(SDL_GPUDevice* device, gpu::ViaductImage image);
+
     [[nodiscard]] const gpu::LandscapeUniforms& uniforms() const { return uniforms_; }
     [[nodiscard]] std::uint32_t                 patchCount() const { return patchCount_; }
     [[nodiscard]] std::uint32_t  patchTriangles() const { return gridIndexCount_ / 3; }
@@ -41,11 +45,13 @@ public:
     [[nodiscard]] SDL_GPUTexture* heights() const { return heights_.get(); }
     [[nodiscard]] SDL_GPUTexture* cover() const { return cover_.get(); }
     /// Signed distance to the nearest shore (TerrainGrid::shore), laid out like the cover.
-    [[nodiscard]] SDL_GPUTexture* shore() const { return shore_.get(); }
-    [[nodiscard]] SDL_GPUTexture* profile() const { return profile_.get(); }
-    [[nodiscard]] SDL_GPUTexture* arcByZ() const { return arcByZ_.get(); }
-    [[nodiscard]] SDL_GPUSampler* surfaceSampler() const { return surfaceSampler_.get(); }
-    [[nodiscard]] SDL_GPUSampler* profileSampler() const { return profileSampler_.get(); }
+    [[nodiscard]] SDL_GPUTexture*          shore() const { return shore_.get(); }
+    [[nodiscard]] SDL_GPUTexture*          profile() const { return profile_.get(); }
+    [[nodiscard]] SDL_GPUTexture*          arcByZ() const { return arcByZ_.get(); }
+    [[nodiscard]] const gpu::ViaductImage& viaductImage() const { return viaductImage_; }
+    [[nodiscard]] SDL_GPUTexture*          viaducts() const { return viaducts_.get(); }
+    [[nodiscard]] SDL_GPUSampler*          surfaceSampler() const { return surfaceSampler_.get(); }
+    [[nodiscard]] SDL_GPUSampler*          profileSampler() const { return profileSampler_.get(); }
     /// GPU memory used by the terrain's textures and buffers, in bytes (approximate).
     [[nodiscard]] std::size_t memoryBytes() const { return memoryBytes_; }
 
@@ -57,6 +63,8 @@ private:
     GpuTexture             shore_;
     GpuTexture             profile_;
     GpuTexture             arcByZ_;
+    gpu::ViaductImage      viaductImage_;
+    GpuTexture             viaducts_;
     GpuSampler             surfaceSampler_;  // wraps around the axis, clamps along it
     GpuSampler             profileSampler_;  // clamps
     GpuBuffer              gridVertices_;

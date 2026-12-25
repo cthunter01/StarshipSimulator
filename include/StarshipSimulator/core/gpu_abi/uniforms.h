@@ -135,7 +135,9 @@ struct alignas(16) LandscapeUniforms
     Vec4f heights{0.0F};
     // Per level: x: morph start (m), y: morph end, z: 1 / (end - start)
     std::array<Vec4f, kMaxTerrainLevels> morph{};
-    Vec4f mode{0.0F};    // x: 0 = ground, 1 = water surface; y: water pass (0 dims, 1 adds)
+    // x: 0 = ground, 1 = water surface; for the water: y: the wind (m/s), z: which row of the
+    // viaduct image to mirror (viaduct_image.h; -1: none), w: where its train is
+    Vec4f mode{0.0F};
     Vec4f extent{0.0F};  // x, y: z range of the profile (for the arc-by-z table); z: 1 when the
                          // water lies at one radius, w (from the axis) below a floor that is not
                          // level (a sphere), else 0

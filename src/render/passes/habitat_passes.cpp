@@ -11,6 +11,7 @@
 #include <SDL3/SDL_stdinc.h>
 
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
+#include "StarshipSimulator/core/gpu_abi/viaduct_image.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/habitat_mesher.h"
 #include "StarshipSimulator/core/procgen/mesh.h"
@@ -287,7 +288,7 @@ DrawStats WaterPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
         return {};
     }
     // The vertex shader uses the first two. The rest: what the surface shows and reflects.
-    const std::array<SDL_GPUTextureSamplerBinding, 8> samplers{{
+    const std::array<SDL_GPUTextureSamplerBinding, 9> samplers{{
         {.texture = landscape.heights(), .sampler = landscape.surfaceSampler()},
         {.texture = landscape.profile(), .sampler = landscape.profileSampler()},
         {.texture = landscape.cover(), .sampler = landscape.surfaceSampler()},
@@ -296,13 +297,16 @@ DrawStats WaterPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
         {.texture = view.cloudMap, .sampler = view.cloudSampler},
         {.texture = landscape.shore(), .sampler = landscape.surfaceSampler()},
         {.texture = view.solid, .sampler = view.solidSampler},
+        {.texture = landscape.viaducts(), .sampler = landscape.profileSampler()},
     }};
     // SDL takes SDL_GPUBuffer* const*, so the pointee cannot be const.
     SDL_GPUBuffer* const patchBuffer = landscape.waterPatches();  // NOLINT(misc-const-correctness)
     const SDL_GPUBufferBinding vertices{.buffer = landscape.gridVertices(), .offset = 0};
     const SDL_GPUBufferBinding indices{.buffer = landscape.gridIndices(), .offset = 0};
     gpu::LandscapeUniforms     uniforms = landscape.uniforms();
-    uniforms.mode                       = Vec4f(1.0F, 0.0F, 0.0F, 0.0F);
+    const gpu::ViaductView     viaduct =
+        gpu::viaductFor(landscape.viaductImage(), view.camera, view.trams);
+    uniforms.mode = Vec4f(1.0F, static_cast<float>(view.windMS), viaduct.row, viaduct.trainM);
     SDL_BindGPUGraphicsPipeline(pass, pipeline_.get());
     SDL_BindGPUVertexBuffers(pass, 0, &vertices, 1);
     SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);

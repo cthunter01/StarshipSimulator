@@ -39,6 +39,7 @@ add_executable(StarshipSimulator_tests
     tour_tests.cpp
     transit_tests.cpp
     uniforms_tests.cpp
+    viaduct_image_tests.cpp
     utf8_path_tests.cpp
     weather_tests.cpp
     wings_tests.cpp)

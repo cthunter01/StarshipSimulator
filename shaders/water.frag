@@ -18,6 +18,7 @@
 #include "clouds.glsl"
 #include "sky_glass.glsl"
 #include "surroundings.glsl"
+#include "viaduct.glsl"
 #include "wind.glsl"
 
 layout(location = 0) in vec2 inCell;
@@ -30,6 +31,7 @@ layout(set = 2, binding = 3) uniform sampler2D arcMap;
 layout(set = 2, binding = 5) uniform sampler2D cloudMap;
 layout(set = 2, binding = 6) uniform sampler2D shoreMap;
 layout(set = 2, binding = 7) uniform sampler2D solidMap;    // colour, and distance in alpha
+layout(set = 2, binding = 8) uniform sampler2D viaductMap;  // viaduct.glsl
 
 layout(location = 0) out vec4 outColor;
 
@@ -41,7 +43,7 @@ const vec3 SCATTERING = vec3(0.0042, 0.0150, 0.0150);  // light scattered back o
 // and quietest behind the one the wind comes over.
 float windVariance(vec2 uv, vec2 cell, float t, float shore)
 {
-    vec2  back    = WIND_WAY * WIND_SPEED * t;
+    vec2  back    = WIND_WAY * landscape.mode.y * t;
     float broad   = valueNoise((uv - 1.15 * back) / 17.0);
     float small   = valueNoise((uv - 0.85 * back) / 4.1);
     float lanes   = 0.5 + 0.7 * gradientNoise((uv - 0.25 * back) / vec2(118.0, 67.0)).x;
@@ -51,7 +53,7 @@ float windVariance(vec2 uv, vec2 cell, float t, float shore)
     float open    = smoothstep(-14.0, 16.0, -textureLod(shoreMap, upwind, 0.0).r * SHORE_REACH) *
                  (1.0 - 0.6 * smoothstep(0.3, 0.7, textureLod(coverMap, upwind, 1.0).r));
     float reach   = (0.25 + 0.75 * smoothstep(0.0, 45.0, -shore)) * mix(0.35, 1.0, open);
-    return mix(0.0005, 0.0115, clamp(gust, 0.0, 1.0) * reach);
+    return mix(0.0005, 0.0115, clamp(gust, 0.0, 1.0) * reach * clamp(0.55 + 0.11 * landscape.mode.y, 0.7, 1.6));
 }
 
 // The slope of the waves big enough to see, and what variance is left in those that are not.
@@ -129,7 +131,9 @@ vec4 reflectedInView(vec3 from, vec3 dir, float smear, vec3 up)
             vec4  hc    = frame.viewProjection * vec4(hit, 1.0);
             vec2  at    = screenUv(hc);
             float there = textureLod(solidMap, at, 0.0).a;
-            if (length(hit) - there > 0.06 * length(hit) + 1.5 * (high - low))
+            // The farther behind what is drawn there, the less it can be what the ray met.
+            float trust = 1.0 - smoothstep(0.4, 1.0, (length(hit) - there) / (0.06 * length(hit) + 1.5 * (high - low)));
+            if (trust <= 0.0)
             {
                 // Passed behind something thin or near: what lies beyond is hidden from us.
                 last = t;
@@ -152,7 +156,7 @@ vec4 reflectedInView(vec3 from, vec3 dir, float smear, vec3 up)
                 weight += w;
             }
             vec2 margin = smoothstep(vec2(0.0), vec2(0.06), min(at, 1.0 - at));
-            return vec4(sum / max(weight, 1e-3), margin.x * margin.y);
+            return vec4(sum / max(weight, 1e-3), margin.x * margin.y * trust);
         }
         last = t;
         t *= 1.27;
@@ -221,7 +225,22 @@ void main()
     vec3 mirrored = near.rgb;
     if (near.a < 1.0)
     {
-        vec3 beyond = surroundings(coverMap, shoreMap, arcMap, cloudMap, p, normalize(r + up * rough), 0.03 + 2.0 * rough);
+        // Out of the picture, or hidden in it: from what is known of the land and its viaducts, the
+        // nearer over the farther.
+        vec3  way    = normalize(r + up * rough);
+        float blur   = 0.012 + 1.2 * rough;
+        float landAt;
+        float bridgeAt;
+        vec4  land   = landMet(heightMap, profileMap, coverMap, shoreMap, arcMap, cloudMap, p, way, blur, landAt);
+        vec4  bridge = viaductMet(viaductMap, cloudMap, landscape.mode.z, landscape.mode.w, p, way, blur, bridgeAt);
+        vec3  beyond = vec3(0.0);
+        if ((1.0 - land.a) * (1.0 - bridge.a) > 0.004)
+        {
+            beyond = surroundings(coverMap, shoreMap, arcMap, cloudMap, p, way, 0.03 + 2.0 * rough);
+        }
+        vec4 first  = landAt < bridgeAt ? land : bridge;
+        vec4 second = landAt < bridgeAt ? bridge : land;
+        beyond      = mix(mix(beyond, second.rgb, second.a), first.rgb, first.a);
         mirrored    = mix(beyond, near.rgb, near.a);
     }
 
