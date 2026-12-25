@@ -69,4 +69,7 @@ StarshipSimulator_add_shaders(StarshipSimulator_shaders
         tree.vert
         water.frag
         wire.frag
-        wire.vert)
+        wire.vert
+    VARIANTS
+        # For habitats with windows in the floor: cutting them out costs the early depth test.
+        landscape_glazed.frag=landscape.frag=WINDOWS_IN_FLOOR)

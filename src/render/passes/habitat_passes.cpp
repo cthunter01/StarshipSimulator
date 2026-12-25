@@ -130,6 +130,9 @@ LandscapePass::LandscapePass(SDL_GPUDevice* device, const ShaderLibrary& shaders
     description.cull                = SDL_GPU_CULLMODE_BACK;
     description.depth               = DepthMode::TEST_WRITE;
     pipeline_                       = createPipeline(device, description, "landscape");
+    const GpuShader glazed          = shaders.load("landscape_glazed.frag");
+    description.fragmentShader      = glazed.get();
+    glazed_                         = createPipeline(device, description, "glazed landscape");
 }
 
 DrawStats LandscapePass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
@@ -159,7 +162,8 @@ DrawStats LandscapePass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass*
     const SDL_GPUBufferBinding indices{.buffer = landscape.gridIndices(), .offset = 0};
     const gpu::LandscapeUniforms& uniforms = landscape.uniforms();
 
-    SDL_BindGPUGraphicsPipeline(pass, pipeline_.get());
+    const bool windows = view.habitat->strips.y > 0.5F;
+    SDL_BindGPUGraphicsPipeline(pass, windows ? glazed_.get() : pipeline_.get());
     SDL_BindGPUVertexBuffers(pass, 0, &vertices, 1);
     SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
     SDL_BindGPUVertexSamplers(pass, 0, samplers.data(), 2);

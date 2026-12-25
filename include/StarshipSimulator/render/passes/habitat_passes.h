@@ -79,6 +79,7 @@ public:
 
 private:
     GpuGraphicsPipeline pipeline_;
+    GpuGraphicsPipeline glazed_;  // with windows in the floor to cut out
 };
 
 /// Trees: the near ones with their boughs and leaves, the distant ones as the canopy of the woods.
