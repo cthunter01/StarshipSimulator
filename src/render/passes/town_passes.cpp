@@ -1,9 +1,11 @@
 #include "StarshipSimulator/render/passes/town_passes.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include <SDL3/SDL_gpu.h>
 #include <SDL3/SDL_stdinc.h>
@@ -352,7 +354,7 @@ PeoplePass::PeoplePass(SDL_GPUDevice* device, const ShaderLibrary& shaders,
          .pitch      = sizeof(PersonInstance),
          .input_rate = SDL_GPU_VERTEXINPUTRATE_INSTANCE},
     }};
-    const std::array<SDL_GPUVertexAttribute, 10>        attributes{{
+    std::array<SDL_GPUVertexAttribute, 14>              attributes{{
         {.location    = 0,
          .buffer_slot = 0,
          .format      = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
@@ -369,39 +371,26 @@ PeoplePass::PeoplePass(SDL_GPUDevice* device, const ShaderLibrary& shaders,
          .buffer_slot = 0,
          .format      = SDL_GPU_VERTEXELEMENTFORMAT_UINT,
          .offset      = offsetof(Vertex, material)},
-        {.location    = 4,
-         .buffer_slot = 1,
-         .format      = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
-         .offset      = offsetof(PersonInstance, position)},
-        {.location    = 5,
-         .buffer_slot = 1,
-         .format      = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
-         .offset      = offsetof(PersonInstance, forward)},
-        {.location    = 6,
-         .buffer_slot = 1,
-         .format      = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT,
-         .offset      = offsetof(PersonInstance, gait)},
-        {.location    = 7,
-         .buffer_slot = 1,
-         .format      = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT,
-         .offset      = offsetof(PersonInstance, speed)},
-        {.location    = 8,
-         .buffer_slot = 1,
-         .format      = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT,
-         .offset      = offsetof(PersonInstance, scale)},
-        {.location    = 9,
-         .buffer_slot = 1,
-         .format      = SDL_GPU_VERTEXELEMENTFORMAT_UINT,
-         .offset      = offsetof(PersonInstance, look)},
     }};
-    PipelineDescription                                 description = scenePipeline(formats);
-    description.vertexShader                                        = vertex.get();
-    description.fragmentShader                                      = fragment.get();
-    description.vertexBuffers                                       = buffers;
-    description.vertexAttributes                                    = attributes;
-    description.cull                                                = SDL_GPU_CULLMODE_BACK;
-    description.depth                                               = DepthMode::TEST_WRITE;
-    pipeline_ = createPipeline(device, description, "person");
+    // Then the instance, four numbers at a time: the last four are the look, in bits.
+    for (Uint32 i = 4; i < attributes.size(); ++i)
+    {
+        attributes.at(i) = {.location    = i,
+                            .buffer_slot = 1,
+                            .format      = i + 1 == attributes.size()
+                                               ? SDL_GPU_VERTEXELEMENTFORMAT_UINT4
+                                               : SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+                            .offset      = static_cast<Uint32>((i - 4) * sizeof(Vec4f))};
+    }
+    static_assert(offsetof(PersonInstance, look) == 9 * sizeof(Vec4f));
+    PipelineDescription description = scenePipeline(formats);
+    description.vertexShader        = vertex.get();
+    description.fragmentShader      = fragment.get();
+    description.vertexBuffers       = buffers;
+    description.vertexAttributes    = attributes;
+    description.cull                = SDL_GPU_CULLMODE_BACK;
+    description.depth               = DepthMode::TEST_WRITE;
+    pipeline_                       = createPipeline(device, description, "person");
     shadow_ = createPipeline(device, shadowVariant(description, depthOnly.get()), "person shadow");
 }
 
@@ -426,9 +415,17 @@ DrawStats PeoplePass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pa
     SDL_PushGPUVertexUniformData(commands, 0, view.frame, sizeof(gpu::FrameUniforms));
     SDL_PushGPUVertexUniformData(commands, 1, view.habitat, sizeof(gpu::HabitatUniforms));
     bindLighting(commands, pass, landscape, view);
-    SDL_DrawGPUIndexedPrimitives(pass, people.indexCount(), people.count(), 0, 0, 0);
-    stats.chunks    = 1;
-    stats.triangles = static_cast<std::uint64_t>(people.indexCount() / 3) * people.count();
+    for (const GpuPeople::Draw& draw : people.draws())
+    {
+        if (draw.instanceCount == 0)
+        {
+            continue;
+        }
+        SDL_DrawGPUIndexedPrimitives(pass, draw.indexCount, draw.instanceCount, draw.firstIndex,
+                                     draw.vertexOffset, draw.firstInstance);
+        ++stats.chunks;
+        stats.triangles += static_cast<std::uint64_t>(draw.indexCount / 3) * draw.instanceCount;
+    }
     return stats;
 }
 
@@ -451,7 +448,18 @@ void PeoplePass::drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* p
     SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
     SDL_PushGPUVertexUniformData(commands, 0, &light, sizeof(light));
     SDL_PushGPUVertexUniformData(commands, 1, &habitat, sizeof(habitat));
-    SDL_DrawGPUIndexedPrimitives(pass, people.indexCount(), people.count(), 0, 0, 0);
+    // A shadow does not show the finest mesh: each has the next one's.
+    const std::span<const GpuPeople::Draw> draws = people.draws();
+    for (std::size_t i = 0; i < draws.size(); ++i)
+    {
+        const GpuPeople::Draw& who  = draws[i];
+        const GpuPeople::Draw& mesh = draws[std::min(i + 1, draws.size() - 1)];
+        if (who.instanceCount > 0)
+        {
+            SDL_DrawGPUIndexedPrimitives(pass, mesh.indexCount, who.instanceCount, mesh.firstIndex,
+                                         mesh.vertexOffset, who.firstInstance);
+        }
+    }
 }
 
 PropPass::PropPass(SDL_GPUDevice* device, const ShaderLibrary& shaders, const SceneFormats& formats)

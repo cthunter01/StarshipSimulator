@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -12,6 +13,7 @@
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/mesh.h"
+#include "StarshipSimulator/core/procgen/person_figure.h"
 #include "StarshipSimulator/core/procgen/settlements.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 
@@ -177,6 +179,129 @@ TEST(People, TheBodyIsBuiltToScale)
     {
         EXPECT_TRUE(present) << "a part of the body is missing";
     }
+}
+
+TEST(People, WalkWithoutSlidingAndTurnRoundWithoutJumping)
+{
+    // Follow everyone for half a minute in small steps. The foot that is down (the lower ankle, in
+    // the middle of its time there) stays where it is, and nobody is suddenly somewhere else.
+    constexpr double    kStepS = 1.0 / 30.0;
+    std::vector<Person> before = peopleNear(town().places, town().grid, inTheTown(), 0.0, 1975);
+    int                 down   = 0;
+    for (int step = 1; step < 900; ++step)
+    {
+        const std::vector<Person> now = peopleNear(town().places, town().grid, inTheTown(),
+                                                   static_cast<double>(step) * kStepS, 1975);
+        if (now.size() != before.size())
+        {
+            before = now;  // somebody came into range or left it
+            continue;
+        }
+        for (std::size_t i = 0; i < now.size(); ++i)
+        {
+            if (now[i].self != before[i].self || now[i].doing != Activity::WALKING)
+            {
+                continue;
+            }
+            const double moved = glm::distance(now[i].position, before[i].position);
+            ASSERT_LT(moved, 1.02 * now[i].speedMS * kStepS + 1e-6) << "somebody jumped";
+            if (glm::dot(now[i].forward, before[i].forward) < 1.0 - 1e-9)
+            {
+                continue;  // turning round
+            }
+            const PersonLook look  = lookOf(now[i]);
+            const double     scale = now[i].heightM / kPersonHeightM;
+            for (int side = 0; side < 2; ++side)
+            {
+                const double phase = std::fmod(now[i].gait + (0.5 * side), 1.0);
+                if (phase < 0.14 || phase > 0.30)
+                {
+                    continue;  // on its way, or rolling over its heel or its ball
+                }
+                const Vec3d  was  = ankleOf(poseOf(before[i], look), side) * scale;
+                const Vec3d  is   = ankleOf(poseOf(now[i], look), side) * scale;
+                const double slid = std::abs((is.z - was.z) + moved);
+                EXPECT_LT(slid, 0.001) << "a foot on the ground slid";
+                EXPECT_NEAR(is.y, kPersonAnkleM * scale, 0.002) << "a foot left the ground";
+                ++down;
+            }
+        }
+        before = now;
+    }
+    EXPECT_GT(down, 1000);
+}
+
+TEST(People, KneesAndElbowsBendTheWayTheyDo)
+{
+    for (const Activity doing : {Activity::WALKING, Activity::STANDING, Activity::SITTING})
+    {
+        for (std::uint32_t who = 0; who < 300; ++who)
+        {
+            Person person;
+            person.self           = who * 7919U;
+            person.doing          = doing;
+            person.gait           = static_cast<double>(who % 40U) / 40.0;
+            person.speedMS        = doing == Activity::WALKING ? 1.05 + (0.002 * who) : 0.0;
+            person.strideM        = naturalStrideM(person.speedMS, person.heightM);
+            const PersonLook look = lookOf(person);
+            const PersonPose pose = poseOf(person, look);
+            for (std::size_t side = 0; side < 2; ++side)
+            {
+                EXPECT_GE(pose.legs.at(side).knee, 0.0);
+                EXPECT_LT(pose.legs.at(side).knee, 2.0);
+                EXPECT_LT(std::abs(pose.legs.at(side).hip), 1.9);
+                EXPECT_LT(pose.arms.at(side).elbow, 0.0);
+                EXPECT_GT(pose.arms.at(side).elbow, -2.3);
+                // Nobody's ankle goes through the ground.
+                EXPECT_GT(ankleOf(pose, static_cast<int>(side)).y, kPersonAnkleM - 0.005);
+            }
+        }
+    }
+}
+
+TEST(People, DifferAndAreDressed)
+{
+    int                            women = 0;
+    int                            old   = 0;
+    std::array<int, kPersonPieces> worn{};
+    constexpr int                  kAsked = 2000;
+    for (std::uint32_t who = 0; who < kAsked; ++who)
+    {
+        Person person;
+        person.self           = who * 2654435761U;
+        person.clothes        = static_cast<std::uint8_t>(who % kPersonClothes);
+        person.doing          = who % 2U == 0U ? Activity::WALKING : Activity::STANDING;
+        const PersonLook look = lookOf(person);
+        women += look.woman ? 1 : 0;
+        old += look.elder ? 1 : 0;
+        for (std::uint32_t piece = 0; piece < kPersonPieces; ++piece)
+        {
+            worn.at(piece) += look.wears(static_cast<PersonPiece>(piece)) ? 1 : 0;
+        }
+        EXPECT_NE(look.wears(PersonPiece::TROUSERS), look.wears(PersonPiece::SKIRT));
+        EXPECT_NE(look.wears(PersonPiece::HAIR_SHORT), look.wears(PersonPiece::HAIR_LONG));
+        // Wool, linen and leather: nothing in the valley glows.
+        for (const Vec3f& colour : {look.top, look.bottom, look.accent})
+        {
+            EXPECT_LT(std::max({colour.x, colour.y, colour.z}), 0.7F);
+        }
+    }
+    EXPECT_NEAR(women, kAsked / 2, kAsked / 10);
+    EXPECT_GT(old, kAsked / 10);
+    for (std::uint32_t piece = 0; piece < kPersonPieces; ++piece)
+    {
+        EXPECT_GT(worn.at(piece), kAsked / 100) << "nobody wears piece " << piece;
+    }
+}
+
+TEST(People, AreCheaperFartherOff)
+{
+    const std::size_t near   = buildPersonMesh(0).indices.size() / 3;
+    const std::size_t middle = buildPersonMesh(1).indices.size() / 3;
+    const std::size_t far    = buildPersonMesh(2).indices.size() / 3;
+    EXPECT_LT(near, 16000U);
+    EXPECT_LT(middle, 3600U);
+    EXPECT_LT(far, 1700U);
 }
 
 }  // namespace

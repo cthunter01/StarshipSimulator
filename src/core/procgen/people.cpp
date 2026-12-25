@@ -1,6 +1,7 @@
 #include "StarshipSimulator/core/procgen/people.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -12,7 +13,7 @@
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/math.h"
-#include "StarshipSimulator/core/procgen/mesh.h"
+#include "StarshipSimulator/core/procgen/person_figure.h"
 #include "StarshipSimulator/core/procgen/settlements.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 
@@ -22,16 +23,30 @@ namespace StarshipSimulator
 namespace
 {
 
-constexpr double kPaceM     = 0.78;  // how far one stride carries you
 constexpr double kEdgeM     = 0.9;   // how far from a street's middle people walk
 constexpr double kBenchSitM = 0.45;  // along a bench, from its middle
 
-/// A person's build: a little shorter or taller, with their own colours.
+/// Who a person is: as tall as they happen to be, with their own colours.
 void dress(Person& person, SplitMix64& rng)
 {
-    person.heightM = rng.uniform(1.58, 1.92);
-    person.clothes = static_cast<std::uint8_t>(rng.uniform(0.0, kPersonClothes - 1e-9));
-    person.skin    = static_cast<std::uint8_t>(rng.uniform(0.0, kPersonSkins - 1e-9));
+    const double tall = rng.uniform();
+    person.clothes    = static_cast<std::uint8_t>(rng.uniform(0.0, kPersonClothes - 1e-9));
+    person.skin       = static_cast<std::uint8_t>(rng.uniform(0.0, kPersonSkins - 1e-9));
+    person.self       = static_cast<std::uint32_t>(
+        hashSeed(std::bit_cast<std::uint64_t>(tall),
+                 (static_cast<std::uint64_t>(person.clothes) * kPersonSkins) + person.skin) >>
+        32U);
+    const PersonLook look = lookOf(person);
+    person.heightM        = (look.woman ? 1.55 + (0.21 * tall) : 1.67 + (0.23 * tall)) -
+                            (look.elder ? 0.04 : 0.0) - (look.young ? 0.10 : 0.0);
+}
+
+/// How far someone standing or sitting is through shifting their weight and looking about.
+double fidget(const Person& person, double seconds)
+{
+    const double start  = static_cast<double>(person.self & 0xFFFFU) / 65536.0;
+    const double period = 19.0 + (14.0 * static_cast<double>(person.self >> 16U) / 65536.0);
+    return std::fmod(start + (seconds / period), 1.0);
 }
 
 /// Stands a person on the ground at a plan position, facing a plan direction.
@@ -73,19 +88,40 @@ Person walker(const Settlement& place, const TerrainGrid& grid, const Street& st
     const double speed = rng.uniform(1.05, 1.65);
     const double side  = rng.uniform(0.0, 1.0) < 0.5 ? -1.0 : 1.0;
     const double edge  = side * std::min(kEdgeM, std::max(0.4, street.halfWidth - 0.7));
-    // Back and forth: a triangle wave over the street, each walker starting somewhere else on it.
-    const double period = (2.0 * length) / speed;
-    const double phase  = std::fmod((seconds / period) + rng.uniform(0.0, 1.0), 1.0);
-    const double there  = phase < 0.5 ? phase * 2.0 : (1.0 - phase) * 2.0;
-    const double facing = phase < 0.5 ? 1.0 : -1.0;
-
-    // Walking on the left going one way and the right coming back keeps them apart.
-    const Vec2d at     = street.from + (along * (there * length)) + (across * (edge * facing));
-    Person      person = standing(place, grid, at, along * facing);
+    // Back and forth, each walker starting somewhere else on the way: up the street on one side of
+    // it, round in a half circle, and back down on the other, which keeps them apart.
+    const double around = 2.0 * length;
+    const double phase  = std::fmod((seconds * speed / around) + rng.uniform(0.0, 1.0), 1.0);
+    const double way    = phase < 0.5 ? 1.0 : -1.0;
+    const double come   = (phase < 0.5 ? phase : phase - 0.5) * around;  // since the last end
+    const double bend   = std::min(std::abs(edge), length / kPi);
+    const double curve  = 0.5 * kPi * bend;  // walked before the end of the street, and after it
+    double       there  = come;
+    double       over   = edge;
+    Vec2d        facing = along;
+    if (come < curve || come > length - curve)
+    {
+        const bool   ending = come > length - curve;
+        const double half   = ending ? 1.0 : -1.0;
+        const double middle = ending ? length - curve : curve;
+        const double turned = (ending ? come - middle : come + curve) / bend;
+        there               = middle + (half * bend * std::sin(turned));
+        over                = half * edge * std::cos(turned);
+        facing =
+            ((along * std::cos(turned)) - (across * std::copysign(std::sin(turned), edge))) * half;
+    }
+    const Vec2d at =
+        (way > 0.0 ? street.from : street.to) + (along * (way * there)) + (across * (way * over));
+    Person person = standing(place, grid, at, facing * way);
     dress(person, rng);
     person.doing   = Activity::WALKING;
     person.speedMS = speed;
-    person.gait    = std::fmod(((there * length) / kPaceM) + rng.uniform(0.0, 1.0), 1.0);
+    // A whole number of strides there and back, and the stride by how far they have come: a foot
+    // on the ground stays where it is.
+    const double strides =
+        std::max(1.0, std::round(around / naturalStrideM(speed, person.heightM)));
+    person.strideM = around / strides;
+    person.gait    = std::fmod((phase * strides) + rng.uniform(0.0, 1.0), 1.0);
     return person;
 }
 
@@ -120,7 +156,7 @@ void walkers(const Settlement& place, const TerrainGrid& grid, std::uint64_t pla
 
 /// Whoever is sitting on a bench, or standing about a fountain or a stall.
 void aboutTheFurniture(const Settlements& settlements, const TerrainGrid& grid, std::size_t index,
-                       std::uint64_t seed, const CrowdSettings& settings,
+                       std::uint64_t seed, double seconds, const CrowdSettings& settings,
                        const std::function<void(const Person&)>& add)
 {
     const Furniture&  item  = settlements.furniture[index];
@@ -144,6 +180,7 @@ void aboutTheFurniture(const Settlements& settlements, const TerrainGrid& grid, 
         Person      person = standing(place, grid, at, facing);
         dress(person, rng);
         person.doing = Activity::SITTING;
+        person.gait  = fidget(person, seconds);
         add(person);
         return;
     }
@@ -159,7 +196,7 @@ void aboutTheFurniture(const Settlements& settlements, const TerrainGrid& grid, 
         Person       person = standing(place, grid, at, item.position - at);
         dress(person, rng);
         person.doing = Activity::STANDING;
-        person.gait  = rng.uniform(0.0, 1.0);
+        person.gait  = std::fmod(rng.uniform(0.0, 1.0) + fidget(person, seconds), 1.0);
         add(person);
     }
 }
@@ -193,44 +230,14 @@ std::vector<Person> peopleNear(const Settlements& settlements, const TerrainGrid
     }
     for (std::size_t f = 0; f < settlements.furniture.size(); ++f)
     {
-        aboutTheFurniture(settlements, grid, f, seed, settings, add);
+        aboutTheFurniture(settlements, grid, f, seed, seconds, settings, add);
     }
     return people;
 }
 
-CpuMesh buildPersonMesh()
+double naturalStrideM(double speedMS, double heightM)
 {
-    using namespace person_part;  // NOLINT(google-build-using-namespace): the part names, just here
-    CpuMesh    person;
-    const auto put = [&person](const CpuMesh& part, const Vec3d& at, const Vec3d& scale) {
-        appendMesh(person, part, glm::translate(Mat4d(1.0), at) * glm::scale(Mat4d(1.0), scale));
-    };
-
-    // A body of rounded boxes: nothing is detailed, but the proportions have to be right or it
-    // reads as a doll rather than a person.
-    const CpuMesh head  = makeSphere(1.0F, 10, kHead);
-    const CpuMesh hair  = makeSphere(1.0F, 10, kHair);
-    const CpuMesh torso = makeBox(Vec3f(1.0F), kTorso);
-    put(head, Vec3d(0.0, 1.62, 0.01), Vec3d(0.093, 0.115, 0.098));
-    put(hair, Vec3d(0.0, 1.655, -0.006), Vec3d(0.099, 0.10, 0.1));
-    put(torso, Vec3d(0.0, 1.35, 0.0), Vec3d(0.168, 0.09, 0.098));  // shoulders
-    put(torso, Vec3d(0.0, 1.17, 0.0), Vec3d(0.150, 0.20, 0.100));  // chest
-    put(torso, Vec3d(0.0, 0.97, 0.0), Vec3d(0.140, 0.13, 0.092));  // waist and hips
-    put(torso, Vec3d(0.0, 1.47, 0.0), Vec3d(0.058, 0.06, 0.058));  // neck
-
-    for (int side = 0; side < 2; ++side)
-    {
-        const double x    = side == 0 ? -1.0 : 1.0;
-        const auto   arm  = makeBox(Vec3f(1.0F), side == 0 ? kArmL : kArmR);
-        const auto   high = makeBox(Vec3f(1.0F), side == 0 ? kThighL : kThighR);
-        const auto   low  = makeBox(Vec3f(1.0F), side == 0 ? kShinL : kShinR);
-        // Arms hang from the shoulder; the mesh reaches from the shoulder down to the hand.
-        put(arm, Vec3d(x * 0.196, 1.12, 0.0), Vec3d(0.044, 0.30, 0.050));
-        put(high, Vec3d(x * 0.083, 0.70, 0.0), Vec3d(0.073, 0.22, 0.082));
-        put(low, Vec3d(x * 0.083, 0.25, 0.0), Vec3d(0.060, 0.23, 0.070));
-        put(low, Vec3d(x * 0.083, 0.035, 0.03), Vec3d(0.062, 0.035, 0.105));  // the foot
-    }
-    return person;
+    return (heightM / 1.75) * std::clamp(0.74 + (0.42 * speedMS), 0.9, 1.6);
 }
 
 }  // namespace StarshipSimulator
