@@ -2836,6 +2836,14 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
     // Photo mode holds a long exposure and takes the picture larger than the window.
     frameOptions.trails      = hudSettings_.photoMode && hudSettings_.trails;
     frameOptions.trailsReset = hudSettings_.trailsReset;
+    if (frameOptions.trails && photo_)
+    {
+        const ExposureView view{.position    = player_.eyePosition(),
+                                .orientation = photo_->orientation,
+                                .fovDeg      = hudSettings_.fieldOfViewDeg};
+        frameOptions.trailsReset |= view != photo_->exposedFrom;
+        photo_->exposedFrom = view;
+    }
     // An exposure is held at the size it was started at, so an enlarged picture would throw it
     // away: while one is running, the picture comes out at the size of the window.
     frameOptions.captureScale =

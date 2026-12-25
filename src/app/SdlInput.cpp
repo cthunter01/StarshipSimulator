@@ -104,6 +104,9 @@ void SdlInput::handleKey(SDL_Keycode key, InputFrame& frame, ImGuiLayer& imgui)
         case SDLK_T:
             frame.ride = true;
             break;
+        case SDLK_L:
+            frame.longExposure = true;
+            break;
         case SDLK_R:
             frame.levelCamera = true;
             break;

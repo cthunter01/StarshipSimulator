@@ -1246,7 +1246,7 @@ void drawPhotoLens(const HudModel& model, HudSettings& settings)
 /// How large and how carefully the picture is taken, and taking it.
 void drawPhotoPicture(const HudModel& model, HudSettings& settings, HudActions& actions)
 {
-    if (ImGui::Checkbox("Long exposure", &settings.trails))
+    if (ImGui::Checkbox("Long exposure (L)", &settings.trails))
     {
         settings.trailsReset = true;
     }

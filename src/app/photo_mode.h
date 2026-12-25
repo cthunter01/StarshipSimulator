@@ -56,6 +56,17 @@ struct PictureTaking
     bool byCapture              = false;  // asked for on the command line: then the program ends
 };
 
+/// Where a long exposure looks from. It starts again when this changes: the lens was moved, and
+/// what it had gathered from elsewhere would lie over the picture like a ghost.
+struct ExposureView
+{
+    Vec3d position{0.0};
+    Quatd orientation{1.0, 0.0, 0.0, 0.0};
+    float fovDeg = 0.0F;
+
+    bool operator==(const ExposureView&) const = default;
+};
+
 struct PhotoMode
 {
     BeforePhoto before;
@@ -65,6 +76,7 @@ struct PhotoMode
     double                       rollRad = 0.0;
     double                       momentS = 0.0;  // how far the held moment has been shifted (s)
     std::optional<PictureTaking> taking;
+    ExposureView                 exposedFrom;  // of the long exposure, while there is one
 };
 
 }  // namespace StarshipSimulator
