@@ -113,9 +113,15 @@ vec3 railwayLight(vec3 p, vec3 n)
         float fresnel = s.metal + ((1.0 - s.metal) * pow(1.0 - saturate(-dot(view, s.normal)), 5.0));
         // A tighter glint means a truer mirror.
         float soft = 2.2 / sqrt(s.round_) - 0.07;
-        // Near glass mirrors the hills and trees close by; paint and rails only what is far, blurred.
-        vec3 seen = s.round_ < 120.0 ? glimmer(p, r, max(soft, 0.0))
-                                     : surroundings(p, r, max(soft, 0.0), s.round_ > 4000.0 && length(inCameraRelative) < 60.0);
+        // Near glass mirrors the hills and trees close by; paint and rails only what is far, blurred,
+        // and that only where they mirror enough of it to be seen.
+        bool  glass  = s.round_ > 4000.0;
+        float mirror = glass ? 1.0 : step(120.0, s.round_) * smoothstep(0.045, 0.080, fresnel);
+        vec3  seen   = mirror < 1.0 ? glimmer(p, r, max(soft, 0.0)) : vec3(0.0);
+        if (mirror > 0.0)
+        {
+            seen = mix(seen, surroundings(p, r, max(soft, 0.0), glass && length(inCameraRelative) < 60.0), mirror);
+        }
         colour += seen * (fresnel * s.gloss);
         vec3 direct = max(light - (around * s.open), vec3(0.0));
         for (int i = 0; i < beamCount(); ++i)
