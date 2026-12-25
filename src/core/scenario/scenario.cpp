@@ -31,6 +31,29 @@
 namespace StarshipSimulator
 {
 
+std::string tomlString(std::string_view text)
+{
+    std::string out = "\"";
+    for (const char c : text)
+    {
+        switch (c)
+        {
+            case '"':
+                out += "\\\"";
+                break;
+            case '\\':
+                out += "\\\\";
+                break;
+            case '\n':
+                out += "\\n";
+                break;
+            default:
+                out += c;
+        }
+    }
+    return out + "\"";
+}
+
 namespace
 {
 
@@ -637,29 +660,6 @@ std::string number(double value)
     return text;
 }
 
-std::string tomlString(std::string_view text)
-{
-    std::string out = "\"";
-    for (const char c : text)
-    {
-        switch (c)
-        {
-            case '"':
-                out += "\\\"";
-                break;
-            case '\\':
-                out += "\\\\";
-                break;
-            case '\n':
-                out += "\\n";
-                break;
-            default:
-                out += c;
-        }
-    }
-    return out + "\"";
-}
-
 void readBookmarks(TableReader& top, Scenario& scenario, std::optional<ScenarioError>& error)
 {
     for (const toml::table* table : top.tables("bookmarks"))
@@ -1167,6 +1167,32 @@ void writeTownsAndRailway(std::string& out, const HabitatSpec& spec)
 
 }  // namespace
 
+std::string serializeBookmark(const Bookmark& mark)
+{
+    std::string out = std::format(
+        "\n[[bookmarks]]\nname = {}\ncaption = {}\nalong_m = {}\nacross_m = {}\nabove_m = {}\n"
+        "heading_deg = {}\npitch_deg = {}\nfov_deg = {}\n",
+        tomlString(mark.name), tomlString(mark.caption), number(mark.alongM), number(mark.acrossM),
+        number(mark.aboveM), number(mark.headingDeg), number(mark.pitchDeg), number(mark.fovDeg));
+    if (mark.band)
+    {
+        out += std::format("band = {}\n", *mark.band);
+    }
+    if (mark.localHour)
+    {
+        out += std::format("local_hour = {}\n", number(*mark.localHour));
+    }
+    if (!mark.weather.empty())
+    {
+        out += std::format("weather = {}\n", tomlString(mark.weather));
+    }
+    if (mark.visitS)
+    {
+        out += std::format("visit_s = {}\n", number(*mark.visitS));
+    }
+    return out;
+}
+
 std::string serializeScenario(const Scenario& scenario)
 {
     const HabitatSpec& spec = scenario.habitat;
@@ -1249,28 +1275,7 @@ std::string serializeScenario(const Scenario& scenario)
     writeDrawnSky(out, climate);
     for (const Bookmark& mark : scenario.bookmarks)
     {
-        out += std::format(
-            "\n[[bookmarks]]\nname = {}\ncaption = {}\nalong_m = {}\nacross_m = {}\nabove_m = {}\n"
-            "heading_deg = {}\npitch_deg = {}\nfov_deg = {}\n",
-            tomlString(mark.name), tomlString(mark.caption), number(mark.alongM),
-            number(mark.acrossM), number(mark.aboveM), number(mark.headingDeg),
-            number(mark.pitchDeg), number(mark.fovDeg));
-        if (mark.band)
-        {
-            out += std::format("band = {}\n", *mark.band);
-        }
-        if (mark.localHour)
-        {
-            out += std::format("local_hour = {}\n", number(*mark.localHour));
-        }
-        if (!mark.weather.empty())
-        {
-            out += std::format("weather = {}\n", tomlString(mark.weather));
-        }
-        if (mark.visitS)
-        {
-            out += std::format("visit_s = {}\n", number(*mark.visitS));
-        }
+        out += serializeBookmark(mark);
     }
     if (scenario.journey)
     {

@@ -306,7 +306,7 @@ FrameResult Renderer::renderFrame(const SceneView& view, const FrameOptions& opt
     // A photograph can be rendered larger than the window and scaled down, which is the cheapest
     // anti-aliasing there is. The HUD is drawn at window size, so it never goes in an enlarged one.
     std::uint32_t scale = 1;
-    if (options.screenshot && !options.screenshotIncludesUi)
+    if (options.stack != nullptr || (options.screenshot && !options.screenshotIncludesUi))
     {
         scale = std::clamp(options.captureScale, 1U, 4U);
     }
@@ -345,11 +345,13 @@ FrameResult Renderer::renderFrame(const SceneView& view, const FrameOptions& opt
     drawDisplay(commands, swapchain, view, options.ui, shown);
     result.presented = true;
 
-    if (options.screenshot)
+    if (options.screenshot || options.stack != nullptr)
     {
-        result.screenshot = captureAndSubmit(commands, view, *options.screenshot,
-                                             options.screenshotIncludesUi ? options.ui : nullptr,
-                                             sceneWidth, sceneHeight, shown);
+        auto taken = captureAndSubmit(commands, view, options, sceneWidth, sceneHeight, shown);
+        if (options.screenshot || !taken)
+        {
+            result.screenshot = std::move(taken);
+        }
     }
     else if (!SDL_SubmitGPUCommandBuffer(commands))
     {
@@ -361,8 +363,8 @@ FrameResult Renderer::renderFrame(const SceneView& view, const FrameOptions& opt
 void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, std::uint32_t width,
                          std::uint32_t height, FrameResult& result)
 {
-    const gpu::FrameUniforms frame =
-        gpu::makeFrameUniforms(view.camera, width, height, view.animationSeconds, view.localHour);
+    const gpu::FrameUniforms frame = gpu::makeFrameUniforms(
+        view.camera, width, height, view.animationSeconds, view.localHour, view.quality.level);
     const Mat4d viewProjection = cameraRelativeViewProjection(
         view.camera, static_cast<double>(width) / static_cast<double>(height));
     const Frustum frustum(viewProjection);
@@ -383,7 +385,8 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
                                            .solid          = targets_.solid(),
                                            .solidSampler   = passes_->solidSampler.get(),
                                            .windMS         = view.coverTuning.windMS,
-                                           .trams          = view.trams};
+                                           .trams          = view.trams,
+                                           .quality        = view.quality.level};
     if (view.landscape != nullptr && view.cover != nullptr)
     {
         passes_->cover.place(commands, *view.cover, *view.landscape,
@@ -760,8 +763,8 @@ void Renderer::drawDisplay(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* targe
 }
 
 std::expected<std::filesystem::path, std::string> Renderer::captureAndSubmit(
-    SDL_GPUCommandBuffer* commands, const SceneView& view, const std::filesystem::path& path,
-    ImDrawData* ui, std::uint32_t width, std::uint32_t height, SDL_GPUTexture* source)
+    SDL_GPUCommandBuffer* commands, const SceneView& view, const FrameOptions& options,
+    std::uint32_t width, std::uint32_t height, SDL_GPUTexture* source)
 {
     SDL_GPUDevice*                 device      = device_->get();
     const SDL_GPUTextureFormat     format      = device_->swapchainFormat();
@@ -790,7 +793,8 @@ std::expected<std::filesystem::path, std::string> Renderer::captureAndSubmit(
     }
 
     // Draw the frame again into a texture we can read back (never blit the swapchain).
-    drawDisplay(commands, capture.get(), view, ui, source);
+    const bool withUi = options.screenshotIncludesUi && options.stack == nullptr;
+    drawDisplay(commands, capture.get(), view, withUi ? options.ui : nullptr, source);
     SDL_GPUCopyPass*           copy = SDL_BeginGPUCopyPass(commands);
     const SDL_GPUTextureRegion region{.texture = capture.get(), .w = width, .h = height, .d = 1};
     const SDL_GPUTextureTransferInfo destination{.transfer_buffer = download.get(), .offset = 0};
@@ -810,9 +814,23 @@ std::expected<std::filesystem::path, std::string> Renderer::captureAndSubmit(
     {
         return std::unexpected(std::format("Cannot read the capture: {}", SDL_GetError()));
     }
-    auto saved = savePng(path, *pixelFormat, pixels, width, height);
+    const std::filesystem::path path = options.screenshot.value_or(std::filesystem::path());
+    if (options.stack == nullptr)
+    {
+        auto saved = savePng(path, *pixelFormat, pixels, width, height);
+        SDL_UnmapGPUTransferBuffer(device, download.get());
+        return saved;
+    }
+    options.stack->add(std::span(static_cast<const std::uint8_t*>(pixels), byteCount), width,
+                       height);
     SDL_UnmapGPUTransferBuffer(device, download.get());
-    return saved;
+    if (!options.screenshot)
+    {
+        return path;  // one more laid on, and nothing to save yet
+    }
+    std::vector<std::uint8_t> average = options.stack->average();
+    return savePng(path, *pixelFormat, average.data(), options.stack->width(),
+                   options.stack->height());
 }
 
 }  // namespace StarshipSimulator

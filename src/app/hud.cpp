@@ -26,6 +26,7 @@
 #include "StarshipSimulator/core/habitat/metrics.h"
 #include "StarshipSimulator/core/habitat/mirror_optics.h"
 #include "StarshipSimulator/core/habitat/weather.h"
+#include "StarshipSimulator/core/lens.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/PlayerController.h"
 #include "StarshipSimulator/core/physics/RotatingFrame.h"
@@ -378,6 +379,23 @@ void drawSkyObjects(const SkyModel& sky, HudActions& actions)
     ui::textMuted(sky.loading ? "Loading the star catalog and sky maps..." : sky.status);
 }
 
+/// How much work goes into the picture: one of the named levels.
+void drawQuality(HudSettings& settings)
+{
+    const QualityLevel now = settings.lightQuality.level;
+    if (ImGui::BeginCombo("Detail", std::string(qualityLevelName(now)).c_str()))
+    {
+        for (const QualityLevel level : kQualityLevels)
+        {
+            if (ImGui::Selectable(std::string(qualityLevelName(level)).c_str(), level == now))
+            {
+                settings.lightQuality = LightQuality::forLevel(level);
+            }
+        }
+        ImGui::EndCombo();
+    }
+}
+
 void drawTimeAndLook(const HudModel& model, HudSettings& settings, HudActions& actions)
 {
     drawClock(model.sky, settings, actions);
@@ -411,11 +429,7 @@ void drawTimeAndLook(const HudModel& model, HudSettings& settings, HudActions& a
     ImGui::SliderFloat("Haze", &settings.haze, 0.0F, 4.0F, "%.2f");
     ImGui::SliderFloat("Shade in corners", &settings.lightQuality.ambientOcclusion, 0.0F, 1.5F,
                        "%.2f");
-    bool lighter = settings.lightQuality.pictureShare < 1.0F;
-    if (ImGui::Checkbox("Lighter work for a slower machine", &lighter))
-    {
-        settings.lightQuality = lighter ? LightQuality::lighter() : LightQuality{};
-    }
+    drawQuality(settings);
     ImGui::SliderFloat("Stars", &settings.starBrightness, 0.0F, 4.0F, "%.2f");
     ImGui::SliderFloat("Milky Way", &settings.milkyWay, 0.0F, 4.0F, "%.2f");
     ImGui::SliderFloat("Painted colours", &settings.grade, 0.0F, 1.0F, "%.2f");
@@ -1175,27 +1189,63 @@ void drawAlmanac(const HudModel& model, HudSettings& settings)
     ImGui::End();
 }
 
-/// Photo mode: the controls that matter for a picture, and nothing else.
-void drawPhotoMode(const HudModel& model, HudSettings& settings, HudActions& actions)
+/// Lines a third of the way in from each side, to compose by.
+void drawThirds()
 {
-    const float scale = ImGui::GetFontSize() / 13.0F;
-    ImGui::SetNextWindowPos(ImVec2(12.0F * scale, 12.0F * scale), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(330.0F * scale, 0.0F), ImGuiCond_Always);
-    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                                   ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings;
-    if (!ImGui::Begin("Photo mode (F2)", nullptr, flags))
+    ImDrawList*  draw   = ImGui::GetBackgroundDrawList();
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    const ImU32  color  = ImGui::GetColorU32(ImVec4(1.0F, 1.0F, 1.0F, 0.28F));
+    for (const float share : {1.0F / 3.0F, 2.0F / 3.0F})
     {
-        ImGui::End();
-        return;
+        draw->AddLine(ImVec2(share * screen.x, 0.0F), ImVec2(share * screen.x, screen.y), color);
+        draw->AddLine(ImVec2(0.0F, share * screen.y), ImVec2(screen.x, share * screen.y), color);
     }
-    ui::textMuted("Fly where you like; the HUD stays out of the picture.");
+}
+
+/// The world: held still, moved a moment on or back, or let run.
+void drawPhotoMoment(HudSettings& settings)
+{
+    ImGui::BeginDisabled(settings.trails);
+    ImGui::Checkbox("Hold the world still (P)", &settings.photoHold);
+    ImGui::EndDisabled();
+    if (ImGui::BeginItemTooltip())
+    {
+        ImGui::TextUnformatted(
+            "The wind, the water, the clouds, the birds, the people and the train stop where they\n"
+            "are. Leaving photo mode puts everything back to when you came in.");
+        ImGui::EndTooltip();
+    }
+    ImGui::BeginDisabled(settings.trails || !settings.photoHold);
+    ImGui::SliderFloat("Moment ( , . )", &settings.photoMomentS, -60.0F, 60.0F, "%+.2f s");
+    ImGui::EndDisabled();
+}
+
+void drawPhotoLens(const HudModel& model, HudSettings& settings)
+{
+    const double aspect = model.photoHeight > 0 ? static_cast<double>(model.photoWidth) /
+                                                      static_cast<double>(model.photoHeight)
+                                                : 1.5;
+    auto         mm =
+        static_cast<float>(focalLengthMm(static_cast<double>(settings.fieldOfViewDeg), aspect));
+    if (ImGui::SliderFloat("Lens (wheel)", &mm, static_cast<float>(kShortestLensMm),
+                           static_cast<float>(kLongestLensMm), "%.0f mm",
+                           ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp))
+    {
+        settings.fieldOfViewDeg =
+            static_cast<float>(verticalFovDeg(static_cast<double>(mm), aspect));
+    }
+    ui::textMuted(
+        std::format("35 mm equivalent; sees {:.1f} degrees up and down", settings.fieldOfViewDeg));
+    ImGui::SliderFloat("Roll (Q E, R level)", &settings.photoRollDeg, -90.0F, 90.0F, "%.1f deg");
     ImGui::SliderFloat("Exposure", &settings.exposure, 0.1F, 16.0F, "%.2f",
                        ImGuiSliderFlags_Logarithmic);
-    ImGui::SliderFloat("Field of view", &settings.fieldOfViewDeg, 2.0F, 100.0F, "%.0f deg",
-                       ImGuiSliderFlags_Logarithmic);
     ImGui::SliderFloat("Painted colours", &settings.grade, 0.0F, 1.0F, "%.2f");
+    drawQuality(settings);
+}
 
-    ImGui::Separator();
+/// How large and how carefully the picture is taken, and taking it.
+void drawPhotoPicture(const HudModel& model, HudSettings& settings, HudActions& actions)
+{
     if (ImGui::Checkbox("Long exposure", &settings.trails))
     {
         settings.trailsReset = true;
@@ -1203,8 +1253,8 @@ void drawPhotoMode(const HudModel& model, HudSettings& settings, HudActions& act
     if (ImGui::BeginItemTooltip())
     {
         ImGui::TextUnformatted(
-            "Keeps the brightest each pixel has been. Hold still and the stars "
-            "draw arcs as the habitat turns: a full circle every two minutes.");
+            "Keeps the brightest each pixel has been while the world runs on. Hold still and the\n"
+            "stars draw arcs as the habitat turns: a full circle every two minutes.");
         ImGui::EndTooltip();
     }
     ImGui::BeginDisabled(!settings.trails);
@@ -1218,19 +1268,91 @@ void drawPhotoMode(const HudModel& model, HudSettings& settings, HudActions& act
     ImGui::BeginDisabled(settings.trails);
     ImGui::SliderInt("Picture size", &settings.captureScale, 1, 4,
                      settings.captureScale > 1 ? "%dx the window" : "the window");
+    if (ImGui::BeginCombo("Exposures", std::format("{}", settings.photoExposures).c_str()))
+    {
+        for (const int count : {1, 4, 16, 64})
+        {
+            if (ImGui::Selectable(std::format("{}", count).c_str(),
+                                  count == settings.photoExposures))
+            {
+                settings.photoExposures = count;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::BeginItemTooltip())
+    {
+        ImGui::TextUnformatted(
+            "How many exposures of the still scene are laid over each other. More\n"
+            "of them draw leaves, wires and glints smoothly, and take longer.");
+        ImGui::EndTooltip();
+    }
     ImGui::EndDisabled();
     ui::textMuted(settings.trails
                       ? std::format("{} x {} pixels (an exposure is held at the window's size)",
                                     model.photoWidth, model.photoHeight)
                       : std::format("{} x {} pixels", model.photoWidth, model.photoHeight));
-    if (ImGui::Button("Take the picture (F12)"))
+    if (model.photoOf > 0)
+    {
+        const std::string progress =
+            std::format("exposure {} of {}", model.photoTaken + 1, model.photoOf);
+        ImGui::ProgressBar(static_cast<float>(model.photoTaken) / static_cast<float>(model.photoOf),
+                           ImVec2(-1.0F, 0.0F), progress.c_str());
+    }
+    else if (ImGui::Button("Take the picture (F12)"))
     {
         actions.screenshot = true;
     }
+}
+
+/// Photo mode: the controls that matter for a picture, and nothing else.
+void drawPhotoMode(const HudModel& model, HudSettings& settings, HudActions& actions)
+{
+    if (settings.photoThirds)
+    {
+        drawThirds();
+    }
+    if (!settings.photoPanel)
+    {
+        return;
+    }
+    const float scale = ImGui::GetFontSize() / 13.0F;
+    ImGui::SetNextWindowPos(ImVec2(12.0F * scale, 12.0F * scale), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(360.0F * scale, 0.0F), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.72F);
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                   ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                                   // The keys go on moving the camera while the panel is open.
+                                   ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing;
+    if (!ImGui::Begin("Photo mode", nullptr, flags))
+    {
+        ImGui::End();
+        return;
+    }
+    ImGui::PushItemWidth(190.0F * scale);
+    ImGui::BeginDisabled(model.photoOf > 0);
+    drawPhotoMoment(settings);
+    ImGui::Separator();
+    drawPhotoLens(model, settings);
+    ImGui::SliderFloat("Camera speed", &settings.photoSpeedMS, 0.2F, 100.0F, "%.1f m/s",
+                       ImGuiSliderFlags_Logarithmic);
+    ImGui::Checkbox("Lines at the thirds", &settings.photoThirds);
+    ImGui::Separator();
+    ImGui::EndDisabled();
+    drawPhotoPicture(model, settings, actions);
+    ImGui::SameLine();
+    if (ImGui::Button("Leave (F2)"))
+    {
+        actions.leavePhoto = true;
+    }
+    ImGui::PopItemWidth();
     if (!model.status.empty())
     {
         ui::textWrapped(model.status);
     }
+    ui::textMuted(
+        "Click the view to look about; WASD, Space and Ctrl move the camera,\n"
+        "Shift faster. F1 hides this panel, Esc frees the mouse.");
     ImGui::End();
 }
 

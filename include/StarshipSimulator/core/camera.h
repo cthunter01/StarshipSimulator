@@ -13,6 +13,9 @@ struct Camera
     Quatd  orientation{1.0, 0.0, 0.0, 0.0};  // camera-to-world rotation
     double verticalFovRadians = degreesToRadians(70.0);
     double nearPlaneMeters    = 0.05;
+    // How far the picture is shifted right and up without turning the camera, in half pictures: a
+    // sliver of a pixel for each of the exposures laid over each other in a photograph.
+    Vec2d lensShift{0.0};
 };
 
 /// Reverse-Z perspective projection with an infinite far plane, for clip-space depth 0..1:

@@ -14,6 +14,7 @@
 #include "StarshipSimulator/core/astro/ephemeris.h"
 #include "StarshipSimulator/core/habitat/weather.h"
 #include "StarshipSimulator/core/parse_number.h"
+#include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/core/utf8_path.h"
 
 namespace StarshipSimulator
@@ -176,6 +177,16 @@ std::expected<void, std::string> applyShowOption(AppOptions& options, std::strin
         }
         options.keys = std::move(*keys);
     }
+    else if (name == "--quality")
+    {
+        const auto level = qualityLevelNamed(value);
+        if (!level)
+        {
+            return std::unexpected(
+                std::format("--quality expects lighter, standard or high, got '{}'", value));
+        }
+        options.quality = *level;
+    }
     else if (name == "--tour")
     {
         options.tour = std::string(value);
@@ -249,6 +260,10 @@ std::expected<void, std::string> applyValueOption(AppOptions& options, std::stri
     {
         options.scenarioPath = pathFromUtf8(value);
     }
+    else if (name == "--postcard")
+    {
+        options.postcardPath = pathFromUtf8(value);
+    }
     else if (name == "--view")
     {
         options.view = std::string(value);
@@ -314,7 +329,7 @@ bool applyFlag(AppOptions& options, std::string_view name)
     }
     else if (name == "--lighter")
     {
-        options.lighter = true;
+        options.quality = QualityLevel::LIGHTER;
     }
     else
     {
@@ -327,9 +342,10 @@ bool takesValue(std::string_view name)
 {
     return name == "--size" || name == "--camera" || name == "--capture" ||
            name == "--capture-frames" || name == "--capture-scale" || name == "--capture-count" ||
-           name == "--capture-every" || name == "--scenario" || name == "--view" ||
-           name == "--mirror" || name == "--weather" || name == "--panel" || name == "--tour" ||
-           name == "--journey" || name == "--keys" || isSkyOption(name);
+           name == "--capture-every" || name == "--scenario" || name == "--postcard" ||
+           name == "--view" || name == "--mirror" || name == "--weather" || name == "--panel" ||
+           name == "--tour" || name == "--journey" || name == "--keys" || name == "--quality" ||
+           isSkyOption(name);
 }
 
 }  // namespace
@@ -442,6 +458,8 @@ Options:
                            street, rooftops, tram, lift, hub, endcap, ramp, sunward, axis,
                            overview, pole (a sphere's polar window), spoke (half way up
                            a torus's spoke)
+  --postcard FILE.toml     Go back to where a photograph was taken, and when: the file photo mode
+                           (F2) writes beside each picture. With --capture it takes it again
   --camera x,y,z,yaw,pitch Start at this eye position (m, habitat frame) and view (degrees)
   --mirror DEG             Hold the mirrors at this angle instead of following the day schedule:
                            45 = noon, 90 = sunset, over 90 = night
@@ -455,8 +473,10 @@ Options:
   --size WxH               Window size, e.g. 1920x1080
   --no-vsync               Present as fast as possible (mailbox or immediate)
   --mute                   No sound (captures and benchmarks are always silent)
-  --lighter                For slower machines: under half the pixels, enlarged to the window,
-                           with coarser shadows and plainer light
+  --quality LEVEL          lighter (for slower machines: under half the pixels, enlarged to the
+                           window, with coarser shadows and plainer light), standard, or high
+                           (finer shadows and more detail close by)
+  --lighter                The same as --quality lighter
   --gpu-debug              SDL_GPU debug mode and Vulkan validation (default in Debug builds)
   --no-gpu-debug           Disable it
   --capture FILE.png       Render, save a screenshot to FILE.png, then exit

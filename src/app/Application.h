@@ -42,6 +42,7 @@
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/transit.h"
 #include "StarshipSimulator/core/procgen/trees.h"
+#include "StarshipSimulator/core/scenario/postcard.h"
 #include "StarshipSimulator/core/scenario/scenario.h"
 #include "StarshipSimulator/core/tour.h"
 #include "StarshipSimulator/physics/PhysicsWorld.h"
@@ -59,6 +60,7 @@
 #include "StarshipSimulator/render/Renderer.h"
 #include "StarshipSimulator/render/passes/MarkerPass.h"
 #include "hud.h"
+#include "photo_mode.h"
 #include "sky_loader.h"
 
 struct ImDrawData;
@@ -117,6 +119,11 @@ struct Benchmark
     double                   worstMs  = 0.0;  // of a crossing's frames, and when it came
     double                   worstAtS = 0.0;
 };
+
+/// The postcard --postcard names, if there is one; the habitat it is from and the size of its
+/// picture become the options, where they do not say otherwise. Throws std::runtime_error when it
+/// cannot be read.
+[[nodiscard]] std::optional<Postcard> openPostcard(AppOptions& options);
 
 /// The StarshipSimulator application: window, GPU, habitat, player, HUD.
 class Application
@@ -218,6 +225,24 @@ private:
     [[nodiscard]] std::optional<SkyLabel> skyLabel() const;
     [[nodiscard]] std::vector<BodyDraw>   bodyDraws(const gpu::LightingSettings& lighting) const;
 
+    // Photo mode (photo_mode.cpp)
+    void enterPhotoMode();
+    /// Puts back everything as it was on entering: the place, the lens, the moment.
+    void leavePhotoMode();
+    /// Whether everything but the camera stands still.
+    [[nodiscard]] bool worldHeld() const;
+    void applyPhotoInput(const InputFrame& input, const HudActions& actions, double realSeconds);
+    void movePhotoCamera(const InputFrame& input, double realSeconds);
+    /// Moves the held moment forward or back.
+    void                   shiftMoment(double seconds);
+    void                   takePicture(const std::filesystem::path& path, bool byCapture);
+    void                   pictureTaken();  // one of its exposures, that is
+    [[nodiscard]] Postcard postcard(int scale, int exposures) const;
+    void writePostcard(const std::filesystem::path& picture, int scale, int exposures);
+    void applyPostcard(const Postcard& card);
+    [[nodiscard]] double     pictureAspect() const;
+    [[nodiscard]] glm::uvec2 windowSize() const;  // of the picture before it is enlarged
+
     // Frames
     void                      updateStats(double realSeconds);
     [[nodiscard]] HudActions  drawUi();
@@ -235,6 +260,7 @@ private:
     [[nodiscard]] std::optional<int>  stepCrossingBenchmark(double realSeconds);
 
     AppOptions                                 options_;
+    std::optional<Postcard>                    postcard_;  // to go to when the habitat is ready
     SdlContext                                 sdl_;
     std::unique_ptr<SDL_Window, WindowDeleter> window_;
     GpuDevice                                  device_;
@@ -243,6 +269,7 @@ private:
     SdlInput                                   input_;
 
     Scenario                               scenario_;
+    std::optional<std::filesystem::path>   habitatFile_;  // it was read from; none: made here
     std::shared_ptr<const HabitatGeometry> geometry_;
     std::unique_ptr<GpuWorld>              world_;
     std::unique_ptr<GpuLandscape>          landscape_;
@@ -297,7 +324,9 @@ private:
     std::optional<Journey>       journey_;  // the guided crossing, while it is under way
     double                       journeySeconds_ = 0.0;
     JourneyPose                  journeyPose_;
-    double                       viewRoll_ = 0.0;  // of the camera (radians), always easing to 0
+    std::unique_ptr<PhotoMode>   photo_;              // while in photo mode
+    int                          capturesTaken_ = 0;  // of --capture's pictures
+    double                       viewRoll_ = 0.0;     // of the camera (radians), always easing to 0
     double                       frameSeconds_ = 0.0;  // real time since the last frame
 
     HudSettings   hudSettings_;

@@ -1068,6 +1068,37 @@ void PhysicsWorld::removeProp(std::size_t index)
     std::erase(impl_->awake, index);
 }
 
+void PhysicsWorld::placeProp(std::size_t index, const Vec3d& position, const Quatd& orientation,
+                             const Vec3d& velocity)
+{
+    PropState& prop = impl_->props.at(index);
+    if (prop.removed)
+    {
+        return;
+    }
+    const bool          moving = glm::length(velocity) > 0.0;
+    const JPH::BodyID   id     = impl_->propBodies.at(index).id;
+    JPH::BodyInterface& bodies = impl_->bodies();
+    if (!moving)
+    {
+        bodies.DeactivateBody(id);
+    }
+    bodies.SetPositionAndRotation(
+        id, toJolt(position), toJolt(orientation),
+        moving ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
+    bodies.SetLinearAndAngularVelocity(id, toJoltF(velocity), JPH::Vec3::sZero());
+    std::erase(impl_->awake, index);
+    prop.position    = position;
+    prop.orientation = orientation;
+    prop.velocity    = velocity;
+    prop.awake       = moving;
+    if (moving)
+    {
+        impl_->spin.launched(id);
+        impl_->awake.push_back(index);
+    }
+}
+
 void PhysicsWorld::push(std::size_t index, const Vec3d& impulse, const Vec3d& at)
 {
     if (impl_->props.at(index).removed)

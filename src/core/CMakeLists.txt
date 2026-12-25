@@ -9,10 +9,15 @@ add_library(StarshipSimulator_core STATIC
     astro/ephemeris.cpp
     astro/sky_objects.cpp
     astro/star_catalog.cpp
+    benchmark_route.cpp
     camera.cpp
+    frame_times.cpp
     journey.cpp
+    lens.cpp
+    PictureStack.cpp
     Frustum.cpp
     parse_number.cpp
+    quality_level.cpp
     SimClock.cpp
     tour.cpp
     utf8_path.cpp
@@ -69,6 +74,7 @@ add_library(StarshipSimulator_core STATIC
     procgen/tree_models.cpp
     procgen/trees.cpp
     procgen/Woodland.cpp
+    scenario/postcard.cpp
     scenario/scenario.cpp)
 add_library(StarshipSimulator::core ALIAS StarshipSimulator_core)
 target_include_directories(StarshipSimulator_core PUBLIC ${PROJECT_SOURCE_DIR}/include)

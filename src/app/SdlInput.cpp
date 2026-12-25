@@ -104,6 +104,9 @@ void SdlInput::handleKey(SDL_Keycode key, InputFrame& frame, ImGuiLayer& imgui)
         case SDLK_T:
             frame.ride = true;
             break;
+        case SDLK_R:
+            frame.levelCamera = true;
+            break;
         case SDLK_COMMA:
             frame.timeSteps -= 1;
             break;
@@ -212,6 +215,7 @@ InputFrame SdlInput::poll(ImGuiLayer& imgui, double seconds)
         frame.move.right   = axis(keys, SDL_SCANCODE_D, SDL_SCANCODE_A);
         frame.move.up      = axis(keys, SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL);
         frame.move.jump    = keys[SDL_SCANCODE_SPACE];
+        frame.roll         = axis(keys, SDL_SCANCODE_E, SDL_SCANCODE_Q);
         frame.move.fast    = keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT];
     }
     return frame;

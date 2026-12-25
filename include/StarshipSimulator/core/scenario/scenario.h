@@ -116,6 +116,11 @@ struct ScenarioError
 /// Writes a scenario as commented TOML that parseScenario reads back identically.
 [[nodiscard]] std::string serializeScenario(const Scenario& scenario);
 
+/// One bookmark as a habitat file writes it.
+[[nodiscard]] std::string serializeBookmark(const Bookmark& mark);
+/// Text as TOML writes it, in quotes.
+[[nodiscard]] std::string tomlString(std::string_view text);
+
 [[nodiscard]] std::expected<Scenario, ScenarioError> loadScenario(
     const std::filesystem::path& path);
 [[nodiscard]] std::expected<void, std::string> saveScenario(const Scenario&              scenario,

@@ -95,6 +95,7 @@
 #include "StarshipSimulator/render/Renderer.h"
 #include "StarshipSimulator/render/ShaderLibrary.h"
 #include "StarshipSimulator/render/passes/MarkerPass.h"
+#include "app_paths.h"
 #include "hud.h"
 #include "sky_loader.h"
 
@@ -172,14 +173,14 @@ GpuDeviceOptions deviceOptions(const AppOptions& options)
     return {.debug = options.gpuDebug.value_or(kDebugBuild), .vsync = options.vsync};
 }
 
+}  // namespace
+
 std::filesystem::path dataDirectory()
 {
     const char* base = SDL_GetBasePath();
     return (base != nullptr ? pathFromUtf8(base) : std::filesystem::current_path()) / "data";
 }
 
-/// SDL's per-user folder: ~/.local/share/StarshipSimulator/ on Linux, ~/Library/Application
-/// Support/StarshipSimulator/ on macOS, %APPDATA%\StarshipSimulator\ on Windows.
 std::filesystem::path userDirectory()
 {
     std::filesystem::path directory = std::filesystem::current_path();
@@ -191,6 +192,9 @@ std::filesystem::path userDirectory()
     return directory;
 }
 
+namespace
+{
+
 std::filesystem::path nextScreenshotPath()
 {
     const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
@@ -198,11 +202,14 @@ std::filesystem::path nextScreenshotPath()
            std::format("StarshipSimulator-{:%Y%m%d-%H%M%S}.png", now);
 }
 
+std::filesystem::path startingFile(const AppOptions& options)
+{
+    return options.scenarioPath.value_or(dataDirectory() / "presets" / "after_rain.toml");
+}
+
 Scenario loadInitialScenario(const AppOptions& options)
 {
-    const std::filesystem::path path =
-        options.scenarioPath.value_or(dataDirectory() / "presets" / "after_rain.toml");
-    auto scenario = loadScenario(path);
+    auto scenario = loadScenario(startingFile(options));
     if (scenario)
     {
         return *scenario;
@@ -525,6 +532,7 @@ void Application::WindowDeleter::operator()(SDL_Window* window) const noexcept
 
 Application::Application(AppOptions options)
   : options_(std::move(options)),
+    postcard_(openPostcard(options_)),
     window_(createWindow(options_)),
     device_(window_.get(), deviceOptions(options_)),
     imgui_(window_.get(), device_.get(), device_.swapchainFormat()),
@@ -532,6 +540,7 @@ Application::Application(AppOptions options)
     input_(window_.get()),
     scenario_(loadInitialScenario(options_))
 {
+    habitatFile_                = startingFile(options_);
     hudSettings_.mirrorAngleDeg = static_cast<float>(
         options_.mirrorAngleDeg.value_or(scenario_.habitat.mirrors.openingAngleDeg));
     hudSettings_.followSchedule = scenario_.day.enabled && !options_.mirrorAngleDeg;
@@ -551,10 +560,7 @@ Application::Application(AppOptions options)
     simTime_ = options_.startTime.value_or(scenario_.sky.start);
     hudSettings_.fieldOfViewDeg =
         static_cast<float>(options_.fieldOfViewDeg.value_or(kNormalFovDeg));
-    if (options_.lighter)
-    {
-        hudSettings_.lightQuality = LightQuality::lighter();
-    }
+    hudSettings_.lightQuality = LightQuality::forLevel(options_.quality);
     loadDraft(editor_, scenario_);
     refreshScenarioList();
     for (const std::string& panel : options_.panels)
@@ -617,6 +623,10 @@ Application::Application(AppOptions options)
     {
         startJourney(*options_.journeyAtS);
     }
+    if (postcard_)
+    {
+        applyPostcard(*postcard_);
+    }
 }
 
 // ---- Habitats ----------------------------------------------------------------------------------
@@ -627,7 +637,9 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     {
         throw std::runtime_error("the habitat's terrain was not generated");
     }
-    auto gpuWorld = std::make_unique<GpuWorld>(device_.get(), world.meshes);
+    photo_.reset();  // what it would have put back is gone
+    hudSettings_.photoMode = false;
+    auto gpuWorld          = std::make_unique<GpuWorld>(device_.get(), world.meshes);
     auto gpuLandscape =
         std::make_unique<GpuLandscape>(device_.get(), *world.terrain, std::move(*world.lod));
     gpuLandscape->setViaducts(device_.get(), gpu::imageViaducts(world.tramLines));
@@ -750,7 +762,8 @@ void Application::loadScenarioFile(const std::filesystem::path& path)
         status_ = loaded.error().describe();
         return;
     }
-    scenario_ = std::move(*loaded);
+    scenario_    = std::move(*loaded);
+    habitatFile_ = path;
     loadDraft(editor_, scenario_);
     hudSettings_.mirrorAngleDeg = static_cast<float>(scenario_.habitat.mirrors.openingAngleDeg);
     hudSettings_.followSchedule = scenario_.day.enabled;
@@ -789,7 +802,8 @@ void Application::buildDraft()
 {
     const astro::SimTime wasStarting = scenario_.sky.start;
     const std::string    title(editor_.saveName.data());
-    scenario_                   = editor_.draft;
+    scenario_ = editor_.draft;
+    habitatFile_.reset();
     scenario_.title             = title.empty() ? editor_.draft.title : title;
     scenario_.description       = std::string(editor_.description.data());
     hudSettings_.mirrorAngleDeg = static_cast<float>(scenario_.habitat.mirrors.openingAngleDeg);
@@ -1643,6 +1657,10 @@ void Application::adoptSky(SkyData data)
 
 void Application::advanceClock(double realSeconds)
 {
+    if (worldHeld())
+    {
+        return;
+    }
     if (!hudSettings_.timePaused)
     {
         simTime_ = simTime_.plusSeconds(realSeconds * hudSettings_.timeScale);
@@ -1728,9 +1746,10 @@ audio::SoundMix Application::soundMix() const
     mix.town          = inTown ? 0.8 * onTheGround : 0.0;
     mix.night         = 1.0 - glm::smoothstep(0.05, 0.4, daylight);
     // Birds sing in the woods and hedges and keep quiet in the rain; crickets take over at night.
-    mix.birds  = (0.3 + (0.7 * woods)) * (1.0 - weather_.rain) * (0.4 + (0.6 * onTheGround)) *
-                 (inTown ? 0.5 : 1.0);
-    mix.master = static_cast<double>(hudSettings_.volume);
+    mix.birds = (0.3 + (0.7 * woods)) * (1.0 - weather_.rain) * (0.4 + (0.6 * onTheGround)) *
+                (inTown ? 0.5 : 1.0);
+    // A world that is held still is silent.
+    mix.master = worldHeld() ? 0.0 : static_cast<double>(hudSettings_.volume);
     return mix;
 }
 
@@ -2030,11 +2049,12 @@ double Application::autoExposure() const
 EyeSettings Application::eyeSettings() const
 {
     const double day = std::clamp(daylightFactor(mirrorAngle()), 0.0, 1.0);
-    return {.exposure     = static_cast<float>(autoExposure()),
-            .strength     = hudSettings_.autoExposure ? static_cast<float>(0.62 * day) : 0.0F,
-            .stopsDown    = 0.5F,
-            .stopsUp      = 1.0F,
-            .frameSeconds = static_cast<float>(frameSeconds_)};
+    return {.exposure  = static_cast<float>(autoExposure()),
+            .strength  = hudSettings_.autoExposure ? static_cast<float>(0.62 * day) : 0.0F,
+            .stopsDown = 0.5F,
+            .stopsUp   = 1.0F,
+            // For a picture it has settled, however long it had been looking.
+            .frameSeconds = photo_ && photo_->taking ? 1.0e6F : static_cast<float>(frameSeconds_)};
 }
 
 std::optional<SkyLabel> Application::skyLabel() const
@@ -2229,17 +2249,29 @@ void Application::stepTour(double realSeconds)
     flyTo(frame.eye, frame.yawDeg, frame.pitchDeg);
 }
 
-glm::uvec2 Application::photoSize() const
+glm::uvec2 Application::windowSize() const
 {
+    // Captures and benchmarks come out at the size asked for, whatever the compositor made of the
+    // window. (The HUD is laid out for the window, so a picture with the HUD keeps its size.)
+    if ((options_.capturePath || options_.benchmark) && options_.windowSize && !options_.captureUi)
+    {
+        return {static_cast<std::uint32_t>(options_.windowSize->width),
+                static_cast<std::uint32_t>(options_.windowSize->height)};
+    }
     int width  = 0;
     int height = 0;
     SDL_GetWindowSizeInPixels(window_.get(), &width, &height);
+    return {static_cast<std::uint32_t>(std::max(width, 0)),
+            static_cast<std::uint32_t>(std::max(height, 0))};
+}
+
+glm::uvec2 Application::photoSize() const
+{
     const auto scale =
         hudSettings_.photoMode && hudSettings_.trails
             ? 1U
             : static_cast<std::uint32_t>(std::clamp(hudSettings_.captureScale, 1, 4));
-    return {static_cast<std::uint32_t>(std::max(width, 0)) * scale,
-            static_cast<std::uint32_t>(std::max(height, 0)) * scale};
+    return windowSize() * scale;
 }
 
 AlmanacState Application::almanacState() const
@@ -2341,6 +2373,17 @@ Camera Application::camera() const
         journey_ ? journeyPose_.orientation
                  : look_.orientation() * glm::angleAxis(viewRoll_, Vec3d(0.0, 0.0, 1.0));
     camera.verticalFovRadians = degreesToRadians(static_cast<double>(hudSettings_.fieldOfViewDeg));
+    if (photo_)
+    {
+        camera.orientation = photo_->orientation;
+        if (photo_->taking)
+        {
+            // Each exposure looks through another part of every pixel.
+            const PictureTaking& taking = *photo_->taking;
+            const Vec2d          size   = Vec2d(windowSize() * static_cast<unsigned>(taking.scale));
+            camera.lensShift = taking.offsets.at(taking.next) * 2.0 / glm::max(size, Vec2d(1.0));
+        }
+    }
     return camera;
 }
 
@@ -2359,10 +2402,11 @@ HudActions Application::drawUi()
     {
         return {};
     }
-    if (!showHud_)
+    if (!showHud_ && !photo_)
     {
         constexpr std::string_view KEYS =
-            "J  cross to the other shore      1-5  views      F  fly      F1  instruments";
+            "J  cross to the other shore      1-5  views      F  fly      F2  photo mode      "
+            "F1  instruments";
         drawCaption(caption_, KEYS, std::min(1.0, captionSeconds_ / 1.5));
         return {};
     }
@@ -2407,8 +2451,10 @@ HudActions Application::drawUi()
         .touring       = touring_.has_value(),
         .photoWidth    = photoSize().x,
         .photoHeight   = photoSize().y,
-        .cloudBaseM    = scenario_.climate.cloudBaseM,
-        .cloudTopM     = scenario_.climate.cloudTopM,
+        .photoTaken    = photo_ && photo_->taking ? static_cast<int>(photo_->taking->next) : 0,
+        .photoOf = photo_ && photo_->taking ? static_cast<int>(photo_->taking->offsets.size()) : 0,
+        .cloudBaseM = scenario_.climate.cloudBaseM,
+        .cloudTopM  = scenario_.climate.cloudTopM,
     };
     return drawHud(model, hudSettings_, editor_, player_.settings);
 }
@@ -2461,6 +2507,16 @@ void Application::applyMoveInput(const InputFrame& input, const HudActions& acti
 
 void Application::applyInput(const InputFrame& input, const HudActions& actions)
 {
+    if (photo_)
+    {
+        applyPhotoInput(input, actions, frameSeconds_);
+        return;
+    }
+    if (input.togglePhoto)
+    {
+        enterPhotoMode();  // from anywhere, even in the middle of a crossing
+        return;
+    }
     const bool moving =
         input.move.forward != 0.0 || input.move.right != 0.0 || input.move.up != 0.0;
     if (journey_ && (moving || input.journey || input.bookmark || input.toggleLocomotion))
@@ -2496,19 +2552,6 @@ void Application::applyInput(const InputFrame& input, const HudActions& actions)
         touring_.reset();  // taking the controls ends the tour
         tourCaption_.clear();
         status_ = "Tour stopped";
-    }
-    if (input.togglePhoto)
-    {
-        hudSettings_.photoMode = !hudSettings_.photoMode;
-        if (hudSettings_.photoMode)
-        {
-            player_.setLocomotion(Locomotion::FLY);  // stand anywhere, including nowhere
-            status_.clear();
-        }
-        else
-        {
-            hudSettings_.trails = false;
-        }
     }
     if (input.toggleHud)
     {
@@ -2593,6 +2636,10 @@ void Application::applySkyInput(const InputFrame& input, const HudActions& actio
 
 void Application::simulate(const MoveIntent& intent, double realSeconds)
 {
+    if (worldHeld())
+    {
+        return;
+    }
     const int    steps = clock_.advance(realSeconds);
     const double dt    = clock_.stepSeconds();
     physics_->setPeople(peoplePoses_, player_.eyePosition());
@@ -2600,8 +2647,11 @@ void Application::simulate(const MoveIntent& intent, double realSeconds)
     physics_->setTrams(seat_ ? std::span<const Tram>{} : trams_, player_.eyePosition());
     for (int step = 0; step < steps; ++step)
     {
-        followUp();
-        player_.step(intent, look_, *geometry_, dt);
+        if (!photo_)  // else the camera has moved already (movePhotoCamera)
+        {
+            followUp();
+            player_.step(intent, look_, *geometry_, dt);
+        }
         spinPhase_      = std::fmod(spinPhase_ + (geometry_->omega() * dt), 2.0 * kPi);
         const Vec3d eye = player_.eyePosition();
         physics_->step(dt, eye - (HabitatGeometry::localUp(eye) * player_.settings.eyeHeight));
@@ -2759,18 +2809,24 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
     FrameOptions frameOptions;
     frameOptions.ui       = journey_ ? nullptr : ui;
     const int  sinceFirst = frame + 1 - options_.captureFrames;
-    const bool captureNow =
-        options_.capturePath && sinceFirst >= 0 && sinceFirst % options_.captureEvery == 0;
-    const int captureIndex = sinceFirst / options_.captureEvery;
+    const bool captureNow = options_.capturePath && capturesTaken_ < options_.captureCount &&
+                            sinceFirst >= capturesTaken_ * options_.captureEvery &&
+                            !(photo_ && photo_->taking);
     if (captureNow)
     {
         frameOptions.screenshot =
-            sequencePath(*options_.capturePath, captureIndex, options_.captureCount);
+            sequencePath(*options_.capturePath, capturesTaken_, options_.captureCount);
         frameOptions.screenshotIncludesUi = options_.captureUi;
     }
-    else if (screenshotRequested)
+    else if (screenshotRequested && !(photo_ && photo_->taking))
     {
         frameOptions.screenshot = nextScreenshotPath();
+    }
+    // In photo mode a picture is several exposures of the scene, a frame each.
+    if (frameOptions.screenshot && photo_ && !hudSettings_.trails && !options_.captureUi)
+    {
+        takePicture(*frameOptions.screenshot, captureNow);
+        frameOptions.screenshot.reset();
     }
     // Photo mode holds a long exposure and takes the picture larger than the window.
     frameOptions.trails      = hudSettings_.photoMode && hudSettings_.trails;
@@ -2784,12 +2840,24 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
     {
         frameOptions.captureScale = static_cast<std::uint32_t>(*options_.captureScale);
     }
-    // Captures and benchmarks come out at the size asked for, whatever the compositor made of the
-    // window. (The HUD is laid out for the window, so a picture with the HUD keeps its size.)
+    const bool ofTaking  = photo_ && photo_->taking;
+    const bool byCapture = captureNow || (ofTaking && photo_->taking->byCapture);
+    int        exposures = 1;
+    if (ofTaking)
+    {
+        PictureTaking& taking     = *photo_->taking;
+        exposures                 = static_cast<int>(taking.offsets.size());
+        frameOptions.stack        = &taking.stack;
+        frameOptions.captureScale = static_cast<std::uint32_t>(taking.scale);
+        if (taking.next + 1 == taking.offsets.size())
+        {
+            frameOptions.screenshot = taking.path;
+        }
+    }
     if ((options_.capturePath || options_.benchmark) && options_.windowSize && !options_.captureUi)
     {
-        frameOptions.sceneWidth  = static_cast<std::uint32_t>(options_.windowSize->width);
-        frameOptions.sceneHeight = static_cast<std::uint32_t>(options_.windowSize->height);
+        frameOptions.sceneWidth  = windowSize().x;
+        frameOptions.sceneHeight = windowSize().y;
     }
 
     gpu::LightingSettings lighting;
@@ -2882,6 +2950,10 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
     {
         SDL_Delay(16);  // minimized: don't spin
     }
+    if (ofTaking && result.presented)
+    {
+        pictureTaken();
+    }
     if (!result.screenshot)
     {
         return std::nullopt;
@@ -2892,12 +2964,22 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
     if (saved)
     {
         log::info("{}", status_);
+        // Every photograph can be gone back to; a plain --capture is only a picture.
+        if (photo_ || !byCapture)
+        {
+            writePostcard(result.screenshot->value(), static_cast<int>(frameOptions.captureScale),
+                          exposures);
+        }
     }
     else
     {
         log::error("{}", status_);
+        if (photo_)
+        {
+            photo_->taking.reset();
+        }
     }
-    if (captureNow && (!saved || captureIndex + 1 >= options_.captureCount))
+    if (byCapture && (!saved || ++capturesTaken_ >= options_.captureCount))
     {
         return saved ? EXIT_SUCCESS : EXIT_FAILURE;
     }
@@ -3019,7 +3101,7 @@ int Application::run()
                       player_.locomotion() == Locomotion::WALK ? "on foot" : "flying",
                       seat_ ? ", in a seat" : "", journey_ ? ", crossing" : "", status_);
         }
-        updateWeather(realSeconds);
+        updateWeather(worldHeld() ? 0.0 : realSeconds);
         updateSky();
         updateSound(realSeconds);
         stepTour(realSeconds);

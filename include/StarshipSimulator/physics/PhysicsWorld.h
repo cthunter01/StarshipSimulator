@@ -83,6 +83,10 @@ public:
     std::size_t addProp(const PropPlacement& placement, const Vec3d& velocity = Vec3d(0.0),
                         bool awake = false);
     void        removeProp(std::size_t index);
+    /// Puts a prop somewhere, moving as `velocity` says (at rest it sleeps there): back to where it
+    /// was before the world ran on, or to where it lay when a photograph was taken.
+    void placeProp(std::size_t index, const Vec3d& position, const Quatd& orientation,
+                   const Vec3d& velocity = Vec3d(0.0));
     /// Gives a prop a push: an impulse (N s) at a point on it.
     void push(std::size_t index, const Vec3d& impulse, const Vec3d& at);
 

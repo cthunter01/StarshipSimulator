@@ -11,6 +11,7 @@
 
 #include <SDL3/SDL_gpu.h>
 
+#include "StarshipSimulator/core/PictureStack.h"
 #include "StarshipSimulator/core/assets/assets.h"
 #include "StarshipSimulator/core/camera.h"
 #include "StarshipSimulator/core/gpu_abi/shadow_cascades.h"
@@ -116,6 +117,9 @@ struct FrameOptions
     bool          trails       = false;  // keep the brightest each pixel has been: star trails
     bool          trailsReset  = false;  // start the exposure again this frame
     std::uint32_t captureScale = 1;      // 2 or 3 renders the screenshot supersampled
+    // Lays this frame on a stack of exposures of the same scene (at captureScale, without the HUD).
+    // With a screenshot path too, it is the stack's average that is saved.
+    PictureStack* stack = nullptr;
     // Renders the scene at this size whatever the window's is (0: the window's). The compositor may
     // give a window another size than it asked for; captures have to come out the same anyway.
     std::uint32_t sceneWidth  = 0;
@@ -191,8 +195,8 @@ private:
     void drawDisplay(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* target, const SceneView& view,
                      ImDrawData* ui, SDL_GPUTexture* source);
     [[nodiscard]] std::expected<std::filesystem::path, std::string> captureAndSubmit(
-        SDL_GPUCommandBuffer* commands, const SceneView& view, const std::filesystem::path& path,
-        ImDrawData* ui, std::uint32_t width, std::uint32_t height, SDL_GPUTexture* source);
+        SDL_GPUCommandBuffer* commands, const SceneView& view, const FrameOptions& options,
+        std::uint32_t width, std::uint32_t height, SDL_GPUTexture* source);
 
     GpuDevice*           device_;
     std::vector<GpuStar> stars_;

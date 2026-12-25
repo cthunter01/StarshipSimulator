@@ -4,6 +4,7 @@ add_executable(StarshipSimulator_tests
     app_options_tests.cpp
     assets_tests.cpp
     astro_tests.cpp
+    benchmark_tests.cpp
     birds_tests.cpp
     buildings_tests.cpp
     camera_tests.cpp
@@ -19,12 +20,15 @@ add_executable(StarshipSimulator_tests
     journey_tests.cpp
     kalpana_tests.cpp
     land_layout_tests.cpp
+    lens_tests.cpp
     mesh_tests.cpp
     metal_shader_tests.cpp
     parse_number_tests.cpp
     people_tests.cpp
     physics_tests.cpp
     PhysicsWorldTests.cpp
+    PictureStackTests.cpp
+    postcard_tests.cpp
     procgen_tests.cpp
     scenario_tests.cpp
     settlements_tests.cpp
