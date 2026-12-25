@@ -12,7 +12,8 @@ const uint PAVING = 24u, PLASTER = 25u, BOARDS = 26u, TIMBER = 27u, SLATES = 28u
 const uint CAR_SHELL = 40u, CAR_CAB = 41u, CAR_ROOF = 42u, CAR_UNDER = 43u, CAR_WHEEL = 44u,
            CAR_KIT = 45u, CAR_FAR = 46u, PANTOGRAPH = 47u, IN_WALL = 48u, IN_TRIM = 49u,
            IN_FLOOR = 50u, IN_SEAT = 51u, IN_LAMP = 52u;
-const uint LOOSE_STONE = 53u, FASTENING = 54u, NUMBER_PLATE = 55u;
+const uint LOOSE_STONE = 53u, FASTENING = 54u, NUMBER_PLATE = 55u, CAR_CASE = 56u, BOGIE = 57u,
+           SPRING = 58u, RUBBER = 59u;
 
 // Bits of a train car's tint; must match GpuTransit.cpp. Above bit 8: a number of its own.
 const uint CAR_WHITE_LAMPS = 4u, CAR_RED_LAMPS = 8u, CAR_DRIVING = 16u;
@@ -22,7 +23,7 @@ const float LAMP_STEP    = 14.0;  // kPlatformLampM
 const float RAIL_LENGTH  = 18.2;  // kRailSleepers of them
 // Must match track_details.h.
 const float STONE_TILE = 1.6, STONE_RELIEF = 0.050, STONE_PIXELS = 1024.0;
-const float BED_HALF = 1.30, BED_TOE = 2.02;
+const float BED_TOE = 2.16, BED_END = 2.54;  // measured over the shoulder
 
 // What a surface is, before the light falls on it.
 struct Surface
@@ -70,30 +71,263 @@ float roundBox(vec2 p, vec2 half_, float r)
 
 float within(float d, float aa) { return saturate(0.5 - d / aa); }
 
-// What a mirror at p would show in direction r: the far side of the habitat overhead, trees and
-// hills along the horizon, the darker ground below, the glass end where the sun is. `soft` blurs it
-// (in the same units as r) for a mirror that is not a perfect one.
-vec3 surroundings(vec3 p, vec3 r, float soft)
+// What a rough or wet surface at p gives back from direction r: the far side of the habitat
+// overhead, trees and hills along the horizon, the darker ground below, the glass end where the sun
+// is. `soft` blurs it (in the same units as r).
+vec3 glimmer(vec3 p, vec3 r, float soft)
 {
     vec3  over_ = localUp(p);
     float up    = dot(r, over_);
-    vec3  level = r - over_ * up;
-    float turn  = atan(level.z, dot(level, vec3(-over_.y, over_.x, 0.0)));  // about the vertical
-    // The skyline: hills, and the tops of the trees on them.
-    float sharp = 1.0 - saturate(soft * 8.0);
-    float hills = 0.05 + 0.16 * mix(0.5, valueNoise(vec2(turn * 3.1 + 11.0, 2.0)), 1.0 - 0.5 * saturate(soft * 2.0)) +
-                  0.10 * mix(0.5, valueNoise(vec2(turn * 13.0, 5.0)), sharp) +
-                  0.035 * mix(0.5, valueNoise(vec2(turn * 61.0, 9.0)), sharp);
     vec3  land  = habitat.ambientDown.rgb * 0.55 + habitat.ambientUp.rgb * 0.05;
     vec3  trees = habitat.ambientUp.rgb * mix(0.07, 0.16, saturate(up * 5.0)) + airLight() * 0.02;
     vec3  sky   = habitat.ambientUp.rgb * 0.95 + airLight() * 0.12;
     vec3  seen  = mix(land, trees, smoothstep(-0.06 - soft, 0.02 + soft, up));
-    seen        = mix(seen, sky, smoothstep(-0.012 - soft, 0.012 + soft, up - hills));
+    seen        = mix(seen, sky, smoothstep(-0.012 - soft, 0.012 + soft, up - 0.13));
     if (pointImages())
     {
-        seen += airLight() * 1.2 * smoothstep(0.55, 1.0, r.z) * smoothstep(-0.03 - soft, 0.05 + soft, up - hills);
+        seen += airLight() * 0.8 * smoothstep(0.55, 1.0, r.z) * smoothstep(-0.03 - soft, 0.05 + soft, up - 0.13);
     }
     return seen + vec3(0.0010, 0.0011, 0.0014);
+}
+
+// Where a point of the land is on the maps.
+vec2 mapAt(vec3 q)
+{
+    float u = textureLod(arcMap, vec2((q.z - landscape.extent.x) / (landscape.extent.y - landscape.extent.x), 0.5), 0.0).r;
+    return heightUv(vec2(atan(q.y, q.x) / landscape.grid.w, u / landscape.grid.z));
+}
+
+// How far a point is above the ground under it, trees and all where `woods` say there are some.
+float overGround(vec3 q, float woods)
+{
+    float u       = textureLod(arcMap, vec2((q.z - landscape.extent.x) / (landscape.extent.y - landscape.extent.x), 0.5), 0.0).r;
+    float row     = u / landscape.grid.z;
+    vec2  uv      = heightUv(vec2(atan(q.y, q.x) / landscape.grid.w, row));
+    float groundR = textureLod(profileMap, profileUv(row), 0.0).y - decodeHeight(textureLod(heightMap, uv, 0.0).r);
+    float above   = groundR - length(q.xy);
+    if (woods > 0.0 && above < 16.0)
+    {
+        // Crowns of all heights, with gaps between them.
+        float cover = textureLod(coverMap, uv, 1.0).r;
+        vec2  plan  = vec2(atan(q.y, q.x) * habitat.shape.x, q.z);
+        above -= woods * smoothstep(0.20, 0.60, cover) * (3.0 + 11.0 * valueNoise(plan / 5.5) + 3.0 * valueNoise(plan / 1.7));
+    }
+    return above;
+}
+
+// The colour of the land in a mirror: meadows and fields, woods, water, and the roofs and walls of
+// a town. `spread` is how wide the mirror sees it (m), `above` how far over the ground.
+vec3 mirroredLand(vec3 q, float spread, float above)
+{
+    vec2  uv    = mapAt(q);
+    float lod   = clamp(log2(max(spread, 1.0) / (2.0 * landscape.grid.z)), 0.0, 8.0);
+    vec4  cover = textureLod(coverMap, uv, lod);
+    float shore = textureLod(shoreMap, uv, lod).r * SHORE_REACH;
+    vec2  plan  = vec2(atan(q.y, q.x) * habitat.shape.x, q.z);
+    // Fields: blocks of land cut unevenly, each its own green or gold.
+    vec2  block = plan / vec2(74.0, 52.0);
+    block.x    += hash12(vec2(floor(block.y), 4.0));
+    float pick  = hash12(floor(block) + 3.0);
+    float clear_ = 1.0 - saturate(spread / 40.0 - 0.3);
+    vec3  field = pick < 0.45 ? vec3(0.080, 0.125, 0.040) : (pick < 0.70 ? vec3(0.125, 0.150, 0.055) : (pick < 0.86 ? vec3(0.185, 0.165, 0.080) : vec3(0.090, 0.068, 0.046)));
+    vec3  land  = mix(vec3(0.090, 0.128, 0.046), field, 0.75 * clear_);
+    land       *= 0.80 + 0.40 * mix(0.5, valueNoise(plan / 9.0), saturate(1.5 - spread / 9.0));
+    // Woods and single trees, lit on their crowns and dark between them.
+    float tree  = max(smoothstep(0.22, 0.65, cover.r), smoothstep(0.8, 2.0, above));
+    float crown = mix(0.55, 0.25 + 0.75 * valueNoise(plan / 3.1), saturate(1.4 - spread / 4.0));
+    land        = mix(land, vec3(0.044, 0.070, 0.022) * (0.45 + 1.1 * crown), tree);
+    vec3 up     = localUp(q);
+    vec3 direct = vec3(0.0);
+    for (int i = 0; i < beamCount(); ++i)
+    {
+        direct += beamLight(q, up, i);
+    }
+    vec3 light = direct + ambientLight(q, up);
+    vec3 lit   = land * (1.0 - 0.35 * habitat.weather.z) * light;
+    vec3 water = habitat.ambientUp.rgb * 0.10 + skyGlassOpacity() * vec3(0.010, 0.022, 0.032);
+    return mix(water, lit, max(smoothstep(-1.5 - spread, 1.5 + spread, shore), tree));
+}
+
+// What a mirror at p shows in direction r: the land curving up and over with its woods, fields and
+// water, the far side through its air, and the bright ends or windows. `soft` blurs it (in the same
+// units as r). Near a `true_` mirror the hills and the woods round about are looked for too, so
+// that they slide along a train's windows as it goes by.
+vec3 surroundings(vec3 p, vec3 r, float soft, bool true_)
+{
+    float travelled = 1e9;
+    float above     = 0.0;
+    if (true_)
+    {
+        // Along the ray in growing steps until it is in the ground or in a tree, then halved.
+        float from = 0.0;
+        float t    = 3.0;
+        for (int k = 0; k < 13; ++k)
+        {
+            vec3 q = p + r * t;
+            if (q.z <= landscape.extent.x || q.z >= landscape.extent.y || (torusTube() && !inTube(q)))
+            {
+                break;
+            }
+            if (overGround(q, 1.0) < 0.0)
+            {
+                float to = t;
+                for (int i = 0; i < 4; ++i)
+                {
+                    float middle = 0.5 * (from + to);
+                    bool  in_    = overGround(p + r * middle, 1.0) < 0.0;
+                    to           = in_ ? middle : to;
+                    from         = in_ ? from : middle;
+                }
+                travelled = to;
+                above     = max(overGround(p + r * to, 0.0), 0.0);
+                break;
+            }
+            from = t;
+            t    = t * 1.42 + 1.0;
+        }
+    }
+    vec3  q;
+    vec3  light;
+    if (travelled < 1e8)
+    {
+        q     = p + r * travelled;
+        light = mirroredLand(q, travelled * max(soft, 0.002), above);
+    }
+    else
+    {
+        // Across to the far side, or out through an end or a window.
+        float R    = sphericalHull() ? habitat.light.w : habitat.shape.x;
+        vec3  o    = p;
+        vec3  d    = r;
+        if (torusTube())
+        {
+            // Near enough for a mirror: the tube as a straight one, bending with the ring.
+            R = habitat.band.w;
+            vec3 over_ = localUp(p);
+            vec3 ring  = vec3(-over_.y, over_.x, 0.0);
+            o = vec3(length(p.xy) - habitat.light.z, p.z, 0.0);
+            d = vec3(-dot(r, over_), r.z, dot(r, ring));
+        }
+        float a    = sphericalHull() ? 1.0 : max(dot(d.xy, d.xy), 1e-5);
+        float b    = sphericalHull() ? dot(o, d) : dot(o.xy, d.xy);
+        float c    = (sphericalHull() ? dot(o, o) : dot(o.xy, o.xy)) - R * R;
+        float t    = (-b + sqrt(max(b * b - a * c, 0.0))) / a;
+        float end  = r.z > 0.0 ? habitat.strips.w : habitat.strips.z;
+        float out_ = abs(r.z) > 1e-4 && !torusTube() && !sphericalHull() ? (end - p.z) / r.z : 1e9;
+        t          = min(t, 6000.0);
+        travelled  = min(t, out_);
+        q          = p + r * travelled;
+        float spread = travelled * max(soft, 0.004) + 1.0;
+        float open_  = smoothstep(-1.0, 1.0, (t - out_) / spread);
+        vec3  sky    = habitat.air.y > 0.0 ? skyGlass(q, r) : habitat.ambientUp.rgb * 0.5;
+        if (pointImages() && !sphericalHull())
+        {
+            // The frames that hold the glass of an end: rings and spokes.
+            float ring = length(q.xy);
+            float bar  = max(strokes(ring, 50.0, 0.8, spread), strokes(atan(q.y, q.x) * ring, 2.0 * PI * ring / 24.0, 0.8, spread) * step(25.0, ring));
+            sky       *= 1.0 + 0.25 * bar;
+        }
+        if (sphericalHull())
+        {
+            open_ = smoothstep(-1.0, 1.0, (abs(q.z) - habitat.strips.w) / spread);
+        }
+        else if (torusTube())
+        {
+            float psi = abs(atan(o.y + d.y * t, -(o.x + d.x * t)));
+            open_     = 1.0 - smoothstep(1.45, 1.75, psi);
+            sky       = mix(0.6 * sky + 0.4 * habitat.ambientUp.rgb, sky, 1.0 - smoothstep(habitat.shape.w - 0.03, habitat.shape.w + 0.03, psi));
+            float bent = max(length(q.xy), 1.0);
+            q.xy      *= (habitat.light.z + (open_ > 0.5 ? 0.0 : habitat.band.w - 1.0)) / bent;
+        }
+        else if (!pointImages())
+        {
+            float window = 1.0 - smoothstep(-spread, spread, windowEdge(q));
+            sky          = open_ > 0.5 ? habitat.ambientUp.rgb * 0.5 : sky;
+            open_        = max(open_, window);
+        }
+        light = open_ < 1.0 ? mix(mirroredLand(q, spread, 0.0), sky, open_) : sky;
+    }
+    // The air between, taken as thick as it is halfway.
+    vec3 clear_ = exp(-extinction() * airDensity(0.5 * (p + q)) * travelled);
+    return light * clear_ + airLight() * (1.0 - clear_) + vec3(0.0010, 0.0011, 0.0014);
+}
+
+// ---- Lettering ---------------------------------------------------------------------------------
+
+// Five by seven dots to a letter, rows from the top, the left dot in the highest of a row's five
+// bits: the upper four rows, then the lower three. Digits first, then R I N G L E.
+const uint  LETTER_R = 10u, LETTER_I = 11u, LETTER_N = 12u, LETTER_G = 13u, LETTER_L = 14u, LETTER_E = 15u, BLANK = 16u;
+const uvec2 GLYPHS[16] = uvec2[](
+    uvec2(0x74675u, 0x662Eu), uvec2(0x23084u, 0x108Eu), uvec2(0x74422u, 0x111Fu), uvec2(0xF8882u, 0x062Eu),
+    uvec2(0x11952u, 0x7C42u), uvec2(0xFC3C1u, 0x062Eu), uvec2(0x3221Eu, 0x462Eu), uvec2(0xF8444u, 0x2108u),
+    uvec2(0x7462Eu, 0x462Eu), uvec2(0x7462Fu, 0x044Cu), uvec2(0xF463Eu, 0x5251u), uvec2(0x71084u, 0x108Eu),
+    uvec2(0x8E6B3u, 0x4631u), uvec2(0x74617u, 0x462Fu), uvec2(0x84210u, 0x421Fu), uvec2(0xFC21Eu, 0x421Fu));
+
+// Whether a letter has a dot at (column, row), rows from the top.
+float dot_(uint letter, ivec2 at)
+{
+    if (letter >= BLANK || at.x < 0 || at.x > 4 || at.y < 0 || at.y > 6)
+    {
+        return 0.0;
+    }
+    uvec2 rows = GLYPHS[letter];
+    uint  bit_ = at.y < 4 ? uint((3 - at.y) * 5 + (4 - at.x)) : uint((6 - at.y) * 5 + (4 - at.x));
+    return float(((at.y < 4 ? rows.x : rows.y) >> bit_) & 1u);
+}
+
+// A painted letter: p from 0 to 1 across and up it, aa a pixel's size in the same units. The dots
+// run together into rounded strokes.
+float painted(uint letter, vec2 p, float aa)
+{
+    vec2  at    = vec2(p.x * 5.0, (1.0 - p.y) * 7.0) - 0.5;
+    ivec2 cell  = ivec2(floor(at));
+    vec2  f     = at - vec2(cell);
+    f           = f * f * (3.0 - 2.0 * f);
+    float above = mix(dot_(letter, cell), dot_(letter, cell + ivec2(1, 0)), f.x);
+    float below = mix(dot_(letter, cell + ivec2(0, 1)), dot_(letter, cell + ivec2(1, 1)), f.x);
+    float ink   = mix(above, below, f.y);
+    float soft  = clamp(aa * 5.0, 0.08, 0.5);
+    return smoothstep(0.46 - soft, 0.46 + soft, ink);
+}
+
+// The digit of a number at a place counted from its left, of `digits` in all.
+uint digitOf(uint number, int place, int digits)
+{
+    for (int k = place + 1; k < digits; ++k)
+    {
+        number /= 10u;
+    }
+    return place < 0 || place >= digits ? BLANK : number % 10u;
+}
+
+// A number painted at p (0 to 1 across all of it and up it).
+float paintedNumber(uint number, int digits, vec2 p, float aa)
+{
+    if (p.x < 0.0 || p.x >= 1.0 || p.y < 0.0 || p.y > 1.0)
+    {
+        return 0.0;
+    }
+    float x     = p.x * float(digits);
+    int   place = int(x);
+    return painted(digitOf(number, place, digits), vec2((fract(x) - 0.08) / 0.80, p.y), aa);
+}
+
+// Where the trains go: round and round. Amber dots on a dark board, `p` from 0 to 1 over it.
+vec3 lineBoard(vec2 p, vec2 aa)
+{
+    const uint TEXT[11] = uint[](1u, BLANK, LETTER_R, LETTER_I, LETTER_N, LETTER_G, BLANK, LETTER_L, LETTER_I, LETTER_N, LETTER_E);
+    vec2  grid   = vec2(68.0, 9.0);
+    vec2  at     = vec2(p.x, 1.0 - p.y) * grid;
+    ivec2 dots   = ivec2(floor(at)) - ivec2(1, 1);
+    float on     = 0.0;
+    if (dots.x >= 0 && dots.x < 66)
+    {
+        on = dot_(TEXT[dots.x / 6], ivec2(dots.x % 6, dots.y));
+    }
+    float pixel  = max(aa.x * grid.x, aa.y * grid.y);
+    float round_ = mix(1.0 - smoothstep(0.34, 0.46, length(fract(at) - 0.5)), 0.55, saturate(pixel * 1.6 - 0.4));
+    float edge   = step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0);
+    return vec3(1.0, 0.40, 0.045) * ((0.012 + on) * round_ * edge);
 }
 
 // ---- Stone -------------------------------------------------------------------------------------
@@ -217,8 +451,8 @@ void coping(vec2 uv, float upward, inout Surface s)
 vec3 ballastColour(float across)
 {
     float x = abs(across);
-    vec3  c = mix(vec3(0.162, 0.155, 0.146), vec3(0.118, 0.090, 0.068), 0.85 * exp(-pow((x - 0.52) / 0.24, 2.0)));
-    c       = mix(c, vec3(0.092, 0.080, 0.068), 0.65 * exp(-pow(x / 0.22, 2.0)));
+    vec3  c = mix(vec3(0.138, 0.131, 0.121), vec3(0.096, 0.073, 0.055), 0.85 * exp(-pow((x - 0.52) / 0.24, 2.0)));
+    c       = mix(c, vec3(0.074, 0.064, 0.054), 0.65 * exp(-pow(x / 0.22, 2.0)));
     return c;
 }
 
@@ -227,7 +461,7 @@ vec3 brokenStone(float number)
 {
     float light = fract(number * 7.31);
     vec3  c     = vec3(0.62 + 0.72 * light);
-    c           = mix(c, vec3(1.10, 0.92, 0.72) * (0.55 + 0.55 * light), step(0.86, number));
+    c           = mix(c, vec3(1.02, 0.88, 0.74) * (0.50 + 0.55 * light), step(0.88, number));
     return mix(c, vec3(0.50, 0.53, 0.58), step(number, 0.12));
 }
 
@@ -258,11 +492,12 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
     vec2  gy     = dy / STONE_TILE;
 
     float deep  = 1.0 - smoothstep(0.004, 0.011, minor);
-    float level = max(log2(minor / STONE_TILE * STONE_PIXELS), 0.0);
+    // A little blurred, or the upright sides of the stones would come out in rags.
+    float level = max(log2(minor / STONE_TILE * STONE_PIXELS), 0.0) + 0.7;
     float steep = max(-dot(view, s.normal), 0.16);
     if (deep > 0.0)
     {
-        const int STEPS = 10;
+        const int STEPS = 14;
         vec2  fall  = vec2(dot(view, along), dot(view, over_)) / steep * (STONE_RELIEF / STONE_TILE * deep / float(STEPS));
         float layer = 1.0;
         float is    = textureLod(stoneMap, at, level).b;
@@ -274,10 +509,33 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
             layer -= 1.0 / float(STEPS);
             is     = textureLod(stoneMap, at, level).b;
         }
-        // Between the last two layers, where the line of sight meets the stone.
-        float under = is - layer;
-        float above = layer + 1.0 / float(STEPS) - was;
-        at         -= fall * (layer < 1.0 ? under / max(under + above, 1e-3) : 0.0);
+        // Between the last two layers, where the line of sight meets the stone: halved twice, for
+        // the stones' upright sides, then straight between what is left.
+        if (layer < 1.0)
+        {
+            vec2  out_ = at - fall;
+            float high = layer + 1.0 / float(STEPS);
+            for (int k = 0; k < 3; ++k)
+            {
+                vec2  half_  = 0.5 * (at + out_);
+                float middle = 0.5 * (layer + high);
+                float there  = textureLod(stoneMap, half_, level).b;
+                if (there < middle)
+                {
+                    out_ = half_;
+                    high = middle;
+                    was  = there;
+                }
+                else
+                {
+                    at    = half_;
+                    layer = middle;
+                    is    = there;
+                }
+            }
+            float under = is - layer;
+            at          = mix(at, out_, under / max(under + high - was, 1e-3));
+        }
     }
     vec4  stone  = textureGrad(stoneMap, at, gx, gy);
     float height = stone.b;
@@ -285,19 +543,26 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
     vec3  normal = normalize(along * lean.x + over_ * lean.y + s.normal * sqrt(max(1.0 - dot(lean, lean), 0.05)));
 
     // How finely one stone can still be told from the next.
-    float apart  = 1.0 - smoothstep(0.010, 0.035, minor);
+    float apart  = 1.0 - smoothstep(0.012, 0.050, minor);
     float number = fract(stone.a + hash12(vec2(bay, 5.0)));
     vec3  c      = ballastColour(uv.y) * mix(vec3(0.97), brokenStone(number), apart);
     // Grain on their faces, and the dust that lies on whatever faces up.
     float grain  = 1.0 - smoothstep(0.0008, 0.0030, minor);
     c           *= 1.0 + grain * (0.55 * (valueNoise(at * STONE_TILE * 420.0) - 0.5) + 0.35 * (valueNoise(at * STONE_TILE * 150.0) - 0.5));
     float dusty  = saturate(dot(normal, s.normal)) * smoothstep(0.35, 0.95, height);
-    c            = mix(c, vec3(0.170, 0.150, 0.125), 0.22 * dusty * (1.0 - smoothstep(1.0, 1.7, abs(uv.y))));
+    c            = mix(c, vec3(0.135, 0.118, 0.098), 0.30 * dusty * (1.0 - smoothstep(1.0, 1.7, abs(uv.y))));
     // Patches tipped at different times, and streaks where water has run or oil has dripped.
     c           *= 0.78 + 0.44 * fbm2(uv * vec2(0.9, 1.7));
-    // Out at the toe the stones thin out into the soil.
-    float toe    = smoothstep(BED_TOE - 0.45, BED_TOE + 0.30, abs(uv.y) + 0.35 * (fbm2(uv * 3.1) - 0.5));
-    c            = mix(c, TRACKSIDE_SOIL * (0.7 + 0.6 * fbm2(uv * 9.0)), toe * mix(0.6, 1.0 - smoothstep(0.35, 0.65, height), apart));
+    // Out at the toe they thin out: what lies between the last of them is the ground's own, and a
+    // little soil at their feet.
+    float thin = smoothstep(BED_TOE - 0.04, BED_END, abs(uv.y) + 0.24 * (fbm2(uv * 3.1) - 0.5));
+    if (thin > 0.0 && height < mix(0.10, 0.98, thin) - 0.5 * (1.0 - apart) * (1.0 - thin))
+    {
+        discard;
+    }
+    float foot = smoothstep(BED_TOE - 0.35, BED_TOE + 0.20, abs(uv.y));
+    c          = mix(c, TRACKSIDE_SOIL * (0.7 + 0.6 * fbm2(uv * 9.0)),
+                     foot * mix(0.45, 0.9 - 0.9 * smoothstep(0.30, 0.72, height), apart));
 
     s.normal = normalize(mix(s.normal, normal, mix(0.55, 1.0, apart)));
     s.open   = mix(0.72, 0.14 + 0.86 * smoothstep(0.10, 0.86, height), apart);
@@ -315,11 +580,7 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
         }
         s.sunny = 1.0 - deep * smoothstep(0.0, 0.14, over);
     }
-    else
-    {
-        s.sunny = mix(0.80, 1.0, 0.0);
-    }
-    s.sunny  = mix(0.80, s.sunny, max(deep, 0.0));
+    s.sunny  = mix(0.80, s.sunny, deep);  // about a fifth of it stands in the shade of the rest
     s.albedo = c * mix(1.0, 0.58, wetness());
     s.gloss  = 0.30 * wetness();
     s.round_ = 30.0;
@@ -338,7 +599,7 @@ void looseStone(vec2 uv, vec3 local, inout Surface s)
 
 vec3 sleeperColour(float number)
 {
-    return vec3(0.205, 0.197, 0.182) * (0.82 + 0.3 * hash12(vec2(number, 1.0)));
+    return vec3(0.168, 0.160, 0.146) * (0.82 + 0.3 * hash12(vec2(number, 1.0)));
 }
 
 // A concrete sleeper: uv.x along it and uv.y over it, both from its middle.
@@ -407,11 +668,11 @@ void railHead(vec2 uv, vec3 along, inout Surface s)
 // Its sides: rust, dark under the head, and dust on the foot. uv.y the height from the rail head.
 void railSide(vec2 uv, inout Surface s)
 {
-    vec3  c     = mix(vec3(0.066, 0.041, 0.028), vec3(0.098, 0.060, 0.038), valueNoise(uv * vec2(1.7, 45.0)));
+    vec3  c     = mix(vec3(0.050, 0.034, 0.025), vec3(0.070, 0.046, 0.032), fbm2(uv * vec2(6.0, 60.0)));
     float flake = valueNoise(uv * vec2(90.0, 160.0));
     float minor = min(length(dFdx(uv)), length(dFdy(uv)));
     c          *= 1.0 + 0.5 * (flake - 0.5) * (1.0 - smoothstep(0.002, 0.008, minor));
-    c           = mix(c, vec3(0.120, 0.098, 0.078), 0.55 * smoothstep(-0.115, -0.138, uv.y));
+    c           = mix(c, vec3(0.094, 0.077, 0.062), 0.55 * smoothstep(-0.115, -0.138, uv.y));
     c          *= 0.80 + 0.4 * valueNoise(vec2(uv.x * 0.8, 4.0));
     s.open      = mix(0.45, 1.0, smoothstep(0.0, 0.04, abs(uv.y + 0.062)));
     float gap   = railGap(uv.x, max(fwidth(uv.x), 5e-4));
@@ -495,7 +756,7 @@ vec3 insideLight()
 
 // What is seen through a pane of a car from outside: a room mapped behind the glass, with its
 // seats, some of them taken, and the windows on its other side. All in the car's own frame.
-vec3 carInside(vec3 at, vec3 ray, bool driving, float seed, vec3 outside)
+vec3 carInside(vec3 at, vec3 ray, bool driving, float seed, vec3 p, vec3 view, bool near)
 {
     float side  = sign(at.x);
     vec3  o     = vec3(side * 1.22, at.yz);
@@ -507,8 +768,10 @@ vec3 carInside(vec3 at, vec3 ray, bool driving, float seed, vec3 outside)
     vec3  c;
     if (t == tSide)
     {
+        // Out through the windows on the other side, or the wall between them.
         float pane = within(paneDistance(hit.zy, driving), 0.03);
-        c          = mix(room * vec3(0.42, 0.40, 0.36), outside, pane);
+        c          = room * vec3(0.42, 0.40, 0.36);
+        c          = pane > 0.0 ? mix(c, surroundings(p, view, 0.0, near) * 0.72, pane) : c;
     }
     else if (ray.y > 0.0)
     {
@@ -572,81 +835,134 @@ vec3 carInside(vec3 at, vec3 ray, bool driving, float seed, vec3 outside)
 // Glass in front of a view: keeps the view in s.glow, for the light in there is not the light here.
 void glaze(vec3 behind, float amount, inout Surface s)
 {
-    s.albedo = mix(s.albedo, vec3(0.004), amount);
+    s.albedo = mix(s.albedo, vec3(0.003), amount);
     s.glow   = mix(s.glow, behind * 0.80, amount);
     s.gloss  = mix(s.gloss, 1.0, amount);
-    s.metal  = mix(s.metal, 0.13, amount);  // two panes, four faces, and a tint
-    s.round_ = mix(s.round_, 900.0, amount);
+    s.metal  = mix(s.metal, 0.085, amount);  // two panes, four faces, and a tint
+    s.round_ = mix(s.round_, 9000.0, amount);
 }
 
-// No two panes hang quite alike, so what they mirror breaks from one to the next.
-void hang(float pane, vec3 along, vec3 up, inout Surface s)
+// No two panes hang quite alike, and each is a little bent, so what they mirror breaks from one to
+// the next. `across` is how far from a pane's middle, -1 to 1.
+void hang(float pane, vec2 across, vec3 along, vec3 up, inout Surface s)
 {
-    s.normal = normalize(s.normal + along * (0.030 * (hash12(vec2(pane, 1.0)) - 0.5)) +
-                         up * (0.045 * (hash12(vec2(pane, 2.0)) - 0.5)));
+    s.normal = normalize(s.normal + along * (0.024 * (hash12(vec2(pane, 1.0)) - 0.5) + 0.007 * across.x) +
+                         up * (0.030 * (hash12(vec2(pane, 2.0)) - 0.5) + 0.006 * across.y));
 }
 
-// The painted side of a car, at `at` in its own frame and `at_` in the habitat's.
-void carSide(vec3 at, vec3 at_, vec3 eye, uint tint, vec3 outside, inout Surface s)
+// The dust and rust a train carries low down.
+const vec3 BRAKE_DUST = vec3(0.112, 0.082, 0.060);
+
+// The livery at height y: red below, cream round the windows, a red line under the roof.
+vec3 livery(float y, float aa)
+{
+    vec3 paint = mix(TRAIN_RED, TRAIN_CREAM, saturate(0.5 + (y - 1.53) / aa));
+    paint      = mix(paint, TRAIN_CREAM, stroke(y - 1.33, 0.022, aa));
+    paint      = mix(paint, TRAIN_RED, stroke(y - 2.93, 0.055, aa));
+    return paint;
+}
+
+// The number painted on a car: the class, the train and the car in it.
+uint fleetNumber(uint tint) { return 500u + ((tint >> 12u) % 10u) * 10u + ((tint >> 8u) & 15u); }
+
+// What weather and brakes leave on paint: dust from the wheels thinning out upward, runs of rain
+// below the windows, and a dull film over all of it. `u` runs along the car.
+void weather(float u, float y, float aa, inout Surface s)
+{
+    float cloud = fbm2(vec2(u * 0.9, y * 1.6));
+    float dust  = exp(-max(y - 0.80, 0.0) / 0.30) * (0.30 + 0.80 * cloud);
+    // Streaks drawn out backward along the side by the wind of its running.
+    dust       += 0.16 * smoothstep(1.55, 0.95, y) * smoothstep(0.45, 0.75, valueNoise(vec2(u * 0.7, y * 21.0)));
+    float fine  = 1.0 - smoothstep(0.004, 0.020, aa);
+    float run   = smoothstep(0.55, 0.90, valueNoise(vec2(u * 23.0, y * 0.7))) * smoothstep(0.95, 1.70, y) * smoothstep(1.80, 1.66, y) * fine;
+    s.albedo    = mix(s.albedo, BRAKE_DUST, saturate(0.62 * dust));
+    s.albedo   *= 1.0 - 0.16 * run - 0.07 * (cloud - 0.5);
+    s.gloss    *= 1.0 - 0.75 * saturate(dust);
+}
+
+// The painted side of a car, at `at` in its own frame and `p` in the habitat's.
+void carSide(vec3 at, vec3 p, vec3 eye, uint tint, vec3 rel, inout Surface s)
 {
     bool  driving = (tint & CAR_DRIVING) != 0u;
     float seed    = float(tint >> 8u);
-    vec2  aa2     = max(fwidth(at.zy), vec2(2e-3));
+    vec2  aa2     = max(fwidth(at.zy), vec2(5e-4));
     float aa      = max(aa2.x, aa2.y);
     float y       = at.y;
     float z       = at.z;
+    float side    = at.x > 0.0 ? 1.0 : -1.0;
+    vec3  up      = localUp(p);
+    vec3  along   = normalize(cross(up, s.normal));
 
-    vec3 paint = mix(TRAIN_RED, TRAIN_CREAM, saturate(0.5 + (y - 1.53) / aa2.y));
-    paint      = mix(paint, TRAIN_CREAM, stroke(y - 1.33, 0.022, aa2.y));
-    paint      = mix(paint, TRAIN_RED, stroke(y - 2.93, 0.055, aa2.y));
-    // Doors are red from top to bottom, in two leaves.
+    vec3  paint = livery(y, aa2.y);
+    float open_ = 1.0;
+    // Doors are red from top to bottom, in two leaves with rubber where they meet and all round,
+    // standing back from the side (kDoorDeepM in train_mesh.cpp).
     for (int k = 0; k < 2; ++k)
     {
         float dz   = z - doorAt(driving, k);
-        float door = within(roundBox(vec2(dz, y - 1.90), vec2(0.66, 1.00), 0.05), aa);
+        float leaf = roundBox(vec2(dz, y - 1.85), vec2(0.66, 0.93), 0.01);
+        float door = within(leaf, aa);
         paint      = mix(paint, TRAIN_RED, door);
-        float seam = max(stroke(dz, 0.008, aa2.x), stroke(abs(dz) - 0.66, 0.010, aa2.x)) *
-                     step(abs(y - 1.90), 1.0);
-        paint     *= 1.0 - 0.75 * seam;
-        // The button, with its ring of light.
+        float seal = max(stroke(dz, 0.011, aa2.x) * door, within(abs(leaf + 0.012) - 0.012, aa));
+        paint      = mix(paint, vec3(0.012), seal);
+        open_     *= mix(1.0, 0.45 + 0.55 * smoothstep(0.0, 0.10, -leaf), door);
+        // The button in its ring of light, and the yellow edge that says where the leaves part.
         float button = length(vec2(dz - 0.80, y - 1.62));
-        paint        = mix(paint, vec3(0.45, 0.42, 0.05), within(button - 0.045, aa) * 0.9);
+        paint        = mix(paint, vec3(0.030), within(button - 0.052, aa));
+        paint        = mix(paint, vec3(0.42, 0.40, 0.05), within(abs(button - 0.036) - 0.008, aa));
+        s.glow      += vec3(0.04, 0.30, 0.06) * (within(button - 0.022, aa) * mix(0.35, 0.10, lightsOn()));
     }
-    // Panels, and the number by the door.
-    paint *= 1.0 - 0.35 * strokes(z, 4.1, 0.005, aa2.x) * step(y, 2.9);
-    vec2  digits = vec2((z - (driving ? 0.9 : -3.6)) * sign(at.x) / 0.075, (y - 1.18) / 0.10);
-    if (aa < 0.05 && abs(digits.x) < 3.0 && abs(digits.y) < 0.5)
-    {
-        vec2  cell = floor(vec2(digits.x, digits.y * 5.0 + 2.5));
-        vec2  in_  = fract(vec2(digits.x, digits.y * 5.0 + 2.5));
-        float ink  = step(0.45, hash12(cell + vec2(seed * 3.0, 0.0))) * step(0.2, in_.x);
-        paint      = mix(paint, TRAIN_CREAM, 0.9 * ink);
-    }
-    // The solebar, and the dust the brakes throw up over it: even washed by the rain it is there.
+    // Panels: the seams between them, with the light caught on one edge of each.
+    float seams = max(strokes(z - 0.02, 2.0, 0.0035, aa2.x) * step(2.80, y), strokes(z, 4.1, 0.0035, aa2.x) * step(y, 1.52));
+    seams       = max(seams, stroke(y - 0.985, 0.003, aa2.y));
+    paint      *= 1.0 - 0.60 * seams;
+    // The solebar.
     paint = mix(TRAIN_DARK, paint, saturate(0.5 + (y - 0.90) / aa2.y));
-    float dust = exp(-max(y - 0.85, 0.0) / 0.22) * (0.35 + 0.65 * valueNoise(vec2(z * 1.3, y * 2.0)));
-    paint = mix(paint, vec3(0.10, 0.085, 0.070), 0.45 * dust);
-    s.albedo = paint;
-    s.gloss  = mix(0.55, 0.85, wetness());
-    s.metal  = 0.045;
-    s.round_ = 260.0;
+    // The number, on the red by the middle of the car.
+    vec2 plate = vec2(0.5 - (z - (driving ? 0.9 : -3.6)) * side / 0.40, (y - 1.075) / 0.185);
+    paint      = mix(paint, TRAIN_CREAM, 0.95 * paintedNumber(fleetNumber(tint), 3, plate, aa / 0.185));
+    s.albedo   = paint;
+    s.open     = open_;
+    s.gloss    = mix(0.70, 0.90, wetness());
+    s.metal    = 0.045;
+    s.round_   = 420.0;
+    // Sheet metal is never flat: it bellies a little between its ribs.
+    vec3 belly = gradientNoise(vec2(z * 0.85 + seed * 3.0, y * 1.5));
+    s.normal   = normalize(s.normal + (along * belly.y + up * belly.z) * (0.0060 * (1.0 - smoothstep(0.02, 0.10, aa))));
+    weather(z, y, aa, s);
 
-    float d      = paneDistance(at.zy, driving);
-    float gasket = within(d - 0.035, aa);
-    float pane   = within(d, aa);
-    s.albedo     = mix(s.albedo, vec3(0.018), gasket);
+    // Glass, set back in its rubber.
+    vec3  ray    = normalize(at - eye);
+    vec2  shift  = ray.zy / max(abs(ray.x), 0.08) * 0.014;
+    float rim    = paneDistance(at.zy, driving);
+    float d      = paneDistance(at.zy + shift, driving);
+    float gasket = within(rim - 0.030, aa);
+    float hole   = within(rim, aa);
+    float pane   = min(within(d, aa), hole);
+    s.albedo     = mix(s.albedo, vec3(0.014), gasket);
+    s.gloss      = mix(s.gloss, 0.30, gasket);
+    s.round_     = mix(s.round_, 60.0, gasket);
+    s.open      *= mix(1.0, 0.55, hole);
     if (pane > 0.0)
     {
+        bool near  = aa < 0.050;
+        vec2 w     = nearestWindow(z, driving);
         // From far off a pane shows only how bright it is in there.
-        vec3 view = at - eye;
-        vec3 ray  = normalize(view);
-        vec3 seen = aa < 0.35 ? carInside(at, ray, driving, seed, outside)
-                              : insideLight() * mix(0.30, 0.75, lightsOn());
+        vec3 seen  = aa < 0.35 ? carInside(at, ray, driving, seed, p, normalize(rel), near)
+                               : insideLight() * mix(0.30, 0.75, lightsOn());
+        // The board behind the glass that says where it goes.
+        float from = z + shift.x - (driving ? 1.0 : 3.0);
+        vec2  sign_ = vec2(0.5 - from * side / 0.78, (y + shift.y - 2.555) / 0.105);
+        if (abs(sign_.x - 0.5) < 0.52 && abs(sign_.y - 0.5) < 0.62)
+        {
+            seen = vec3(0.0025) + lineBoard(sign_, vec2(aa2.x / 0.78, aa2.y / 0.105)) * mix(0.55, 0.12, lightsOn());
+        }
+        // A black printed edge hides the glue.
+        seen *= smoothstep(0.0, 0.030, -d);
         glaze(seen, pane, s);
         if (pane > 0.5)
         {
-            vec3 up = localUp(at_);
-            hang(floor(z * 0.5) + seed * 17.0, normalize(cross(up, s.normal)), up, s);
+            hang(floor(z * 0.5) + seed * 17.0, vec2(w.x / max(w.y, 0.1), (y - 2.22) * 2.0), along, up, s);
         }
     }
 }
@@ -654,54 +970,115 @@ void carSide(vec3 at, vec3 at_, vec3 eye, uint tint, vec3 outside, inout Surface
 // A driving car's nose: the windscreen in its black surround, the lamps, the number of the line.
 void carNose(vec3 at, vec3 localNormal, uint tint, inout Surface s)
 {
-    float aa    = max(length(fwidth(at.xy)), 2e-3);
-    vec3  paint = mix(TRAIN_RED, TRAIN_CREAM, saturate(0.5 + (at.y - 1.53) / aa));
-    paint       = mix(paint, TRAIN_CREAM, stroke(at.y - 1.33, 0.022, aa));
-    paint       = mix(paint, TRAIN_RED, stroke(at.y - 2.93, 0.055, aa));
+    float aa    = max(length(fwidth(at.xy)), 5e-4);
+    vec3  paint = livery(at.y, aa);
     paint       = mix(TRAIN_DARK, paint, saturate(0.5 + (at.y - 0.90) / aa));
-    s.albedo    = paint;
-    s.gloss     = mix(0.55, 0.85, wetness());
-    s.metal     = 0.045;
-    s.round_    = 260.0;
-
+    paint      *= 1.0 - 0.60 * stroke(at.y - 0.985, 0.003, aa);
     float front  = smoothstep(0.10, 0.22, localNormal.z);
+    // Its number between the lamps, and the lid over the coupler's gear.
+    vec2 plate  = vec2(0.5 + at.x / 0.36, (at.y - 1.085) / 0.165);
+    paint       = mix(paint, TRAIN_CREAM, 0.95 * front * paintedNumber(fleetNumber(tint), 3, plate, aa / 0.165));
+    float lid   = roundBox(vec2(at.x, at.y - 1.10), vec2(0.42, 0.155), 0.04);
+    paint      *= 1.0 - 0.55 * front * stroke(lid, 0.0035, aa);
+    s.albedo    = paint;
+    s.gloss     = mix(0.70, 0.90, wetness());
+    s.metal     = 0.045;
+    s.round_    = 420.0;
+    weather(at.x * 1.7 + 40.0, at.y, aa, s);
+
     float mask   = within(roundBox(vec2(at.x, at.y - 2.28), vec2(1.24, 0.60), 0.24), aa) * front;
     float screen = within(roundBox(vec2(at.x, at.y - 2.20), vec2(1.10, 0.46), 0.18), aa) * front;
-    s.albedo     = mix(s.albedo, vec3(0.010), mask);
+    s.albedo     = mix(s.albedo, vec3(0.008), mask);
     s.gloss      = mix(s.gloss, 1.0, mask);
-    // The driver's desk and the wall behind, dimmer than the car behind them.
-    vec3 behind  = insideLight() * mix(0.05, 0.22, smoothstep(1.85, 2.3, at.y)) *
-                  (1.0 - 0.7 * within(length(vec2(at.x - 0.35, (at.y - 2.10) * 0.8)) - 0.16, aa + 0.02));
+    // The driver's desk and the wall behind, dimmer than the car behind them; the driver to one
+    // side: a head, and shoulders in a light shirt.
+    vec3  behind = insideLight() * mix(0.05, 0.24, smoothstep(1.85, 2.3, at.y));
+    float head   = length(vec2(at.x - 0.35, (at.y - 2.21) * 0.82)) - 0.095;
+    float torso  = roundBox(vec2(at.x - 0.35, at.y - 1.86), vec2(0.22, 0.20), 0.13);
+    behind       = mix(behind, insideLight() * vec3(0.30, 0.33, 0.38), within(torso, aa + 0.01));
+    behind       = mix(behind, insideLight() * vec3(0.30, 0.19, 0.14), within(head, aa + 0.01));
+    behind       = mix(behind, insideLight() * 0.03, smoothstep(1.86, 1.82, at.y));
     glaze(behind, screen, s);
-    s.albedo = mix(s.albedo, vec3(0.012),
-                   screen * stroke(at.x + 0.25 * (at.y - 1.75) - 0.12, 0.012, aa) * step(at.y, 2.45));
-    // Where it is going, in amber dots.
-    vec2 sign_ = vec2(at.x, at.y - 2.765) / vec2(0.52, 0.065);
-    if (max(abs(sign_.x), abs(sign_.y)) < 1.0 && front > 0.0)
+    // Two wipers at rest.
+    for (int k = 0; k < 2; ++k)
     {
-        vec2  dots = vec2(sign_.x * 28.0, sign_.y * 3.5);
-        float on   = step(0.42, hash12(vec2(floor(dots.x * 0.5), floor(dots.y)))) *
-                   step(0.3, fract(dots.x / 6.0));
-        s.glow     = mix(s.glow, vec3(1.0, 0.42, 0.05) * mix(0.20, 0.045, lightsOn()) * on, front);
+        float x    = at.x - (k == 0 ? -0.52 : 0.22);
+        float arm  = stroke(x - 0.55 * (at.y - 1.72), 0.007, aa) * step(at.y, 2.28);
+        float rub  = stroke(x - 0.55 * (at.y - 1.72) - 0.035, 0.012, aa) * step(1.86, at.y) * step(at.y, 2.42);
+        float on   = screen * max(arm, rub);
+        s.albedo   = mix(s.albedo, vec3(0.010), on);
+        s.glow    *= 1.0 - on;
+        s.gloss   *= 1.0 - 0.8 * on;
     }
-    // Lamps: a pair low down and one over the windscreen, white in front and red behind.
+    // Where it is going, in amber dots.
+    vec2 sign_ = vec2(0.5 + at.x / 1.06, (at.y - 2.700) / 0.130);
+    if (max(abs(sign_.x - 0.5), abs(sign_.y - 0.5)) < 0.5 && front > 0.0)
+    {
+        s.glow = mix(s.glow, lineBoard(sign_, vec2(aa / 1.06, aa / 0.130)) * mix(0.60, 0.13, lightsOn()), front);
+    }
+    // Lamps: a pair low down and one over the windscreen, white in front and red behind, each in a
+    // bowl behind its glass.
     vec2  low    = vec2(abs(at.x) - 0.84, at.y - 1.16);
     float dLow   = roundBox(low, vec2(0.17, 0.085), 0.08);
     float dHigh  = length(vec2(at.x, at.y - 3.02)) - 0.075;
     float lens   = max(within(dLow, aa), within(dHigh, aa)) * front;
+    float rim    = max(within(dLow - 0.022, aa), within(dHigh - 0.018, aa)) * front;
+    s.albedo     = mix(s.albedo, vec3(0.012), rim);
     // A lamp smaller than a pixel must not grow to fill it.
     float share  = saturate(0.035 / (aa * aa));
     float night  = lightsOn();
-    s.albedo     = mix(s.albedo, (tint & CAR_RED_LAMPS) != 0u ? vec3(0.22, 0.015, 0.012) : vec3(0.35), lens);
+    s.albedo     = mix(s.albedo, (tint & CAR_RED_LAMPS) != 0u ? vec3(0.22, 0.015, 0.012) : vec3(0.30), lens);
+    s.gloss      = mix(s.gloss, 1.0, lens);
+    // The bulbs are brighter than the bowls round them.
+    float bulb   = max(exp(-dot(low, low) / 0.0022), exp(-dot(vec2(at.x, at.y - 3.02), vec2(at.x, at.y - 3.02)) / 0.0011));
+    float glare  = mix(0.35 + 1.9 * bulb, 1.0, saturate(aa / 0.03));
     if ((tint & CAR_WHITE_LAMPS) != 0u)
     {
-        s.glow += vec3(1.0, 0.93, 0.80) * (lens * share * mix(9.0, 1.4, night));
+        s.glow += vec3(1.0, 0.93, 0.80) * (lens * share * glare * mix(6.0, 1.2, night));
     }
     else if ((tint & CAR_RED_LAMPS) != 0u)
     {
         float inner = within(roundBox(low - vec2(0.07, 0.0), vec2(0.075, 0.06), 0.05), aa) * front;
         s.glow += vec3(1.0, 0.035, 0.015) * (inner * share * mix(3.0, 0.30, night));
     }
+}
+
+// How much of the light from all round gets to a place under or beside a car: little in the middle
+// and up against the floor. Bogies are measured from their own middle, which is near enough.
+float besideCar(vec3 local)
+{
+    if (local.y > 0.80)
+    {
+        return 1.0;
+    }
+    float out_ = smoothstep(0.10, 1.20, abs(local.x));
+    return mix(0.22, 1.0, out_) * mix(1.0, 0.55, smoothstep(0.48, 0.76, local.y) * (1.0 - smoothstep(1.15, 1.27, abs(local.x))));
+}
+
+// What hangs under a car, painted dark once: dust settles on whatever faces up, and is thrown at
+// whatever is low down and near the wheels; oil keeps other places black.
+void underneath(vec3 local, float upward, vec3 paint, inout Surface s)
+{
+    float cloud = valueNoise(local.zy * 4.0 + local.x * 3.0);
+    float fine  = valueNoise(local.zy * 31.0 + local.x * 17.0);
+    float dust  = saturate(0.30 + 0.45 * upward + 0.35 * smoothstep(0.62, 0.30, local.y) + 0.5 * (cloud - 0.5) + 0.25 * (fine - 0.5));
+    s.albedo    = mix(paint * (0.75 + 0.5 * cloud), BRAKE_DUST * 0.80, dust * 0.62);
+    s.albedo   *= mix(1.0, 0.45, smoothstep(0.68, 0.86, valueNoise(local.zy * 6.0 + 9.0)) * (1.0 - upward));
+    s.gloss     = 0.10 + 0.3 * wetness();
+    s.round_    = 24.0;
+    s.open      = besideCar(local);
+}
+
+// A coil spring drawn on a cylinder: uv.x round it, uv.y up it.
+void spring(vec2 uv, vec3 local, vec3 up, inout Surface s)
+{
+    underneath(local, 0.0, vec3(0.055, 0.052, 0.050), s);
+    float aa    = max(fwidth(uv.y), 1e-4);
+    float turn  = fract((uv.y + uv.x * 0.105) / 0.041) - 0.5;
+    float show  = 1.0 - smoothstep(0.006, 0.018, aa);
+    float wire  = smoothstep(0.40, 0.32, abs(turn));
+    s.normal    = normalize(mix(s.normal, s.normal + up * (turn * 3.2), show * wire));
+    s.albedo   *= mix(0.70, mix(0.10, 1.25, wire), show);
 }
 
 void carRoof(vec3 at, inout Surface s)
@@ -716,15 +1093,23 @@ void carRoof(vec3 at, inout Surface s)
     s.round_   = 90.0;
 }
 
-void carWheel(vec2 uv, inout Surface s)
+// uv is where on the wheel's disc a point is, in radii; beyond that it is the tread.
+void carWheel(vec2 uv, vec3 local, inout Surface s)
 {
-    float r  = length(uv);
-    s.albedo = mix(vec3(0.045, 0.036, 0.030), vec3(0.30, 0.29, 0.28), step(0.86, r) * step(r, 1.5));
-    s.albedo = r > 1.5 ? vec3(0.22) : s.albedo;
-    s.albedo *= r < 0.24 ? 0.6 : 1.0;
-    s.gloss  = 0.35 * wetness();
-    s.metal  = step(0.86, r) * 0.35;
-    s.round_ = 40.0;
+    float r     = length(uv);
+    float tread = step(1.5, r);
+    float aa    = max(fwidth(r), 1e-3);
+    // Only the tread and the edge it wears are bright; brake dust has browned the rest, darker
+    // where grease has crept out from the axle.
+    float worn  = max(tread, smoothstep(0.968 - aa, 0.968 + aa, r) * step(r, 1.5));
+    float n     = valueNoise(local.zy * 14.0 + local.x * 9.0);
+    vec3  dull  = mix(vec3(0.062, 0.045, 0.034), vec3(0.105, 0.074, 0.052), n);
+    dull       *= mix(0.50, 1.0, smoothstep(0.30, 0.52, r));
+    s.albedo    = mix(dull, vec3(0.135, 0.130, 0.125), worn);
+    s.gloss     = mix(0.15 + 0.35 * wetness(), 0.9, worn);
+    s.metal     = mix(0.04, 0.42, worn);
+    s.round_    = mix(24.0, 130.0, worn);
+    s.open      = besideCar(vec3(local.x * 1.35, local.yz));
 }
 
 // ---- Stations ----------------------------------------------------------------------------------
@@ -837,9 +1222,9 @@ void clockFace(vec2 uv, inout Surface s)
 }
 
 // Everything above, by material. `local` is where on its mesh the point is and `eye` where the
-// camera is in the mesh's frame; `rel` is p from the camera; `outside` is what a window on a car's far side would show.
+// camera is in the mesh's frame; `rel` is p from the camera.
 Surface railwaySurface(uint material, vec2 uv, vec3 n, vec3 p, vec3 local, vec3 localNormal, vec3 eye,
-                       uint tint, vec3 rel, vec3 outside)
+                       uint tint, vec3 rel)
 {
     Surface s = Surface(vec3(0.2), n, 0.0, 0.03, 30.0, vec3(0.0), 1.0, 1.0);
     vec3    up = localUp(p);
@@ -924,16 +1309,52 @@ Surface railwaySurface(uint material, vec2 uv, vec3 n, vec3 p, vec3 local, vec3 
             break;
         case CAR_CAB: carNose(local, localNormal, tint, s); break;
         case CAR_ROOF: carRoof(local, s); break;
-        case CAR_UNDER:
-            s.albedo = vec3(0.038, 0.034, 0.031) * (0.7 + 0.6 * valueNoise(local.zy * 4.0 + local.x));
-            s.gloss  = 0.3 * wet;
+        case CAR_UNDER: underneath(local, upward, vec3(0.030, 0.029, 0.028), s); break;
+        case BOGIE: underneath(local, upward, vec3(0.062, 0.062, 0.063), s); break;
+        case CAR_CASE:
+            // Painted grey, with soot where it breathes.
+            underneath(local, upward, vec3(0.088, 0.090, 0.092), s);
+            s.albedo *= 1.0 - 0.45 * smoothstep(0.45, 0.80, valueNoise(vec2(local.z * 1.7, local.y * 6.0)));
             break;
-        case CAR_WHEEL: carWheel(uv, s); break;
+        case SPRING: spring(uv, local, up, s); break;
+        case RUBBER:
+            s.albedo = vec3(0.020, 0.020, 0.021) * (0.8 + 0.4 * valueNoise(local.zy * 9.0 + local.x * 5.0));
+            s.albedo = mix(s.albedo, BRAKE_DUST * 0.6, 0.25 * upward);
+            s.gloss  = 0.35;
+            s.round_ = 14.0;
+            s.open   = besideCar(local);
+            break;
+        case NUMBER_PLATE:
+        {
+            // White enamel with a black edge; chipped, and rusty where it is.
+            float number = floor(uv.x / 10.0);
+            vec2  at     = vec2((uv.x - number * 10.0) / 9.0, uv.y);
+            float aa     = max(fwidth(uv.y), 1e-3);
+            float edge   = -roundBox(at - 0.5, vec2(0.5), 0.06);
+            float ink    = max(1.0 - smoothstep(0.035, 0.035 + aa, edge), paintedNumber(uint(number), 3, (at - vec2(0.10, 0.20)) / vec2(0.80, 0.60), aa / 0.6));
+            s.albedo     = mix(vec3(0.62, 0.61, 0.57), vec3(0.015), ink);
+            float chip   = smoothstep(0.72, 0.78, valueNoise(at * vec2(13.0, 9.0) + number));
+            s.albedo     = mix(s.albedo, vec3(0.110, 0.050, 0.025), chip * smoothstep(0.25, 0.0, edge));
+            s.gloss      = 0.8;
+            s.metal      = 0.04;
+            s.round_     = 300.0;
+            break;
+        }
+        case CAR_WHEEL: carWheel(uv, local, s); break;
         case CAR_KIT:
-            s.albedo = vec3(0.215, 0.218, 0.222) * (0.8 + 0.4 * valueNoise(local.xz * 3.0));
-            s.albedo *= 1.0 - 0.45 * strokes(local.z, 0.09, 0.02, max(fwidth(local.z), 1e-3)) * (1.0 - upward);
-            s.gloss  = 0.5 * wet;
+        {
+            // Louvres in the sides of the boxes on the roof, dark behind their slats.
+            float tone = 0.80 + 0.4 * fbm2(vec2(local.z * 1.3, local.y * 5.0 + local.x * 2.0));
+            s.albedo   = vec3(0.225, 0.226, 0.226) * tone;
+            vec2  aa   = max(fwidth(uv), vec2(1e-3));
+            float grid = roundBox(vec2((fract(uv.x / 0.58 + 0.5) - 0.5) * 0.58, uv.y), vec2(0.235, 0.072), 0.012);
+            float in_  = within(grid, max(aa.x, aa.y)) * (1.0 - upward);
+            float slat = mix(strokes(uv.y, 0.024, 0.0075, aa.y), 0.6, saturate(aa.y / 0.016 - 0.5));
+            s.albedo   = mix(s.albedo, mix(vec3(0.150), vec3(0.018), slat), in_);
+            s.albedo   = mix(s.albedo, vec3(0.090, 0.080, 0.068), 0.45 * smoothstep(0.02, -0.12, uv.y) * (1.0 - upward));
+            s.gloss    = 0.12 + 0.5 * wet;
             break;
+        }
         case PANTOGRAPH:
             s.albedo = vec3(0.075, 0.075, 0.078);
             s.gloss  = 0.5;
@@ -960,7 +1381,7 @@ Surface railwaySurface(uint material, vec2 uv, vec3 n, vec3 p, vec3 local, vec3 
             }
             else
             {
-                carSide(local, p, eye, tint, outside, s);
+                carSide(local, p, eye, tint, rel, s);
             }
             break;
     }

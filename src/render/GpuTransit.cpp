@@ -44,6 +44,7 @@ constexpr double kShadowReachM  = 340.0;  // as far as the shadow map goes
 constexpr double kTramRangeM    = 2540.0;
 constexpr double kFarCarM       = 900.0;  // a train car is one box from here on
 constexpr double kBogiesM       = 700.0;
+constexpr double kTrueBogiesM   = 75.0;  // with their springs, brakes and hoses
 
 // Bits of a train car's tint; must match shaders/include/railway.glsl.
 constexpr std::uint32_t kWhiteLamps = 4;
@@ -154,6 +155,7 @@ GpuTransit::GpuTransit(SDL_GPUDevice* device, const std::vector<TrackChunk>& tra
         chunk.nearM    = piece.nearM;
         chunk.farM     = piece.farM;
         chunk.wires    = piece.wires;
+        chunk.scatter  = piece.scatter;
         chunk.sleepers = piece.sleepers;
         chunks_.push_back(std::move(chunk));
     }
@@ -162,7 +164,8 @@ GpuTransit::GpuTransit(SDL_GPUDevice* device, const std::vector<TrackChunk>& tra
 
     drivingCar_    = append(buildDrivingCar());
     coach_         = append(buildCoach());
-    bogie_         = append(buildBogie());
+    bogie_         = append(buildBogie(true));
+    farBogie_      = append(buildBogie(false));
     farCar_        = append(buildFarCar());
     insideDriving_ = append(buildCarInside(true));
     insideCoach_   = append(buildCarInside(false));
@@ -220,7 +223,8 @@ void GpuTransit::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frust
         }
         const bool inView =
             frustum.intersects(relative - Vec3d(chunk.radius), relative + Vec3d(chunk.radius));
-        const bool shades = !chunk.wires && distance < kShadowReachM + chunk.radius;
+        const bool shades =
+            !chunk.wires && !chunk.scatter && distance < kShadowReachM + chunk.radius;
         if (!inView && !shades)
         {
             continue;
@@ -419,11 +423,11 @@ void GpuTransit::addTrainCar(const Tram& car, const Vec3d& camera, const Frustum
     }
     if (inView)
     {
-        draw(draws_, bogie_, bogies, 2);
+        draw(draws_, distance < kTrueBogiesM ? bogie_ : farBogie_, bogies, 2);
     }
     if (shades)
     {
-        draw(shadowDraws_, bogie_, bogies, 2);
+        draw(shadowDraws_, farBogie_, bogies, 2);
     }
 }
 

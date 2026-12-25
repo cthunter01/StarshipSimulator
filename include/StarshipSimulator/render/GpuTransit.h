@@ -83,6 +83,7 @@ private:
         double        nearM        = 0.0;
         double        farM         = 0.0;
         bool          wires        = false;
+        bool          scatter      = false;
         std::uint32_t firstIndex   = 0;
         std::uint32_t indexCount   = 0;
         std::int32_t  vertexOffset = 0;
@@ -106,6 +107,7 @@ private:
     Chunk                        drivingCar_;
     Chunk                        coach_;
     Chunk                        bogie_;
+    Chunk                        farBogie_;
     Chunk                        farCar_;
     Chunk                        insideDriving_;
     Chunk                        insideCoach_;

@@ -86,9 +86,8 @@ float underTrains(vec3 rel, vec3 up)
 vec3 railwayLight(vec3 p, vec3 n)
 {
     vec3    view    = normalize(inCameraRelative);
-    vec3    outside = surroundings(p, view, 0.0) * 0.75;
     Surface s       = railwaySurface(inMaterial, inUv, n, p, inLocal, normalize(inLocalNormal), inEye,
-                                     inTint, inCameraRelative, outside);
+                                     inTint, inCameraRelative);
     bool inside = inMaterial >= IN_WALL && inMaterial <= IN_LAMP;
     vec3 light  = surfaceLight(heightMap, profileMap, arcMap, cloudMap, p, s.normal, inCameraRelative);
     vec3 around = ambientLight(p, s.normal);
@@ -108,13 +107,16 @@ vec3 railwayLight(vec3 p, vec3 n)
         float fresnel = s.metal + ((1.0 - s.metal) * pow(1.0 - saturate(-dot(view, s.normal)), 5.0));
         // A tighter glint means a truer mirror.
         float soft = 2.2 / sqrt(s.round_) - 0.07;
-        colour += surroundings(p, r, max(soft, 0.0)) * (fresnel * s.gloss);
+        // Near glass mirrors the hills and trees close by; paint and rails only what is far, blurred.
+        vec3 seen = s.round_ < 120.0 ? glimmer(p, r, max(soft, 0.0))
+                                     : surroundings(p, r, max(soft, 0.0), s.round_ > 4000.0 && length(inCameraRelative) < 60.0);
+        colour += seen * (fresnel * s.gloss);
         vec3 direct = max(light - (around * s.open), vec3(0.0));
         for (int i = 0; i < beamCount(); ++i)
         {
             vec3  toward = beamDirection(p, i);
             float facing = max(dot(s.normal, toward), 0.12);
-            float glint  = pow(saturate(dot(r, toward)), s.round_) * (0.04 * s.round_ + 0.3);
+            float glint  = pow(saturate(dot(r, toward)), s.round_) * min(0.04 * s.round_ + 0.3, 40.0);
             colour += min(direct / facing, habitat.sunColor.rgb) * (glint * fresnel * s.gloss);
         }
     }

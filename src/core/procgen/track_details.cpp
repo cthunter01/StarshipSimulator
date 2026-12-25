@@ -36,7 +36,7 @@ struct Facet
 
 /// A broken stone about its own middle: the hull of a block whose corners have been knocked about,
 /// flat faces and sharp edges as a crusher leaves them. `half` is about half its size.
-std::vector<Facet> breakStone(SplitMix64& rng, double half, bool plain)
+std::vector<Facet> breakStone(SplitMix64& rng, double half)
 {
     const double         flat = rng.uniform(0.55, 0.85);
     const double         slim = rng.uniform(0.70, 1.0);
@@ -52,8 +52,8 @@ std::vector<Facet> breakStone(SplitMix64& rng, double half, bool plain)
         axes               = {all[0], all[1], all[2]};
     }
     std::vector<Vec3d> points;
-    const int          corners = plain ? 7 : 10;
-    for (int k = 0; k < corners; ++k)
+    constexpr int      kCorners = 10;
+    for (int k = 0; k < kCorners; ++k)
     {
         // The corners of a block, each cut or pulled its own way; the last two are anywhere.
         const double jx = rng.uniform(0.45, 1.05);
@@ -184,7 +184,7 @@ std::uint8_t toByte(double unit)
 void addStone(MeshWriter& mesh, SplitMix64& rng, const Vec3d& at, double half, double bedY)
 {
     const double number = rng.uniform();
-    for (const Facet& facet : breakStone(rng, half, true))
+    for (const Facet& facet : breakStone(rng, half))
     {
         // Broken stones are made with z up; here y is.
         const auto                 up = [](const Vec3d& v) { return Vec3d(v.x, v.z, -v.y); };
@@ -255,7 +255,7 @@ StoneRelief makeStoneRelief(std::uint32_t size)
                 const double jy   = rng.uniform(-0.42, 0.42);
                 const double half = rng.uniform(layer.least, layer.most);
                 const double low  = rng.uniform(0.0, layer.spread);
-                const auto   mine = breakStone(rng, half, false);
+                const auto   mine = breakStone(rng, half);
                 double       top  = 0.0;
                 for (const Facet& facet : mine)
                 {
@@ -354,13 +354,13 @@ CpuMesh buildShoulderStones(int variant)
         const double size = rng.uniform(0.015, 0.031);
         const double sunk = rng.uniform(-0.9, 0.2);
         // Most lie on the slope; the rest thin out over the ground beyond it.
-        const bool   off  = k % 7 > 3;
-        const double x    = off ? kBedToeM - 0.10 + (0.62 * draw * draw)
-                                : std::lerp(kBedHalfM - 0.05, kBedToeM, draw);
+        const bool   off = k % 7 > 4;
+        const double x =
+            off ? kBedToeM + (0.62 * draw * draw) : std::lerp(kBedHalfM - 0.05, kBedToeM, draw);
         const double down = std::clamp((x - kBedHalfM) / (kBedToeM - kBedHalfM), 0.0, 1.0);
         const double y    = std::lerp(kStonesTopM, -kFormationDropM, down);
-        const double half = off ? size * 0.85 : size;
-        addStone(mesh, rng, Vec3d(side * x, y + (half * (off ? 0.45 : sunk)), z), half, y);
+        const double half = off ? size * 0.72 : size;
+        addStone(mesh, rng, Vec3d(side * x, y + (half * (off ? 0.05 : sunk)), z), half, y);
     }
     return mesh.take();
 }

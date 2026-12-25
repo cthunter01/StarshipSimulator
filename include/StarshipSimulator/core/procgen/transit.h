@@ -206,14 +206,15 @@ struct TrackSpot
 /// centre.
 struct TrackChunk
 {
-    Vec3d                  origin{0.0};
-    CpuMesh                mesh;
-    Vec3d                  centre{0.0};  // of its bounding sphere, relative to the origin
-    double                 radius = 0.0;
-    double                 nearM  = 0.0;
-    double                 farM   = 2500.0;
-    bool                   wires  = false;  // drawn by the wire pass, and throws no shadow
-    std::vector<TrackSpot> sleepers;        // drawn apart from the mesh, a mesh for all of them
+    Vec3d   origin{0.0};
+    CpuMesh mesh;
+    Vec3d   centre{0.0};  // of its bounding sphere, relative to the origin
+    double  radius  = 0.0;
+    double  nearM   = 0.0;
+    double  farM    = 2500.0;
+    bool    wires   = false;  // drawn by the wire pass, and throws no shadow
+    bool    scatter = false;  // stones lying about on the ground: a strip that throws no shadow
+    std::vector<TrackSpot> sleepers;  // drawn apart from the mesh, a mesh for all of them
 };
 
 [[nodiscard]] std::vector<TrackChunk> buildTrackMeshes(const std::vector<TramLine>& lines);
@@ -294,6 +295,12 @@ inline constexpr std::uint32_t kLooseStone = 53;  // uv: its own number, its hei
 inline constexpr std::uint32_t kFastening  = 54;  // plates, clips and bolts
 inline constexpr std::uint32_t kNumberPlate =
     55;  // on a mast: uv.x ten times its number and 0 to 9 across, v 0 to 1 up
+// The parts of a train near the eye.
+inline constexpr std::uint32_t kCarCase =
+    56;                                       // equipment boxes: uv on their faces, from the middle
+inline constexpr std::uint32_t kBogie  = 57;  // painted steel, dusty
+inline constexpr std::uint32_t kSpring = 58;  // uv.y the height up its coils
+inline constexpr std::uint32_t kRubber = 59;  // bellows, hoses, door seals
 }  // namespace transit_material
 
 }  // namespace StarshipSimulator

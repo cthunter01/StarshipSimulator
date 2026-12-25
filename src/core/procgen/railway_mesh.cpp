@@ -33,6 +33,7 @@ constexpr double kCloseM      = 260.0;   // sleepers, stones, a rail's true shap
 constexpr double kMiddleM     = 1300.0;  // sleepers drawn on, masts as lines
 constexpr double kEverywhereM = 1e9;
 constexpr double kWiresM      = 420.0;
+constexpr double kRolledM     = 60.0;    // the stones that have rolled off the bed
 constexpr double kBridgeM     = 1700.0;  // a bridge with all its mouldings
 
 // The masonry's mouldings.
@@ -194,11 +195,13 @@ void addBed(std::vector<Strip>& profile, bool heaped, std::uint32_t material)
 }
 
 /// The shoulders of a heaped bed, which round over and run down into the ground. Close by, no two
-/// sleepers' worth of them were tipped alike.
-void addShoulders(MeshWriter& mesh, const Way& way, double from, double to, bool closeBy)
+/// sleepers' worth of them were tipped alike; and what has rolled off onto the level ground is a
+/// strip of its own, `rolled`, where the shader leaves only a stone here and there.
+void addShoulders(MeshWriter& mesh, MeshWriter* rolled, const Way& way, double from, double to)
 {
-    const double step   = closeBy ? kSleeperStepM : 4.0;
-    const int    pieces = std::max(1, static_cast<int>(std::lround((to - from) / step)));
+    const bool   closeBy = rolled != nullptr;
+    const double step    = closeBy ? kSleeperStepM : 4.0;
+    const int    pieces  = std::max(1, static_cast<int>(std::lround((to - from) / step)));
     for (const double side : {-1.0, 1.0})
     {
         std::array<Vec3d, 4>  last{};
@@ -215,8 +218,8 @@ void addShoulders(MeshWriter& mesh, const Way& way, double from, double to, bool
             const double sag   = loose * 0.022 * std::sin((along * 4.3) + (side * 2.2));
             const std::array<Vec2d, 4> points{
                 Vec2d(kBedHalfM, kStonesTopM), Vec2d(kBedHalfM + 0.16, kStonesTopM - 0.045 + sag),
-                Vec2d(kBedToeM - 0.16 + out, -kFormationDropM + 0.10 + sag),
-                Vec2d(kBedToeM + 0.42 + out, -kFormationDropM - 0.16)};
+                Vec2d(kBedToeM + out, -kFormationDropM + (closeBy ? 0.015 : -0.03)),
+                Vec2d(kBedToeM + 0.42, -kFormationDropM + 0.012)};
             const std::array<Vec2d, 4> facing{Vec2d(0.12, 1.0), Vec2d(0.42, 1.0), Vec2d(0.60, 1.0),
                                               Vec2d(0.40, 1.0)};
             std::array<Vec3d, 4>       here{};
@@ -236,7 +239,12 @@ void addShoulders(MeshWriter& mesh, const Way& way, double from, double to, bool
                 const double before = std::lerp(from, to, static_cast<double>(k - 1) / pieces);
                 for (std::size_t p = 0; p + 1 < points.size(); ++p)
                 {
-                    mesh.smoothQuad({last.at(p), here.at(p), here.at(p + 1), last.at(p + 1)},
+                    if (p == 2 && !closeBy)
+                    {
+                        break;
+                    }
+                    MeshWriter& into = p == 2 ? *rolled : mesh;
+                    into.smoothQuad({last.at(p), here.at(p), here.at(p + 1), last.at(p + 1)},
                                     {lastNormals.at(p), normals.at(p), normals.at(p + 1),
                                      lastNormals.at(p + 1)},
                                     {Vec2d(before, lastV.at(p)), Vec2d(along, v.at(p)),
@@ -356,6 +364,7 @@ void addTrack(std::vector<TrackChunk>& chunks, const Way& way, std::size_t from,
     MeshWriter             close0(origin);
     MeshWriter             middle(origin);
     MeshWriter             far(origin);
+    MeshWriter             rolled(origin);
     std::vector<TrackSpot> sleepers;
     forEachRun(way, from, to, [&](std::size_t a, std::size_t b, Under under) {
         const std::vector<Station> path = pathOver(way, a, b, 1);
@@ -378,8 +387,8 @@ void addTrack(std::vector<TrackChunk>& chunks, const Way& way, std::size_t from,
                                               : 0U);
         if (under == Under::GROUND)
         {
-            addShoulders(close0, way, start, end, true);
-            addShoulders(middle, way, start, end, false);
+            addShoulders(close0, &rolled, way, start, end);
+            addShoulders(middle, nullptr, way, start, end);
         }
         if (under == Under::GIRDER)
         {
@@ -395,6 +404,11 @@ void addTrack(std::vector<TrackChunk>& chunks, const Way& way, std::size_t from,
     });
     close(chunks, close0, origin, origin, 0.0, kCloseM);
     chunks.back().sleepers = std::move(sleepers);
+    if (!rolled.mesh().indices.empty())
+    {
+        close(chunks, rolled, origin, origin, 0.0, kRolledM);
+        chunks.back().scatter = true;
+    }
     close(chunks, middle, origin, origin, kCloseM, kMiddleM);
     close(chunks, far, origin, origin, kMiddleM, kEverywhereM);
 }
