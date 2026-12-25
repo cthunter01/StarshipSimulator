@@ -91,7 +91,7 @@ struct CoverSpot
     float height;    // above the datum (m)
     float depth;     // below the water's surface (m), negative above it
     float shore;     // to the nearest shore (m), negative in the water
-    vec4  cover;     // the land-cover map
+    vec4  cover;     // the land-cover map; a: 0 at a tree's foot
     float distance;  // from the camera (m)
     bool  barred;    // a railway or a yard: nothing may be here
 };
@@ -195,6 +195,9 @@ float pathEdge(vec2 uv, float shore)
     float ragged = 0.35 * (valueNoise(uv / 0.8) - 0.5) + 0.22 * (valueNoise(uv / 0.23) - 0.5);
     return abs(shore - SHORE_PATH) + ragged - SHORE_PATH_HALF_WIDTH;
 }
+
+// How near the foot of a tree: 1 at its trunk, 0 a few paces off (StarshipSimulator::stampTreeFeet).
+float treeFoot(CoverSpot spot) { return 1.0 - spot.cover.a; }
 
 // Streets, squares and gardens at a spot: as townGround (town_ground.glsl).
 vec4 coverTown(CoverSpot spot)

@@ -447,12 +447,17 @@ vec3 sunlight(vec3 p, vec3 n)
     return light;
 }
 
-// Light from the far side of the habitat overhead and bounced from the ground.
+// Light from the far side of the habitat overhead and bounced from the ground, which the green and
+// the pale stone of it have warmed. Where the ends are a sky, what faces one of them is lit cooler
+// and brighter than what looks round the axis at the land, so shade has a shape too.
 vec3 ambientLight(vec3 p, vec3 n)
 {
     float upness = dot(n, localUp(p)) * 0.5 + 0.5;
     // At night Earthlight through the windows and the glow of towns across the habitat keep the
     // land just visible.
     const vec3 NIGHT_GLOW = vec3(0.0020, 0.0021, 0.0026);
-    return mix(habitat.ambientDown.rgb, habitat.ambientUp.rgb, upness) + NIGHT_GLOW;
+    vec3  soft   = mix(habitat.ambientDown.rgb * vec3(1.12, 1.08, 0.84), habitat.ambientUp.rgb, upness);
+    float level  = 2.0 * upness - 1.0;
+    float toEnds = habitat.air.y * (n.z * n.z - 0.5 * (1.0 - level * level));  // 0 for what lies flat
+    return soft * (1.0 + toEnds * vec3(0.18, 0.32, 0.50)) + NIGHT_GLOW;
 }

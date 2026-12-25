@@ -135,6 +135,15 @@ void main()
     else if (kind == KIND_FERNS)
     {
         albedo = mix(vec3(0.036, 0.070, 0.020), vec3(0.066, 0.104, 0.028), more.y);
+        if (variant >= 3)
+        {
+            // Young leaves are pale, the bramble's dark.
+            albedo = variant == 3 ? mix(vec3(0.062, 0.094, 0.030), vec3(0.098, 0.124, 0.040), more.y)
+                                  : mix(vec3(0.040, 0.066, 0.026), vec3(0.062, 0.084, 0.032), more.y);
+            albedo *= mix(vec3(0.80, 0.86, 0.95), vec3(1.18, 1.10, 0.90), fract(inUv.x * 31.0 + inUv.y * 17.0));
+            albedo = inMaterial == STEM ? vec3(0.088, 0.064, 0.044) : albedo;
+            thin   = inMaterial == STEM ? 0.0 : 1.0;
+        }
         shut   = mix(0.35, 1.0, smoothstep(0.0, 0.5, t));
     }
     else
