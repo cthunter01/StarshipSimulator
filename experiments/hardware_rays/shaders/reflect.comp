@@ -13,6 +13,7 @@
 
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(constant_id = 0) const uint REFLECTION = 0u;  // 0: the picture, 1: rays, 2: the picture, then rays
+layout(constant_id = 1) const uint SAMPLES    = 1u;  // mirrored rays to a pixel, for either side
 
 layout(set = 0, binding = 1) uniform sampler2D sceneColor;
 layout(set = 0, binding = 2) uniform sampler2D sceneDistance;
@@ -94,7 +95,7 @@ void main()
     }
     float seen  = texelFetch(sceneDistance, pixel, 0).r;
     vec3  under = texelFetch(sceneColor, pixel, 0).rgb;
-    Water water = waterAt(pixel, seen);
+    Water water = waterAt(pixel, vec2(0.5), seen);
     if (!water.here)
     {
         vec3 light = seen < 1e8 ? under : environment(frame.cameraPosition.xyz, water.view);
@@ -110,6 +111,15 @@ void main()
     vec3  lit     = lightOn(water.p, water.up);
     vec3  body    = SCATTERING * lit * (1.0 - exp(-ABSORPTION * depth * 2.3)) * (1.0 - fresnel) * 2.2;
     Haze  haze    = aerialPerspective(frame.cameraPosition.xyz, water.p);
-    vec3  surface = mirrored(water) * fresnel + body;
+    // The mirrored light is averaged over the pixel: only its rays, since the rest hardly changes
+    // within one. The places are a low-discrepancy sequence's, the same in every pixel, so that the
+    // picture holds still. One sample is the pixel's middle.
+    vec3  light   = mirrored(water);
+    for (uint i = 1u; i < SAMPLES; ++i)
+    {
+        Water beside = waterAt(pixel, fract(0.5 + float(i) * vec2(0.7548777, 0.5698403)), seen);
+        light       += mirrored(beside.here ? beside : water);
+    }
+    vec3  surface = light / float(SAMPLES) * fresnel + body;
     imageStore(result, pixel, vec4(under * through + surface * haze.transmittance + haze.inscatter * (1.0 - through), 1.0));
 }

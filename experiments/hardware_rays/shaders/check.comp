@@ -46,7 +46,7 @@ void main()
     }
     float seen  = seenAt(pixel);
     bool  drawn = seen < 1e8;
-    Hit   hit   = firstHit(frame.cameraPosition.xyz, viewRay(pixel), 0.05, 2000.0);
+    Hit   hit   = firstHit(frame.cameraPosition.xyz, viewRay(pixel, vec2(0.5)), 0.05, 2000.0);
     if (drawn || hit.t >= 0.0)
     {
         atomicAdd(checks.compared, 1u);
@@ -74,7 +74,7 @@ void main()
     int stride = int(test.options.w);
     if (pixel.x % stride == stride / 2 && pixel.y % stride == stride / 2)
     {
-        Water water = waterAt(pixel, seen);
+        Water water = waterAt(pixel, vec2(0.5), seen);
         if (water.here)
         {
             uint slot = atomicAdd(checks.samples, 1u);

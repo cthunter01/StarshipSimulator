@@ -151,14 +151,15 @@ const char* reflectionName(Reflection reflection)
 
 ReflectionTest::ReflectionTest(Gpu& gpu, const RiverScene& scene, RayWorld& world, VkExtent2D size,
                                const std::filesystem::path& shaders, double localHour,
-                               float exposure, float windVariance)
+                               float exposure, float windVariance, std::uint32_t samples)
   : gpu_(&gpu),
     scene_(&scene),
     world_(&world),
     size_(size),
     localHour_(localHour),
     exposure_(exposure),
-    windVariance_(windVariance)
+    windVariance_(windVariance),
+    samples_(samples)
 {
     createTargets(size);
     createLayouts();
@@ -461,11 +462,15 @@ void ReflectionTest::createPipelines(const std::filesystem::path& shaders)
     for (const Reflection reflection : kReflections)
     {
         // A pipeline each, so that neither side of the comparison carries the other's code.
-        const auto                     value = static_cast<std::uint32_t>(reflection);
-        const VkSpecializationMapEntry entry{.constantID = 0, .offset = 0, .size = sizeof(value)};
-        const VkSpecializationInfo     constants{
-            .mapEntryCount = 1, .pMapEntries = &entry, .dataSize = sizeof(value), .pData = &value};
-        reflections_.at(value) = computePipeline(shaders / "reflect.comp.spv", &constants);
+        const std::array<std::uint32_t, 2> values{static_cast<std::uint32_t>(reflection), samples_};
+        const std::array<VkSpecializationMapEntry, 2> entries{
+            {{.constantID = 0, .offset = 0, .size = sizeof(values[0])},
+             {.constantID = 1, .offset = sizeof(values[0]), .size = sizeof(values[1])}}};
+        const VkSpecializationInfo constants{.mapEntryCount = 2,
+                                             .pMapEntries   = entries.data(),
+                                             .dataSize      = sizeof(values),
+                                             .pData         = values.data()};
+        reflections_.at(values[0]) = computePipeline(shaders / "reflect.comp.spv", &constants);
     }
     display_ = computePipeline(shaders / "display.comp.spv");
     check_   = computePipeline(shaders / "check.comp.spv");
@@ -548,7 +553,8 @@ std::size_t ReflectionTest::record(const FrameSettings& settings, bool checked, 
     }
 
     stamp(0);
-    world_->placeInstances(commands, number, instances, settings.afresh || first_);
+    world_->placeInstances(commands, number, instances, settings.afresh || first_,
+                           settings.stale && !first_);
     first_ = false;
     stamp(1);
 

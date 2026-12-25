@@ -51,12 +51,14 @@ struct Options
     double                localHour  = 9.0;
     double                exposure   = 1.0;
     double                wind       = 0.00015;  // the waves' mean square slope
+    int                   rays       = 1;        // mirrored, to a pixel
     int                   cars       = 0;        // to a train; 0: as the habitat's file has it
     int                   frames     = 300;      // timed, for each way of doing it
     int                   warmUp     = 120;
     bool                  validation = false;
     bool                  check      = false;
     bool                  measure    = false;
+    bool                  stale      = false;
 };
 
 constexpr std::string_view kUsage = R"(usage: hardware_rays_test [options]
@@ -65,10 +67,12 @@ constexpr std::string_view kUsage = R"(usage: hardware_rays_test [options]
   --visit S          seconds into the visit: where the trains are
   --size WxH         1920x1080
   --cars N           cars to a train, for coaches between the driving cars
+  --rays N           mirrored rays to a pixel, 1 to 16, for on and off alike (1)
   --wind V           mean square slope of the waves
   --exposure E
   --out DIR          writes off.png, on.png and both.png there
   --check            checks the rays against the rasteriser, and against the processor
+  --stale            leaves the trains behind in the acceleration structure: --check must fail
   --measure          times the parts of a frame, trains moving
   --frames N         timed frames for each (300, after 120 to warm up)
   --validation       with the Vulkan validation layer, synchronisation included
@@ -96,11 +100,13 @@ std::optional<Options> parse(std::span<char*> arguments)
     for (std::size_t i = 1; i < arguments.size(); ++i)
     {
         const std::string_view name = arguments[i];
-        if (name == "--validation" || name == "--check" || name == "--measure")
+        if (bool* const flag = name == "--validation" ? &options.validation
+                               : name == "--check"    ? &options.check
+                               : name == "--measure"  ? &options.measure
+                               : name == "--stale"    ? &options.stale
+                                                      : nullptr)
         {
-            (name == "--check"     ? options.check
-             : name == "--measure" ? options.measure
-                                   : options.validation) = true;
+            *flag = true;
             continue;
         }
         if (++i >= arguments.size())
@@ -143,6 +149,10 @@ std::optional<Options> parse(std::span<char*> arguments)
         else if (name == "--cars")
         {
             options.cars = static_cast<int>(list[0]);
+        }
+        else if (name == "--rays")
+        {
+            options.rays = std::clamp(static_cast<int>(list[0]), 1, 16);
         }
         else if (name == "--wind")
         {
@@ -276,10 +286,8 @@ bool checkRays(ReflectionTest& test, const RiverScene& scene, const FrameSetting
                         continue;
                     }
                     ++hits;
-                    moving += scene.meshes()[instances[ray.instance].mesh].name.contains("car") ||
-                                      scene.meshes()[instances[ray.instance].mesh].name == "bogie"
-                                  ? 1
-                                  : 0;
+                    const std::string& name = scene.meshes()[instances[ray.instance].mesh].name;
+                    moving += name == "driving car" || name == "coach" || name == "bogie" ? 1 : 0;
                     errors[n]        = std::abs(static_cast<double>(ray.distance) - own.distance);
                     const bool close = errors[n] <= std::max(0.002, 2.0e-4 * own.distance);
                     sameDistance += close ? 1 : 0;
@@ -310,9 +318,10 @@ bool checkRays(ReflectionTest& test, const RiverScene& scene, const FrameSetting
     std::println("  difference in distance: median {:.6f} m, largest {:.6f} m",
                  errors.empty() ? 0.0 : errors[errors.size() / 2],
                  errors.empty() ? 0.0 : errors.back());
+    int shown = 0;
     for (const std::string& line : wrong)
     {
-        if (!line.empty())
+        if (!line.empty() && shown++ < 5)
         {
             std::println("{}", line);
         }
@@ -414,7 +423,8 @@ void measure(Gpu& gpu, const RayWorld& world, ReflectionTest& test, const Option
     print("top level for this frame, adjusted", column(adjusted, &FrameTimes::instances));
     print("top level for this frame, built afresh", column(rebuilt, &FrameTimes::instances));
     print("the lake, off: marching the picture", column(marched, &FrameTimes::reflection));
-    print("the lake, on: a ray for each pixel", column(adjusted, &FrameTimes::reflection));
+    print(std::format("the lake, on: rays, {} to a pixel", options.rays),
+          column(adjusted, &FrameTimes::reflection));
     print("the lake, the picture first, then rays", column(both, &FrameTimes::reflection));
     print("shadow map and scene, rasterised", column(marched, &FrameTimes::drawing));
     print("whole frame, off", column(marched, &FrameTimes::whole));
@@ -452,7 +462,8 @@ int run(const Options& options)
     RayWorld world(gpu, scene);
     gpu.run([&](VkCommandBuffer commands) { world.buildMeshes(commands); });
     ReflectionTest test(gpu, scene, world, options.size, options.shaders, options.localHour,
-                        static_cast<float>(options.exposure), static_cast<float>(options.wind));
+                        static_cast<float>(options.exposure), static_cast<float>(options.wind),
+                        static_cast<std::uint32_t>(options.rays));
     std::println(
         "Acceleration structures: {:.1f} MB for the meshes, {:.1f} kB for the {} "
         "instances; {:.0f} MB allocated in all",
@@ -486,6 +497,7 @@ int run(const Options& options)
             settings.seconds += 0.15;
         }
         settings.seconds = options.view.visitS;
+        settings.stale   = options.stale;
         passed           = checkRays(test, scene, settings);
         std::println("  {}", passed ? "PASSED" : "FAILED");
     }

@@ -10,9 +10,10 @@ struct Water
     float distance;
 };
 
-vec3 viewRay(ivec2 pixel)
+// `inside`: where in the pixel, from its corner.
+vec3 viewRay(ivec2 pixel, vec2 inside)
 {
-    vec2 uv  = (vec2(pixel) + 0.5) * frame.viewport.zw;
+    vec2 uv  = (vec2(pixel) + inside) * frame.viewport.zw;
     vec4 far = frame.inverseViewProjection * vec4(uv.x * 2.0 - 1.0, 1.0 - 2.0 * uv.y, 0.5, 1.0);
     return normalize(far.xyz / far.w);
 }
@@ -43,11 +44,11 @@ vec3 waves(vec3 p, vec3 up, vec3 view, float px)
 }
 
 // `seen` is how far off the scene is in this pixel.
-Water waterAt(ivec2 pixel, float seen)
+Water waterAt(ivec2 pixel, vec2 inside, float seen)
 {
     Water water;
     vec3  eye   = frame.cameraPosition.xyz;
-    vec3  view  = viewRay(pixel);
+    vec3  view  = viewRay(pixel, inside);
     float a     = dot(view.xy, view.xy);
     float b     = dot(eye.xy, view.xy);
     float c     = dot(eye.xy, eye.xy) - test.water.x * test.water.x;

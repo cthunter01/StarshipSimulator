@@ -40,9 +40,10 @@ public:
 
     /// Takes the instances where they are now: into this frame's buffers, and then into the
     /// top-level structure, afresh or by adjusting what the last frame left in it. The number and
-    /// order of the instances never change, which is what makes adjusting it allowed.
+    /// order of the instances never change, which is what makes adjusting it allowed. `stale`
+    /// leaves the structure as it was, for seeing the checks notice.
     void placeInstances(VkCommandBuffer commands, std::size_t frame,
-                        std::span<const SceneInstance> instances, bool afresh);
+                        std::span<const SceneInstance> instances, bool afresh, bool stale = false);
 
     [[nodiscard]] const std::vector<MeshRange>&     ranges() const { return ranges_; }
     [[nodiscard]] VkBuffer                          vertices() const { return vertices_.handle; }

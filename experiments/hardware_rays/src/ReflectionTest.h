@@ -42,6 +42,8 @@ struct FrameSettings
     double     seconds    = 0.0;  // where the trains are
     Reflection reflection = Reflection::RAYS;
     bool       afresh     = false;  // builds the top-level structure anew instead of adjusting it
+    bool stale = false;  // a fault on purpose: draws the trains where they are, but leaves them
+                         // where they were in the top-level structure
 };
 
 /// One of the lake's mirrored rays, and what the GPU says it hit.
@@ -71,9 +73,10 @@ struct CheckResult
 class ReflectionTest
 {
 public:
+    /// `samples`: mirrored rays to a pixel, whichever way they are followed.
     ReflectionTest(Gpu& gpu, const RiverScene& scene, RayWorld& world, VkExtent2D size,
                    const std::filesystem::path& shaders, double localHour, float exposure,
-                   float windVariance);
+                   float windVariance, std::uint32_t samples);
 
     /// Records and submits a frame, waiting only for the one that used its buffers before.
     void submitFrame(const FrameSettings& settings);
@@ -121,6 +124,7 @@ private:
     double            localHour_    = 9.0;
     float             exposure_     = 1.0F;
     float             windVariance_ = 0.0F;
+    std::uint32_t     samples_      = 1;
 
     Image  color_;
     Image  distance_;

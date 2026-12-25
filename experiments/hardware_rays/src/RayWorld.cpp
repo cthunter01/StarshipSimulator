@@ -197,7 +197,7 @@ VkAccelerationStructureBuildGeometryInfoKHR RayWorld::topBuild() const
 }
 
 void RayWorld::placeInstances(VkCommandBuffer commands, std::size_t frame,
-                              std::span<const SceneInstance> instances, bool afresh)
+                              std::span<const SceneInstance> instances, bool afresh, bool stale)
 {
     if (instances.size() != instanceCount_)
     {
@@ -235,6 +235,11 @@ void RayWorld::placeInstances(VkCommandBuffer commands, std::size_t frame,
     // Written before the commands that read them are submitted, which makes them visible.
     std::memcpy(instanceData_.at(frame).mapped, data.data(), data.size() * sizeof(data[0]));
     std::memcpy(places_.at(frame).mapped, places.data(), places.size() * sizeof(places[0]));
+
+    if (stale)
+    {
+        return;
+    }
 
     instanceGeometry_.geometry.instances.data.deviceAddress = instanceData_.at(frame).address;
     const VkDeviceSize                          step        = gpu_->scratchAlignment();
