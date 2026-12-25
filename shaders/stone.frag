@@ -53,6 +53,13 @@ vec4 rockNoise(vec3 p)
     return vec4(mix(y0, y1, u.z), du * vec3(dx, mix(x10 - x00, x11 - x01, u.z), y1 - y0));
 }
 
+// The same relief, creased along its middle height.
+vec4 folded(vec4 noise)
+{
+    float side = noise.x < 0.5 ? -1.0 : 1.0;
+    return vec4(side * (2.0 * noise.x - 1.0), 2.0 * side * noise.yzw);
+}
+
 // Fades detail of a given size (m) out as it shrinks under a pixel.
 float resolved(float footprint, float size) { return 1.0 - smoothstep(0.3 * size, 0.7 * size, footprint); }
 
@@ -88,7 +95,9 @@ void main()
     else
     {
         // Lumps and hollows, then the pits and grains of a broken or water-worn surface.
-        float scale  = 1.0 / clamp(size * 0.55, 0.012, 0.16);
+        // Small ones have been rolled smooth; the big ones are still rough, and broken along planes.
+        float rough  = smoothstep(0.05, 0.40, size);
+        float scale  = 1.0 / clamp(size * 0.55, 0.012, 0.26);
         vec4  lumps  = rockNoise(inOn * scale);
         // (Each octave on its own axes, or their grids would add up to stripes.)
         const mat3 TURNED = mat3(0.36, 0.48, -0.80, -0.80, 0.60, 0.0, 0.48, 0.64, 0.60);
@@ -101,11 +110,12 @@ void main()
         broad        = lumps.x;
         dents        = mix(vec4(0.5, 0.0, 0.0, 0.0), dents, middle);
         grains       = mix(vec4(0.5, 0.0, 0.0, 0.0), grains, fine);
-        // Small ones have been rolled smooth; the big ones are still rough.
-        float rough  = smoothstep(0.05, 0.40, size);
+        // Where a face has broken off, the relief folds sharply instead of rolling.
+        lumps        = mix(lumps, folded(lumps), 0.85 * rough);
+        dents        = mix(dents, folded(dents), 0.75 * rough * middle);
         float pits   = smoothstep(0.26, 0.10, dents.x) * rough;
         albedo       = stoneColor(inStone.x, inStone.y);
-        albedo *= 0.66 + 0.40 * broad + 0.26 * dents.x;
+        albedo *= 0.66 + mix(0.40, 0.26, rough) * broad + 0.26 * dents.x;
         albedo *= (0.74 + 0.52 * mix(grains.x, speck, 0.5)) * (1.0 - 0.25 * pits);
         // Bands of another mineral through some of them.
         if (inStone.z > 0.80)
@@ -115,7 +125,7 @@ void main()
             float vein   = smoothstep(0.90, 0.985, 0.5 + 0.5 * sin(bent * 6.2832));
             albedo       = mix(albedo, vec3(0.38, 0.37, 0.34), 0.55 * vein * resolved(footprint, 0.02));
         }
-        rise = size * scale * (0.050 * lumps.yzw + mix(0.016, 0.022, rough) * 3.7 * dents.yzw) +
+        rise = size * scale * (mix(0.050, 0.034, rough) * lumps.yzw + mix(0.016, 0.0095, rough) * 3.7 * dents.yzw) +
                mix(0.085, 0.17, rough) * grains.yzw;
         // Moss and lichen on the bigger ones, on top and out of the water's reach.
         float mossy  = smoothstep(0.22, 0.5, size) * smoothstep(0.35, 0.8, dot(n, inUp)) * smoothstep(0.25, 0.6, inPlace.y);
