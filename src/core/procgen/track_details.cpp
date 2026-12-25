@@ -346,7 +346,7 @@ CpuMesh buildShoulderStones(int variant)
 {
     MeshWriter mesh(Vec3d(0.0));
     SplitMix64 rng(hashSeed(0x5A0D, static_cast<std::uint64_t>(variant)));
-    for (int k = 0; k < 84; ++k)
+    for (int k = 0; k < 112; ++k)
     {
         const double side = k % 2 == 0 ? 1.0 : -1.0;
         const double draw = rng.uniform();
@@ -354,13 +354,24 @@ CpuMesh buildShoulderStones(int variant)
         const double size = rng.uniform(0.015, 0.031);
         const double sunk = rng.uniform(-0.9, 0.2);
         // Most lie on the slope; the rest thin out over the ground beyond it.
-        const bool   off = k % 7 > 4;
-        const double x =
-            off ? kBedToeM + (0.62 * draw * draw) : std::lerp(kBedHalfM - 0.05, kBedToeM, draw);
+        const bool   off  = k % 7 > 3;
+        const double x    = off ? kBedToeM - 0.10 + (0.72 * draw * draw * draw)
+                                : std::lerp(kBedHalfM - 0.05, kBedToeM, draw);
         const double down = std::clamp((x - kBedHalfM) / (kBedToeM - kBedHalfM), 0.0, 1.0);
         const double y    = std::lerp(kStonesTopM, -kFormationDropM, down);
         const double half = off ? size * 0.72 : size;
         addStone(mesh, rng, Vec3d(side * x, y + (half * (off ? 0.05 : sunk)), z), half, y);
+    }
+    // And many small ones along the foot of the slope, where it would otherwise end in a line.
+    for (int k = 0; k < 44; ++k)
+    {
+        const double side = k % 2 == 0 ? 1.0 : -1.0;
+        const double x    = kBedToeM + rng.uniform(-0.40, 0.12);
+        const double z    = rng.uniform(0.0, kSleeperStepM);
+        const double half = rng.uniform(0.012, 0.027);
+        const double down = std::clamp((x - kBedHalfM) / (kBedToeM - kBedHalfM), 0.0, 1.0);
+        const double y    = std::lerp(kStonesTopM, -kFormationDropM, down);
+        addStone(mesh, rng, Vec3d(side * x, y + (0.55 * half), z), half, y);
     }
     return mesh.take();
 }

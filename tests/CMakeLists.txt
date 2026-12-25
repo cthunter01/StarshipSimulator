@@ -41,6 +41,7 @@ add_executable(StarshipSimulator_tests
     terrain_tests.cpp
     torus_tests.cpp
     tour_tests.cpp
+    track_details_tests.cpp
     transit_tests.cpp
     uniforms_tests.cpp
     viaduct_image_tests.cpp

@@ -23,7 +23,7 @@ const float LAMP_STEP    = 14.0;  // kPlatformLampM
 const float RAIL_LENGTH  = 18.2;  // kRailSleepers of them
 // Must match track_details.h.
 const float STONE_TILE = 1.6, STONE_RELIEF = 0.050, STONE_PIXELS = 1024.0;
-const float BED_TOE = 2.16, BED_END = 2.54;  // measured over the shoulder
+const float BED_TOE = 2.16, BED_END = 2.42;  // measured over the shoulder
 
 // What a surface is, before the light falls on it.
 struct Surface
@@ -343,13 +343,19 @@ vec3 lineBoard(vec2 p, vec2 aa)
     const uint TEXT[11] = uint[](1u, BLANK, LETTER_R, LETTER_I, LETTER_N, LETTER_G, BLANK, LETTER_L, LETTER_I, LETTER_N, LETTER_E);
     vec2  grid   = vec2(68.0, 9.0);
     vec2  at     = vec2(p.x, 1.0 - p.y) * grid;
-    ivec2 dots   = ivec2(floor(at)) - ivec2(1, 1);
-    float on     = 0.0;
-    if (dots.x >= 0 && dots.x < 66)
-    {
-        on = dot_(TEXT[dots.x / 6], ivec2(dots.x % 6, dots.y));
-    }
     float pixel  = max(aa.x * grid.x, aa.y * grid.y);
+    // Dots smaller than a pixel run together into the shapes of the letters, instead of some of
+    // them being missed.
+    vec2  apart  = 0.27 * min(aa * grid, vec2(6.0, 4.0)) * smoothstep(0.4, 0.8, pixel);
+    float on     = 0.0;
+    for (int k = 0; k < 4; ++k)
+    {
+        ivec2 dots = ivec2(floor(at + apart * vec2(k % 2 == 0 ? -1.0 : 1.0, k < 2 ? -1.0 : 1.0))) - ivec2(1, 1);
+        if (dots.x >= 0 && dots.x < 66)
+        {
+            on += 0.25 * dot_(TEXT[dots.x / 6], ivec2(dots.x % 6, dots.y));
+        }
+    }
     float round_ = mix(1.0 - smoothstep(0.34, 0.46, length(fract(at) - 0.5)), 0.55, saturate(pixel * 1.6 - 0.4));
     float edge   = step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0);
     return vec3(1.0, 0.40, 0.045) * ((0.012 + 1.8 * on) * round_ * edge);
@@ -588,12 +594,12 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
     c           *= 0.78 + 0.44 * fbm2(uv * vec2(0.9, 1.7));
     // Stones too small to tell apart still make a rough grey, not a smooth one.
     float wide   = max(length(dx), length(dy));
-    c           *= 1.0 + (1.0 - apart) * (0.9 * (valueNoise(uv * 9.0) - 0.5) * (1.0 - smoothstep(0.05, 0.16, wide)) +
-                                          0.8 * (valueNoise(uv * vec2(3.1, 4.3) + 5.0) - 0.5) * (1.0 - smoothstep(0.15, 0.50, wide)));
+    c           *= 1.0 + (1.0 - apart) * (0.80 * (valueNoise(uv * 13.0) - 0.5) * (1.0 - smoothstep(0.03, 0.10, wide)) +
+                                          0.34 * (valueNoise(uv * 5.7 + 5.0) - 0.5) * (1.0 - smoothstep(0.07, 0.22, wide)));
     // Out at the toe they thin out: what lies between the last of them is the ground's own, and a
     // little soil at their feet.
     float thin = smoothstep(BED_TOE - 0.04, BED_END, abs(uv.y) + 0.24 * (fbm2(uv * 3.1) - 0.5));
-    if (thin > 0.0 && height < mix(0.10, 0.98, thin) - 0.5 * (1.0 - apart) * (1.0 - thin))
+    if (thin > 0.0 && height < mix(0.22, 1.02, thin) - 0.5 * (1.0 - apart) * (1.0 - thin))
     {
         discard;
     }
@@ -624,12 +630,16 @@ void ballast(vec2 uv, vec3 rel, vec3 p, inout Surface s)
 }
 
 // A stone lying loose on the rest: uv.x its number, uv.y how far above the bed.
-void looseStone(vec2 uv, vec3 local, inout Surface s)
+void looseStone(vec2 uv, vec3 local, vec3 up, inout Surface s)
 {
-    vec3 c   = ballastColour(local.x) * brokenStone(uv.x);
+    vec3 c   = 1.12 * ballastColour(local.x) * brokenStone(uv.x);
     c       *= 0.80 + 0.40 * valueNoise(local.xz * 130.0 + local.y * 90.0);
     s.albedo = c * mix(1.0, 0.58, wetness());
-    s.open   = 0.30 + 0.70 * smoothstep(-0.012, 0.024, uv.y);
+    s.open   = 0.52 + 0.48 * smoothstep(-0.012, 0.020, uv.y);
+    // Out on the grass there is only ground round it, and the light that comes back up from that.
+    float alone = smoothstep(1.85, 2.15, abs(local.x));
+    s.open      = mix(s.open, 1.15, alone);
+    s.normal    = normalize(s.normal + 0.45 * alone * up);
     s.gloss  = 0.30 * wetness();
     s.round_ = 30.0;
 }
@@ -723,7 +733,10 @@ void fastening(vec3 local, inout Surface s)
 {
     float n  = valueNoise(local.xz * 95.0 + local.y * 60.0);
     s.albedo = mix(vec3(0.044, 0.032, 0.024), vec3(0.085, 0.060, 0.042), n);
-    s.gloss  = 0.30 + 0.3 * wetness();
+    // What stands up off the plates is spring steel, darker and less rusty than they are.
+    float up = step(-0.128, local.y) * step(0.043, abs(abs(local.x) - 0.5));
+    s.albedo = mix(s.albedo, mix(vec3(0.046, 0.046, 0.047), vec3(0.090, 0.082, 0.073), n), 0.85 * up);
+    s.gloss  = 0.30 + 0.25 * up + 0.3 * wetness();
     s.metal  = 0.10;
     s.round_ = 24.0;
 }
@@ -812,12 +825,26 @@ vec3 carInside(vec3 at, vec3 ray, bool driving, float seed, vec3 p, vec3 view, b
     }
     else if (ray.y > 0.0)
     {
-        float lamp = step(abs(abs(hit.x) - 0.68), 0.07);
-        c          = room * (0.55 + 3.5 * lamp);
+        // Two rows of long lamps in a panelled ceiling.
+        float along = abs(fract(hit.z / 1.5) - 0.5) * 1.5;
+        float lamp  = step(abs(abs(hit.x) - 0.62), 0.075) * step(along, 0.62);
+        float seam  = step(0.735, along) + step(abs(abs(hit.x) - 0.36), 0.012);
+        c           = room * (0.62 - 0.30 * min(seam, 1.0) + 5.0 * lamp);
     }
     else
     {
         c = room * vec3(0.085, 0.09, 0.10);
+    }
+    // Poles from the floor to the ceiling beside the aisle, and a rail between their heads.
+    for (int row = 0; row < 2; ++row)
+    {
+        float k = (side * (row == 0 ? 0.34 : -0.34) - o.x) / (abs(ray.x) > 1e-3 ? ray.x : -1e-3 * side);
+        vec3  q = o + ray * k;
+        if (k > 0.0 && k < t && (abs(fract(q.z * 0.5 + 0.5) - 0.5) * 2.0 < 0.020 || abs(q.y - 2.74) < 0.018))
+        {
+            c = room * vec3(1.05, 0.86, 0.30);
+            t = k;
+        }
     }
     // Seats stand back to back every two metres; see the first few planes of them the ray meets.
     float from = driving ? 2.1 : 4.1;
@@ -1100,7 +1127,7 @@ void underneath(vec3 local, float upward, vec3 paint, inout Surface s)
     float fine  = valueNoise(local.zy * 31.0 + local.x * 17.0);
     float dust  = saturate(0.30 + 0.45 * upward + 0.35 * smoothstep(0.62, 0.30, local.y) + 0.5 * (cloud - 0.5) + 0.25 * (fine - 0.5));
     s.albedo    = mix(paint * (0.75 + 0.5 * cloud), BRAKE_DUST * 0.80, dust * 0.62);
-    s.albedo   *= mix(1.0, 0.60, smoothstep(0.62, 0.86, valueNoise(local.zy * vec2(17.0, 5.0) + 9.0)) * (1.0 - upward));
+    s.albedo   *= mix(1.0, 0.72, smoothstep(0.55, 0.90, valueNoise(local.zy * vec2(46.0, 3.0) + 9.0)) * (1.0 - upward));
     s.gloss     = 0.10 + 0.3 * wetness();
     s.round_    = 24.0;
     s.open      = besideCar(local);
@@ -1271,7 +1298,7 @@ Surface railwaySurface(uint material, vec2 uv, vec3 n, vec3 p, vec3 local, vec3 
     switch (material)
     {
         case STONES: ballast(uv, rel, p, s); break;
-        case LOOSE_STONE: looseStone(uv, local, s); break;
+        case LOOSE_STONE: looseStone(uv, local, up, s); break;
         case FASTENING: fastening(local, s); break;
         case SLEEPER: sleeper(uv, float(tint >> 8u), s); break;
         case TRACK_BED: trackBed(uv, s); break;
@@ -1351,7 +1378,7 @@ Surface railwaySurface(uint material, vec2 uv, vec3 n, vec3 p, vec3 local, vec3 
         case CAR_CASE:
             // Painted grey, with soot where it breathes.
             underneath(local, upward, vec3(0.088, 0.090, 0.092), s);
-            s.albedo *= 1.0 - 0.30 * smoothstep(0.40, 0.85, valueNoise(vec2(local.z * 13.0, local.y * 2.0)));
+            s.albedo *= 1.0 - 0.16 * smoothstep(0.35, 0.85, fbm2(vec2(local.z * 9.0, local.y * 5.0)));
             break;
         case SPRING: spring(uv, local, up, s); break;
         case RUBBER:
@@ -1368,7 +1395,11 @@ Surface railwaySurface(uint material, vec2 uv, vec3 n, vec3 p, vec3 local, vec3 
             vec2  at     = vec2((uv.x - number * 10.0) / 9.0, uv.y);
             float aa     = max(fwidth(uv.y), 1e-3);
             float edge   = -roundBox(at - 0.5, vec2(0.5), 0.06);
-            float ink    = max(1.0 - smoothstep(0.035, 0.035 + aa, edge), paintedNumber(uint(number), 3, (at - vec2(0.10, 0.20)) / vec2(0.80, 0.60), aa / 0.6));
+            vec2  in_    = (at - vec2(0.10, 0.20)) / vec2(0.80, 0.60);
+            // From too far off to read it, the number is only a grey patch.
+            float blur   = smoothstep(0.07, 0.16, aa);
+            float digits = mix(blur < 1.0 ? paintedNumber(uint(number), 3, in_, aa / 0.6) : 0.0, 0.32 * within(roundBox(in_ - 0.5, vec2(0.5), 0.1), aa), blur);
+            float ink    = max((1.0 - smoothstep(0.035, 0.035 + aa, edge)) * (1.0 - 0.6 * blur), digits);
             s.albedo     = mix(vec3(0.62, 0.61, 0.57), vec3(0.015), ink);
             float chip   = smoothstep(0.72, 0.78, valueNoise(at * vec2(13.0, 9.0) + number));
             s.albedo     = mix(s.albedo, vec3(0.110, 0.050, 0.025), chip * smoothstep(0.25, 0.0, edge));

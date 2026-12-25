@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <utility>
 #include <vector>
 
@@ -832,6 +833,46 @@ std::vector<Mast> placeMasts(const Way& way)
     return masts;
 }
 
+/// The concrete a mast stands in: its top slopes away to shed the rain, and the mast is held down
+/// to it by a plate and four bolts.
+void addPlinth(MeshWriter& mesh, const RailFrame& frame, double out)
+{
+    constexpr double kHalfM  = 0.30;
+    constexpr double kTopM   = -0.42;
+    constexpr double kSlopeM = 0.055;
+    const auto       at      = [&](double x, double y, double z) {
+        return frame.at(out + x, y) + (frame.ahead * z);
+    };
+    mesh.box(at(0.0, kTopM - kSlopeM - 0.33, 0.0), frame.side * kHalfM, frame.up * 0.33,
+             frame.ahead * kHalfM, kConcrete);
+    constexpr double kPlateM = 0.17;
+    const auto       corner  = [&](int k, double half, double y) {
+        const double turn = kPi * (0.25 + (0.5 * k));
+        return at(half * std::numbers::sqrt2 * std::cos(turn), y,
+                  half * std::numbers::sqrt2 * std::sin(turn));
+    };
+    for (int k = 0; k < 4; ++k)
+    {
+        const Vec3d a      = corner(k, kHalfM - 0.012, kTopM - kSlopeM);
+        const Vec3d b      = corner(k + 1, kHalfM - 0.012, kTopM - kSlopeM);
+        const Vec3d c      = corner(k + 1, kPlateM + 0.03, kTopM);
+        const Vec3d d      = corner(k, kPlateM + 0.03, kTopM);
+        const Vec3d away   = glm::normalize((a + b) * 0.5 - at(0.0, kTopM - kSlopeM, 0.0));
+        const Vec3d normal = glm::normalize(frame.up + (away * 0.55));
+        mesh.quad({a, b, c, d}, normal,
+                  {Vec2d(0.0, 0.0), Vec2d(0.6, 0.0), Vec2d(0.5, 0.12), Vec2d(0.1, 0.12)},
+                  kConcrete);
+        const double x = (k == 0 || k == 3 ? 1.0 : -1.0) * (kPlateM - 0.04);
+        const double z = (k < 2 ? 1.0 : -1.0) * (kPlateM - 0.04);
+        mesh.box(at(x, kTopM + 0.034, z), frame.side * 0.017, frame.up * 0.012, frame.ahead * 0.017,
+                 kGalvanised);
+        mesh.box(at(x, kTopM + 0.050, z), frame.side * 0.009, frame.up * 0.028, frame.ahead * 0.009,
+                 kGalvanised);
+    }
+    mesh.box(at(0.0, kTopM + 0.006, 0.0), frame.side * kPlateM, frame.up * 0.016,
+             frame.ahead * kPlateM, kGalvanised);
+}
+
 void addMast(MeshWriter& mesh, MeshWriter& lines, const Way& way, const Mast& mast, double stagger,
              int number)
 {
@@ -856,8 +897,7 @@ void addMast(MeshWriter& mesh, MeshWriter& lines, const Way& way, const Mast& ma
     }
     else
     {
-        mesh.box(frame.at(out, -0.75), frame.side * 0.3, frame.up * 0.35, frame.ahead * 0.3,
-                 kConcrete);
+        addPlinth(mesh, frame, out);
     }
     // Its number at the height of the eyes, on a plate to either side: they count along the line.
     for (const double way2 : {-1.0, 1.0})
