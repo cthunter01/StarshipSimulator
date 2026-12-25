@@ -21,7 +21,7 @@ Meadow meadowAt(vec2 uv, float footprint)
     m.fine   = mix(0.5, smoothstep(0.36, 0.64, valueNoise(uv / 13.7 + 3.1) + 0.30 * ragged + 0.10 * torn),
                    detail(footprint, 13.7));
     m.clover = mix(0.12, smoothstep(0.66, 0.76, valueNoise(uv / 4.9 + 41.0) + 0.24 * ragged + 0.16 * torn),
-                   detail(footprint, 3.0));
+                   detail(footprint, 0.9));  // seen from across the habitat it would look like mould
     m.seed   = mix(0.4, smoothstep(0.40, 0.78, valueNoise(uv / 9.1 + 71.0) + 0.25 * ragged), detail(footprint, 9.1)) *
              (1.0 - 0.8 * m.clover);
     m.straw  = mix(0.35, smoothstep(0.48, 0.9, valueNoise(uv / 7.3 + 19.0) + 0.12 * torn), detail(footprint, 7.3)) *
