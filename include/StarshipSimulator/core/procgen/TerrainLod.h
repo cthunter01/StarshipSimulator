@@ -19,6 +19,7 @@ struct TerrainPatch
     std::uint32_t row    = 0;
     std::uint32_t level  = 0;
     bool          water  = false;  // some of it lies under water
+    double        nearM2 = 0.0;    // how near the eye it comes, squared
 };
 
 /// Distances (m) over which a level's vertices morph into the next coarser level's grid.
@@ -37,7 +38,8 @@ public:
     /// baseRangeM: distance out to which the finest level is used; each level doubles it.
     TerrainLod(const TerrainGrid& grid, const HabitatGeometry& geometry, double baseRangeM);
 
-    /// The patches to draw for a camera (habitat frame) and a camera-relative frustum.
+    /// The patches to draw for a camera (habitat frame) and a camera-relative frustum, the nearest
+    /// first, so that hills hide what lies behind them before it is shaded.
     [[nodiscard]] std::vector<TerrainPatch> select(const Vec3d&   camera,
                                                    const Frustum& frustum) const;
 

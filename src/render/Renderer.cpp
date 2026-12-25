@@ -528,14 +528,11 @@ DrawStats Renderer::drawLand(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
         view.settlements != nullptr ? *view.settlements : *noSettlements_;
     if (view.landscape != nullptr)
     {
+        // What stands on the ground goes before it: the ground costs the most to shade, and this
+        // way it is only shaded where it shows.
         if (view.cover != nullptr)
         {
             add(passes_->cover.draw(commands, pass, *view.cover, habitatFrame));
-        }
-        add(passes_->landscape.draw(commands, pass, *view.landscape, settlements, habitatFrame));
-        if (view.cover != nullptr)
-        {
-            passes_->cover.drawContacts(commands, pass, *view.cover, habitatFrame);
         }
         add(passes_->buildings.draw(commands, pass, settlements, *view.landscape, habitatFrame));
         if (view.props != nullptr)
@@ -551,10 +548,15 @@ DrawStats Renderer::drawLand(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
             add(passes_->transit.draw(commands, pass, *view.transit, *view.landscape,
                                       habitatFrame));
         }
-    }
-    if (view.trees != nullptr && view.landscape != nullptr)
-    {
-        add(passes_->trees.draw(commands, pass, *view.trees, *view.landscape, habitatFrame));
+        if (view.trees != nullptr)
+        {
+            add(passes_->trees.draw(commands, pass, *view.trees, *view.landscape, habitatFrame));
+        }
+        add(passes_->landscape.draw(commands, pass, *view.landscape, settlements, habitatFrame));
+        if (view.cover != nullptr)
+        {
+            passes_->cover.drawContacts(commands, pass, *view.cover, habitatFrame);
+        }
     }
     passes_->lampLight.draw(commands, pass, settlements, habitatFrame);
     return stats;
