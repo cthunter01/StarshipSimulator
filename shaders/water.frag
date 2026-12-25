@@ -44,16 +44,16 @@ const vec3 SCATTERING = vec3(0.0042, 0.0150, 0.0150);  // light scattered back o
 float windVariance(vec2 uv, vec2 cell, float t, float shore)
 {
     vec2  back    = WIND_WAY * landscape.mode.y * t;
-    float broad   = valueNoise((uv - 1.15 * back) / 17.0);
-    float small   = valueNoise((uv - 0.85 * back) / 4.1);
-    float lanes   = 0.5 + 0.7 * gradientNoise((uv - 0.25 * back) / vec2(118.0, 67.0)).x;
+    float broad   = evenNoise((uv - 1.15 * back) / 17.0);
+    float small   = evenNoise((uv - 0.85 * back) / 4.1);
+    float lanes   = 0.5 + 0.7 * evenGradient((uv - 0.25 * back) / vec2(118.0, 67.0)).x;
     float gust    = smoothstep(0.25, 0.9, broad) * (0.55 + 0.7 * small) * (0.45 + 0.75 * lanes) + 0.30 * lanes;
     // Eighteen metres upwind: land, and trees on it?
     vec2  upwind  = heightUv(cell - WIND_WAY * 18.0 / vec2(landscape.heights.w * landscape.grid.w, landscape.grid.z));
     float open    = smoothstep(-14.0, 16.0, -textureLod(shoreMap, upwind, 0.0).r * SHORE_REACH) *
                  (1.0 - 0.6 * smoothstep(0.3, 0.7, textureLod(coverMap, upwind, 1.0).r));
-    float reach   = (0.25 + 0.75 * smoothstep(0.0, 45.0, -shore)) * mix(0.35, 1.0, open);
-    return mix(0.0005, 0.0115, clamp(gust, 0.0, 1.0) * reach * clamp(0.55 + 0.11 * landscape.mode.y, 0.7, 1.6));
+    float reach   = (0.25 + 0.75 * smoothstep(0.0, 45.0, -shore)) * mix(0.45, 1.0, open);
+    return mix(0.0010, 0.0115, clamp(gust, 0.0, 1.0) * reach * clamp(0.55 + 0.11 * landscape.mode.y, 0.7, 1.6));
 }
 
 // The slope of the waves big enough to see, and what variance is left in those that are not.
@@ -73,11 +73,11 @@ vec2 waveSlope(vec2 uv, float t, float variance, out float unseen)
         vec2  dir    = vec2(cos(angle), sin(angle));
         float k      = 2.0 * PI / length;
         // Ripples come in short crests: bend each train of waves by slow noise.
-        float bend   = 5.5 * valueNoise(uv / (length * 3.1) + float(i) * 13.7);
+        float bend   = 5.5 * evenNoise(uv / (length * 3.1) + float(i) * 13.7);
         float phase  = k * dot(dir, uv) - sqrt(9.81 * k + 7.3e-5 * k * k * k) * t + bend + 6.28 * hash12(vec2(float(i), 9.1));
         float share  = 2.0 * variance / float(WAVES);  // amplitude squared of this wave's slope
         float pixel  = k * (abs(dot(dir, dx)) + abs(dot(dir, dy)));
-        float seen   = exp(-0.30 * pixel * pixel);
+        float seen   = exp(-0.70 * pixel * pixel);
         slope += dir * (sqrt(share) * seen * cos(phase));
         unseen += 0.5 * share * (1.0 - seen * seen);
         length *= 0.735;
