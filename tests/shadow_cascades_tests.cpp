@@ -1,5 +1,6 @@
 #include "StarshipSimulator/core/gpu_abi/shadow_cascades.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -12,6 +13,7 @@
 #include "StarshipSimulator/core/SplitMix64.h"
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
+#include "StarshipSimulator/core/habitat/weather.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/scenario/scenario.h"
 #include "StarshipSimulator/core/utf8_path.h"
@@ -75,6 +77,50 @@ TEST_P(ShadowCascades, TheLightMovesInStepsTooSmallToSee)
     };
     EXPECT_LT(std::acos(std::min(glm::dot(toward(*light), toward(*next)), 1.0)),
               degreesToRadians(0.1));
+}
+
+TEST_P(ShadowCascades, TheHillsAreShadedAgainBeforeTheLightHasTurnedTooFar)
+{
+    // What says when: no place on the floor may see the light turn by more, or by much less.
+    const Stand stand   = standIn(GetParam());
+    const auto  lightAt = [&](double angle) {
+        return gpu::makeHabitatUniforms(stand.geometry, angle, {}, Weather{}, {});
+    };
+    const auto towardIt = [](const gpu::HabitatUniforms& light, const Vec3d& p, std::size_t i) {
+        const Vec3d beam(light.beams.at(i));
+        if (light.light.x > 1.5F)  // from the hub: how much up, and how much along the axis
+        {
+            return (HabitatGeometry::localUp(p) * beam.x) + Vec3d(0.0, 0.0, beam.z);
+        }
+        return light.light.x > 0.5F ? glm::normalize(beam - p) : beam;
+    };
+    const gpu::HabitatUniforms before = lightAt(kNoon);
+    EXPECT_EQ(gpu::beamsTurned(before, before), 0.0);
+    gpu::HabitatUniforms after = lightAt(kNoon + degreesToRadians(0.5));
+    if (after.light.x == 1.0F)
+    {
+        // A sun mirrored at the end of the axis keeps its place all day: move it by hand.
+        after.beams.front() += Vec4f(3.0F, 0.0F, 12.0F, 0.0F);
+    }
+    const double most = gpu::beamsTurned(before, after);
+    double       seen = 0.0;
+    for (int k = 0; k <= 20; ++k)
+    {
+        const double z =
+            std::lerp(stand.geometry.floorZMin(), stand.geometry.floorZMax(), k / 20.0);
+        const Vec3d p = stand.geometry.surfacePoint(z, 0.3 * k);
+        for (std::size_t i = 0; i < before.beams.size(); ++i)
+        {
+            if (before.beams.at(i).w > 0.0F)
+            {
+                seen = std::max(seen, glm::distance(towardIt(before, p, i), towardIt(after, p, i)));
+            }
+        }
+    }
+    EXPECT_GT(seen, 0.0);
+    EXPECT_GE(most, seen * 0.999);
+    EXPECT_LE(most, seen * 4.0);
+    EXPECT_TRUE(std::isinf(gpu::beamsTurned(gpu::HabitatUniforms{}, after)));
 }
 
 TEST_P(ShadowCascades, WalkingLeavesEveryTexelWhereItWas)

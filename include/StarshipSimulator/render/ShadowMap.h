@@ -44,7 +44,7 @@ public:
                                            std::uint32_t         layer) const;
 
     /// Starts drawing a quarter of kSparingLayer, hillReachAcross() texels square: how far hills
-    /// may be in the way of the beam that casts (quarter 0) or of the other sun (1). The rest of
+    /// may be in the way of the beam that casts, or of each of two suns (0 and 1). The rest of
     /// the layer keeps what it holds.
     [[nodiscard]] SDL_GPURenderPass* beginHillReach(SDL_GPUCommandBuffer* commands,
                                                     std::uint32_t         quarter) const;

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <optional>
 
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
@@ -61,6 +62,32 @@ double planeScaleAt(const ShadowLight& light, const Vec3d& p)
 }
 
 }  // namespace
+
+double beamsTurned(const HabitatUniforms& from, const HabitatUniforms& to)
+{
+    constexpr double kOtherwise = std::numeric_limits<double>::infinity();
+    if (from.light.x != to.light.x || from.light.y != to.light.y || from.strips.y != to.strips.y)
+    {
+        return kOtherwise;
+    }
+    const bool points = to.light.x > 0.5F && to.light.x < 1.5F;
+    double     most   = 0.0;
+    for (std::size_t i = 0; i < to.beams.size(); ++i)
+    {
+        const Vec3d  before(from.beams.at(i));
+        const Vec3d  now(to.beams.at(i));
+        const double moved = glm::distance(before, now);
+        // A point off the ends of the axis has turned the most for whoever is nearest to it.
+        const double ends = std::max(std::abs(to.shape.y), std::abs(to.shape.z));
+        const double off  = std::min(glm::length(before), glm::length(now)) - ends;
+        const bool   lit  = from.beams.at(i).w > 0.0F || to.beams.at(i).w > 0.0F;
+        if (lit && moved > 0.0)
+        {
+            most = std::max(most, !points ? moved : off > 0.0 ? moved / off : kOtherwise);
+        }
+    }
+    return most;
+}
 
 std::optional<ShadowLight> shadowLight(const HabitatGeometry& geometry, double openingAngle,
                                        const Vec3d& p)
