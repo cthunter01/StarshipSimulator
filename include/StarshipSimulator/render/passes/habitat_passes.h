@@ -10,7 +10,6 @@
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/star_field.h"
 #include "StarshipSimulator/core/procgen/transit.h"
-#include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/render/GpuBirds.h"
 #include "StarshipSimulator/render/GpuHandle.h"
 #include "StarshipSimulator/render/GpuLandscape.h"
@@ -47,8 +46,6 @@ struct HabitatFrame
     // For the water: the wind that ripples it, and the trains it mirrors.
     double                windMS = 4.0;
     std::span<const Tram> trams;
-    // How much work to put in; the shaders have it as frame.time.z.
-    QualityLevel quality = QualityLevel::STANDARD;
 };
 
 struct DrawStats

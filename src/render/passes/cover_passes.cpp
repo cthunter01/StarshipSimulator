@@ -13,6 +13,7 @@
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/cover_meshes.h"
 #include "StarshipSimulator/core/procgen/ground_cover.h"
+#include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/render/GpuGroundCover.h"
 #include "StarshipSimulator/render/GpuLandscape.h"
 #include "StarshipSimulator/render/GpuSettlements.h"
@@ -59,7 +60,7 @@ void drawSlot(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, const Gpu
 {
     const gpu::CoverDrawUniforms uniforms{
         .what = Vec4f(Vec4d(static_cast<std::uint32_t>(kind), variant, bladeSegments(detail),
-                            coverRecipe(kind).reachM))};
+                            coverRecipe(kind, cover.settings().level).reachM))};
     SDL_PushGPUVertexUniformData(commands, 2, &uniforms, sizeof(uniforms));
     SDL_DrawGPUIndexedPrimitivesIndirect(
         pass, cover.arguments(),
@@ -169,21 +170,22 @@ void CoverPass::place(SDL_GPUCommandBuffer* commands, const GpuGroundCover& cove
     SDL_BindGPUComputeStorageBuffers(pass, 0, buffers.data(), static_cast<Uint32>(buffers.size()));
     for (const CoverBatch& batch : cover.batches())
     {
-        const CoverRecipe&       recipe = coverRecipe(batch.kind);
+        const QualityLevel       level  = cover.settings().level;
+        const CoverRecipe&       recipe = coverRecipe(batch.kind, level);
         const CoverTiling&       tiling = cover.cover().tiling(recipe.coarse);
         const std::uint32_t      count  = batch.instancesPerTile * batch.tileCount;
         const gpu::CoverUniforms uniforms{
             .tile =
                 Vec4f(Vec4d(tiling.roundM, tiling.alongM, batch.instancesPerTile, batch.firstTile)),
-            .thin = Vec4f(Vec4d(cover.cover().fullTile(batch.kind), recipe.fullOutToM,
+            .thin = Vec4f(Vec4d(cover.cover().fullTile(batch.kind, level), recipe.fullOutToM,
                                 recipe.thinPower, recipe.reachM)),
             .kind = Vec4f(Vec4d(static_cast<std::uint32_t>(batch.kind), recipe.variants,
                                 std::min(cover.settings().density, 1.0),
                                 cover.cover().hasShorePath() ? 1.0 : 0.0)),
             .mesh =
                 // A level that is never drawn begins out of reach.
-            Vec4f(Vec4d(coverDetails(batch.kind) > 1 ? recipe.detailEndM[0] : kNever,
-                        coverDetails(batch.kind) > 2 ? recipe.detailEndM[1] : kNever,
+            Vec4f(Vec4d(coverDetails(batch.kind, level) > 1 ? recipe.detailEndM[0] : kNever,
+                        coverDetails(batch.kind, level) > 2 ? recipe.detailEndM[1] : kNever,
                         GpuGroundCover::drawSlot(batch.kind, 0, 0),
                         hasContact(batch.kind) ? GpuGroundCover::contactSlot(batch.kind) : 0U)),
             .wind = Vec4f(Vec4d(kWindWay.x, kWindWay.y, cover.settings().windMS, count))};
@@ -222,7 +224,8 @@ DrawStats CoverPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
         }
         for (std::uint32_t variant = 0; variant < coverRecipe(kind).variants; ++variant)
         {
-            for (std::uint32_t detail = 0; detail < coverDetails(kind); ++detail)
+            for (std::uint32_t detail = 0; detail < coverDetails(kind, cover.settings().level);
+                 ++detail)
             {
                 drawSlot(commands, pass, cover, GpuGroundCover::drawSlot(kind, variant, detail),
                          kind, variant, detail);

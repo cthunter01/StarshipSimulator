@@ -11,6 +11,7 @@
 #include "StarshipSimulator/core/Frustum.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/ground_cover.h"
+#include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/render/DynamicBuffer.h"
 #include "StarshipSimulator/render/GpuHandle.h"
 
@@ -23,7 +24,7 @@ namespace StarshipSimulator
 class GpuGroundCover
 {
 public:
-    static constexpr std::uint32_t kDetails       = 3;  // of each mesh, 0 the finest
+    static constexpr std::uint32_t kDetails       = kCoverDetails;
     static constexpr std::uint32_t kMostVariants  = 6;
     static constexpr std::size_t   kInstanceBytes = 80;  // CoverInstance in cover_instance.glsl
 
@@ -60,6 +61,11 @@ public:
     [[nodiscard]] SDL_GPUBuffer* indices() const { return indices_.get(); }
 
 private:
+    /// Makes room in the instances and lists for all that a level of detail may draw.
+    void makeRoom(QualityLevel level);
+
+    SDL_GPUDevice* device_ = nullptr;
+    CoverRoom      room_;
     GroundCover    cover_;
     CoverSettings  settings_;
     CoverSelection selection_;

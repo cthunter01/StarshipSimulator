@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -13,6 +14,7 @@
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
+#include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/TerrainLod.h"
 #include "StarshipSimulator/core/procgen/ground_cover.h"
@@ -20,6 +22,9 @@
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/tree_models.h"
 #include "StarshipSimulator/core/procgen/trees.h"
+#include "StarshipSimulator/core/quality_level.h"
+#include "StarshipSimulator/core/scenario/scenario.h"
+#include "StarshipSimulator/core/utf8_path.h"
 
 namespace
 {
@@ -535,10 +540,11 @@ TEST(Trees, TheirFeetAreMarkedInTheLandCover)
 
 TEST(GroundCover, DrawsNoMoreDetailLevelsThanItsReachNeeds)
 {
-    for (std::size_t k = 0; k < kCoverKindCount; ++k)
+    for (std::size_t k = 0; k < kCoverKindCount * kQualityLevels.size(); ++k)
     {
-        const auto          kind    = static_cast<CoverKind>(k);
-        const std::uint32_t details = coverDetails(kind);
+        const auto          kind    = static_cast<CoverKind>(k % kCoverKindCount);
+        const QualityLevel  level   = kQualityLevels.at(k / kCoverKindCount);
+        const std::uint32_t details = coverDetails(kind, level);
         ASSERT_GE(details, 1U);
         ASSERT_LE(details, 3U);
         if (isStone(kind))
@@ -546,7 +552,7 @@ TEST(GroundCover, DrawsNoMoreDetailLevelsThanItsReachNeeds)
             EXPECT_EQ(details, 3U);  // how near their meshes change depends on their size
             continue;
         }
-        const CoverRecipe& recipe = coverRecipe(kind);
+        const CoverRecipe& recipe = coverRecipe(kind, level);
         // The last level drawn begins within the reach, and the next one would begin beyond it.
         if (details > 1)
         {
@@ -556,6 +562,93 @@ TEST(GroundCover, DrawsNoMoreDetailLevelsThanItsReachNeeds)
         {
             EXPECT_GE(recipe.detailEndM.at(details - 1), recipe.reachM);
         }
+    }
+}
+
+TEST(GroundCover, TheLevelOfDetailOnlyAddsToWhatStandsAtOnesFeet)
+{
+    for (std::size_t k = 0; k < kCoverKindCount; ++k)
+    {
+        const auto         kind     = static_cast<CoverKind>(k);
+        const CoverRecipe& lighter  = coverRecipe(kind, QualityLevel::LIGHTER);
+        const CoverRecipe& standard = coverRecipe(kind);
+        const CoverRecipe& high     = coverRecipe(kind, QualityLevel::HIGH);
+        // The same tiles and meshes, or everything would stand somewhere else at another level.
+        EXPECT_EQ(lighter.coarse, standard.coarse);
+        EXPECT_EQ(high.coarse, standard.coarse);
+        EXPECT_EQ(lighter.variants, standard.variants);
+        EXPECT_EQ(high.variants, standard.variants);
+        EXPECT_LE(lighter.perM2, standard.perM2);
+        EXPECT_GE(high.perM2, standard.perM2);
+        // Never fewer of them at the finer level, at any distance.
+        for (const double away : {1.0, 6.0, 15.0, 40.0, 74.0, 150.0})
+        {
+            const auto dense = [&](const CoverRecipe& recipe) {
+                return away >= recipe.reachM
+                           ? 0.0
+                           : recipe.perM2 * std::pow(std::min(recipe.fullOutToM / away, 1.0),
+                                                     recipe.thinPower);
+            };
+            EXPECT_LE(dense(lighter), dense(standard)) << k << " at " << away;
+            EXPECT_LE(dense(standard), dense(high)) << k << " at " << away;
+        }
+    }
+}
+
+TEST(GroundCover, ThereIsRoomForAllOfItAtEveryLevel)
+{
+    // Whatever there is no room for is left out, and as one turns round it would come and go.
+    const Scenario scenario =
+        loadScenario(pathFromUtf8(STARSHIPSIMULATOR_DATA_DIR) / "presets" / "kalpana_one.toml")
+            .value();
+    const auto  geometry = std::make_shared<const HabitatGeometry>(scenario.habitat);
+    const auto  terrain  = std::make_shared<const TerrainGrid>(sampleTerrain(*geometry, 2.0));
+    GroundCover cover(geometry, terrain, {});
+    // At most so many instances looked at, by level: what does not like its place is not placed.
+    std::array<std::uint64_t, kQualityLevels.size()> most{};
+    for (const QualityLevel level : kQualityLevels)
+    {
+        const CoverRoom room = coverRoom(level);
+        CoverSelection  picked;
+        for (const Bookmark& mark : scenario.bookmarks)
+        {
+            const LandBand&   band  = geometry->band(mark.band.value_or(0));
+            const SurfaceSpot spot  = band.toSurface(Vec2d(mark.acrossM, mark.alongM));
+            const Vec3d       foot  = geometry->surfacePoint(spot.z, spot.theta);
+            const Vec3d       up    = HabitatGeometry::localUp(foot);
+            const Vec3d       ahead = band.alongDirection(spot.theta);
+            for (int k = 0; k < 8; ++k)
+            {
+                const Vec3d way = glm::angleAxis(k * kPi / 4.0, up) * ahead;
+                Camera      camera;
+                camera.position    = foot + (up * 1.7);
+                camera.orientation = glm::quat_cast(
+                    glm::transpose(Mat3d(glm::lookAt(Vec3d(0.0), way - (up * 0.15), up))));
+                camera.verticalFovRadians = glm::radians(75.0);
+                cover.select(camera.position, Frustum(cameraRelativeViewProjection(camera, 1.8)),
+                             CoverSettings{.level = level}, picked);
+                std::uint64_t placed = 0;
+                std::uint64_t listed = 0;
+                for (const CoverBatch& batch : picked.batches)
+                {
+                    placed += std::uint64_t{batch.tileCount} * batch.instancesPerTile;
+                    listed += coverListed(batch);
+                }
+                std::uint64_t& known = most.at(static_cast<std::size_t>(level));
+                known                = std::max(known, placed);
+                EXPECT_LT(listed, room.listed) << mark.name << ", turned " << k;
+                EXPECT_LT(picked.tiles.size(), 32768U);
+            }
+        }
+    }
+    // About a fifth of those looked at on a shore at the standard level are placed, 80000 of them.
+    // A level that looks at more of them has as much more room, with half of it to spare.
+    constexpr double kPlacedShare = 0.2;
+    for (const QualityLevel level : kQualityLevels)
+    {
+        const auto looked = static_cast<double>(most.at(static_cast<std::size_t>(level)));
+        EXPECT_GT(looked, 1.0e5);
+        EXPECT_LT(looked * kPlacedShare, 0.5 * coverRoom(level).placed);
     }
 }
 

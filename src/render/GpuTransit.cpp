@@ -22,6 +22,7 @@
 #include "StarshipSimulator/core/procgen/track_details.h"
 #include "StarshipSimulator/core/procgen/train_mesh.h"
 #include "StarshipSimulator/core/procgen/transit.h"
+#include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/render/texture.h"
 #include "StarshipSimulator/render/upload.h"
 
@@ -34,17 +35,11 @@ namespace
 constexpr std::uint32_t kMaxTransitInstances = 6144;
 constexpr std::uint32_t kMaxShades           = 9;     // the first of them only counts the others
 constexpr double        kShadeReachM         = 90.0;  // from the camera
-// A sleeper's true shape, what holds the rails on it, and the loose stones round it: the vertex
-// shader has let each sink out of sight by its distance (SINK_* in transit.vert).
-constexpr double kSleeperShapeM = 45.0;
-constexpr double kFasteningsM   = 24.0;
-constexpr double kLooseStonesM  = 15.0;
 constexpr double kSleeperShadeM = 60.0;   // farther off their shadows are thinner than a pixel
 constexpr double kShadowReachM  = 340.0;  // as far as the shadow map goes
 constexpr double kTramRangeM    = 2540.0;
 constexpr double kFarCarM       = 900.0;  // a train car is one box from here on
 constexpr double kBogiesM       = 700.0;
-constexpr double kTrueBogiesM   = 75.0;  // with their springs, brakes and hoses
 
 // Bits of a train car's tint; must match shaders/include/railway.glsl.
 constexpr std::uint32_t kWhiteLamps = 4;
@@ -156,6 +151,7 @@ GpuTransit::GpuTransit(SDL_GPUDevice* device, const std::vector<TrackChunk>& tra
         chunk.farM     = piece.farM;
         chunk.wires    = piece.wires;
         chunk.scatter  = piece.scatter;
+        chunk.repeats  = piece.repeats;
         chunk.sleepers = piece.sleepers;
         chunks_.push_back(std::move(chunk));
     }
@@ -199,8 +195,9 @@ void GpuTransit::draw(std::vector<TransitDraw>& into, const Chunk& mesh, std::ui
 }
 
 void GpuTransit::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frustum& frustum,
-                         std::span<const Tram> trams, double range)
+                         std::span<const Tram> trams, double range, QualityLevel quality)
 {
+    reach_ = trackReach(quality);
     staging_.clear();
     draws_.clear();
     shadowDraws_.clear();
@@ -213,11 +210,7 @@ void GpuTransit::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frust
         }
         const Vec3d  relative = chunk.centre - camera;
         const double distance = glm::length(relative);
-        // A chunk that is the only one of its stretch is drawn as long as any of it is in range;
-        // levels of detail take over from one another at their common middle.
-        const bool alone = chunk.nearM <= 0.0;
-        if (distance < chunk.nearM ||
-            distance > std::min(range, chunk.farM) + (alone && !chunk.wires ? chunk.radius : 0.0))
+        if (!trackShows(chunk.nearM, chunk.farM, chunk.radius, chunk.wires, distance, range))
         {
             continue;
         }
@@ -238,11 +231,12 @@ void GpuTransit::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frust
         {
             draw(shadowDraws_, chunk, first);
         }
-        staging_.push_back({.position = Vec3f(chunk.origin - camera),
-                            .tint     = chunk.wires ? static_cast<std::uint32_t>(chunk.farM) : 0U});
+        staging_.push_back(
+            {.position = Vec3f(chunk.origin - camera),
+             .tint     = chunk.wires ? static_cast<std::uint32_t>(chunk.farM) : chunk.repeats});
     }
 
-    addSleepers(camera, frustum);
+    addSleepers(camera, frustum, range);
 
     // The trams, then a torus's lifts: one instanced draw of each car's mesh.
     for (const CarKind kind : {CarKind::TRAM, CarKind::LIFT})
@@ -295,7 +289,7 @@ void GpuTransit::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frust
     shades_.upload(copy, std::as_bytes(std::span(nearCars_)));
 }
 
-void GpuTransit::addSleepers(const Vec3d& camera, const Frustum& frustum)
+void GpuTransit::addSleepers(const Vec3d& camera, const Frustum& frustum, double range)
 {
     constexpr double kReach = 2.6;  // of one sleeper's worth of track, stones and all
     // Every sleeper near the camera, sorted by what is drawn of it: whatever is on the list of a
@@ -303,8 +297,9 @@ void GpuTransit::addSleepers(const Vec3d& camera, const Frustum& frustum)
     nearSleepers_.clear();
     for (const Chunk& chunk : chunks_)
     {
-        const double away = glm::distance(chunk.centre, camera);
-        if (chunk.sleepers.empty() || away > chunk.farM)
+        if (chunk.sleepers.empty() ||
+            !trackShows(chunk.nearM, chunk.farM, chunk.radius, chunk.wires,
+                        glm::distance(chunk.centre, camera), range))
         {
             continue;
         }
@@ -326,8 +321,9 @@ void GpuTransit::addSleepers(const Vec3d& camera, const Frustum& frustum)
             }
         }
     }
+    // `shownTo`: how far off the last of them is seen (m), for those that sink before they go.
     const auto list = [&](std::vector<TransitDraw>& into, const Chunk& mesh, bool turned,
-                          const auto& wanted) {
+                          double shownTo, const auto& wanted) {
         const auto first = static_cast<std::uint32_t>(staging_.size());
         for (const NearSleeper& one : nearSleepers_)
         {
@@ -335,6 +331,7 @@ void GpuTransit::addSleepers(const Vec3d& camera, const Frustum& frustum)
             {
                 const bool about = turned && ((one.instance.tint >> 8U) & 1U) != 0U;
                 staging_.push_back(about ? turnedAbout(one.instance) : one.instance);
+                staging_.back().tint |= static_cast<std::uint32_t>(shownTo);
             }
         }
         const auto count = static_cast<std::uint32_t>(staging_.size()) - first;
@@ -343,27 +340,29 @@ void GpuTransit::addSleepers(const Vec3d& camera, const Frustum& frustum)
             draw(into, mesh, first, count);
         }
     };
-    list(draws_, sleeper_, false,
-         [](const NearSleeper& one) { return one.inView && one.distance < kSleeperShapeM; });
-    list(draws_, farSleeper_, false,
-         [](const NearSleeper& one) { return one.inView && one.distance >= kSleeperShapeM; });
-    list(draws_, fastenings_, false,
-         [](const NearSleeper& one) { return one.inView && one.distance < kFasteningsM; });
-    list(draws_, railJoint_, false, [](const NearSleeper& one) {
-        return one.inView && one.distance < kFasteningsM && (one.lies & TrackSpot::JOINT) != 0U;
+    list(draws_, sleeper_, false, 0.0,
+         [&](const NearSleeper& one) { return one.inView && one.distance < reach_.sleeperShapeM; });
+    list(draws_, farSleeper_, false, 0.0, [&](const NearSleeper& one) {
+        return one.inView && one.distance >= reach_.sleeperShapeM;
+    });
+    list(draws_, fastenings_, false, reach_.fasteningsM,
+         [&](const NearSleeper& one) { return one.inView && one.distance < reach_.fasteningsM; });
+    list(draws_, railJoint_, false, reach_.fasteningsM, [&](const NearSleeper& one) {
+        return one.inView && one.distance < reach_.fasteningsM &&
+               (one.lies & TrackSpot::JOINT) != 0U;
     });
     for (std::uint32_t variant = 0; variant < cribStones_.size(); ++variant)
     {
         const auto mine = [&](const NearSleeper& one, std::uint32_t what) {
-            return one.inView && one.distance < kLooseStonesM && (one.lies & what) != 0U &&
+            return one.inView && one.distance < reach_.looseStonesM && (one.lies & what) != 0U &&
                    (one.instance.tint >> 9U) % cribStones_.size() == variant;
         };
-        list(draws_, cribStones_[variant], true,
+        list(draws_, cribStones_[variant], true, reach_.looseStonesM,
              [&](const NearSleeper& one) { return mine(one, TrackSpot::STONES); });
-        list(draws_, shoulderStones_[variant], true,
+        list(draws_, shoulderStones_[variant], true, reach_.looseStonesM,
              [&](const NearSleeper& one) { return mine(one, TrackSpot::SHOULDERS); });
     }
-    list(shadowDraws_, farSleeper_, false,
+    list(shadowDraws_, farSleeper_, false, 0.0,
          [](const NearSleeper& one) { return one.distance < kSleeperShadeM; });
 }
 
@@ -415,7 +414,7 @@ void GpuTransit::addTrainCar(const Tram& car, const Vec3d& camera, const Frustum
     }
     if (inView)
     {
-        draw(draws_, distance < kTrueBogiesM ? bogie_ : farBogie_, bogies, 2);
+        draw(draws_, distance < reach_.trueBogiesM ? bogie_ : farBogie_, bogies, 2);
     }
     if (shades)
     {

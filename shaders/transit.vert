@@ -40,15 +40,16 @@ void main()
         float pixel = 2.0 * distance / (scale * frame.viewport.y);
         local.xy *= max(1.0, 1.15 * pixel / 2.7);
     }
-    // Loose stones and the clips on the sleepers sink into what they lie on before they are left out
-    // (kLooseStonesM, kFasteningsM in GpuTransit.cpp), so none of them pops.
+    // Loose stones and the clips on the sleepers sink into what they lie on before they are left out,
+    // so none of them pops. How far off that is they are told (StarshipSimulator::TrackReach).
+    float shownTo = float(inTint & 255u);
     if (inMaterial == LOOSE_STONE)
     {
-        local.y -= 0.055 * smoothstep(9.0, 15.0, distance);
+        local.y -= 0.055 * smoothstep(0.60 * shownTo, shownTo, distance);
     }
     else if (inMaterial == FASTENING)
     {
-        local.y -= 0.050 * smoothstep(17.0, 24.0, distance);
+        local.y -= 0.050 * smoothstep(0.71 * shownTo, shownTo, distance);
     }
     vec3 relative     = inOffset + rotate(inRotation, local);
     outNormal         = rotate(inRotation, inNormal);

@@ -393,8 +393,7 @@ void Renderer::drawScene(SDL_GPUCommandBuffer* commands, const SceneView& view, 
                                            .solid          = targets_.solid(),
                                            .solidSampler   = passes_->solidSampler.get(),
                                            .windMS         = view.coverTuning.windMS,
-                                           .trams          = view.trams,
-                                           .quality        = view.quality.level};
+                                           .trams          = view.trams};
     if (view.landscape != nullptr && view.cover != nullptr)
     {
         passes_->cover.place(commands, *view.cover, *view.landscape,
@@ -589,7 +588,9 @@ void Renderer::uploadPerFrameData(SDL_GPUCommandBuffer* commands, const SceneVie
         view.landscape->prepare(copy, view.camera.position, frustum);
         if (view.cover != nullptr)
         {
-            view.cover->prepare(copy, view.camera.position, frustum, view.coverTuning);
+            CoverSettings tuning = view.coverTuning;
+            tuning.level         = view.quality.level;
+            view.cover->prepare(copy, view.camera.position, frustum, tuning);
         }
     }
     if (view.trees != nullptr)
@@ -611,7 +612,8 @@ void Renderer::uploadPerFrameData(SDL_GPUCommandBuffer* commands, const SceneVie
     }
     if (view.transit != nullptr)
     {
-        view.transit->prepare(copy, view.camera.position, frustum, view.trams, kTransitRange);
+        view.transit->prepare(copy, view.camera.position, frustum, view.trams, kTransitRange,
+                              view.quality.level);
     }
     SDL_EndGPUCopyPass(copy);
 }

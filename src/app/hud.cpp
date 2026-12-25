@@ -379,6 +379,18 @@ void drawSkyObjects(const SkyModel& sky, HudActions& actions)
     ui::textMuted(sky.loading ? "Loading the star catalog and sky maps..." : sky.status);
 }
 
+/// What a level of detail does, for whoever points at it.
+void explainQuality(QualityLevel level)
+{
+    if (ImGui::BeginItemTooltip())
+    {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0F);
+        ImGui::TextUnformatted(std::string(qualityLevelMeaning(level)).c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+}
+
 /// How much work goes into the picture: one of the named levels.
 void drawQuality(HudSettings& settings)
 {
@@ -391,8 +403,13 @@ void drawQuality(HudSettings& settings)
             {
                 settings.lightQuality = LightQuality::forLevel(level);
             }
+            explainQuality(level);
         }
         ImGui::EndCombo();
+    }
+    else
+    {
+        explainQuality(now);
     }
 }
 

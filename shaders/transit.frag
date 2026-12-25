@@ -114,13 +114,16 @@ vec3 railwayLight(vec3 p, vec3 n)
         // A tighter glint means a truer mirror.
         float soft = 2.2 / sqrt(s.round_) - 0.07;
         // Near glass mirrors the hills and trees close by; paint and rails only what is far, blurred,
-        // and that only where they mirror enough of it to be seen.
+        // and that only where they mirror enough of it to be seen. The lighter picture looks for
+        // nothing near, and paint makes do with a glimmer.
         bool  glass  = s.round_ > 4000.0;
         float mirror = glass ? 1.0 : step(120.0, s.round_) * smoothstep(0.045, 0.080, fresnel);
+        mirror       = lighterDetail() && !glass ? 0.0 : mirror;
+        float near   = highDetail() ? 140.0 : (lighterDetail() ? 0.0 : 60.0);  // m
         vec3  seen   = mirror < 1.0 ? glimmer(p, r, max(soft, 0.0)) : vec3(0.0);
         if (mirror > 0.0)
         {
-            seen = mix(seen, surroundings(p, r, max(soft, 0.0), glass && length(inCameraRelative) < 60.0), mirror);
+            seen = mix(seen, surroundings(p, r, max(soft, 0.0), glass && length(inCameraRelative) < near), mirror);
         }
         colour += seen * (fresnel * s.gloss);
         vec3 direct = max(light - (around * s.open), vec3(0.0));

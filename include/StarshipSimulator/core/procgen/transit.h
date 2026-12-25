@@ -214,8 +214,18 @@ struct TrackChunk
     double  farM    = 2500.0;
     bool    wires   = false;  // drawn by the wire pass, and throws no shadow
     bool    scatter = false;  // stones lying about on the ground: a strip that throws no shadow
+    // How many whole kTrackRepeatM (track_details.h) have been taken off the way along the line
+    // that its uv holds: ten kilometres out a float has not the digits left for a stone.
+    std::uint32_t          repeats = 0;
     std::vector<TrackSpot> sleepers;  // drawn apart from the mesh, a mesh for all of them
 };
+
+/// Whether a chunk is drawn from `awayM` to its middle, with nothing drawn beyond `rangeM`. One
+/// that is the only one of its stretch is there as long as any of it is in range; levels of detail
+/// take over from one another at their common middle. Whatever stands on a chunk goes by this too,
+/// or there would be stretches of it without.
+[[nodiscard]] bool trackShows(double nearM, double farM, double radius, bool wires, double awayM,
+                              double rangeM);
 
 [[nodiscard]] std::vector<TrackChunk> buildTrackMeshes(const std::vector<TramLine>& lines);
 

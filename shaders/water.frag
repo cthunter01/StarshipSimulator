@@ -92,7 +92,10 @@ vec4 reflectedInView(vec3 from, vec3 dir, float smear, vec3 up)
 {
     float t    = 0.35 + 0.004 * length(from);
     float last = 0.0;
-    for (int i = 0; i < 34; ++i)
+    // Out to the same distance in fewer, longer steps, or in shorter ones that slip past less.
+    int   steps  = highDetail() ? 62 : (lighterDetail() ? 20 : 34);
+    float longer = highDetail() ? 1.14 : (lighterDetail() ? 1.50 : 1.27);
+    for (int i = 0; i < steps; ++i)
     {
         vec3 q    = from + dir * t;
         vec4 clip = frame.viewProjection * vec4(q, 1.0);
@@ -137,7 +140,7 @@ vec4 reflectedInView(vec3 from, vec3 dir, float smear, vec3 up)
             {
                 // Passed behind something thin or near: what lies beyond is hidden from us.
                 last = t;
-                t *= 1.27;
+                t *= longer;
                 continue;
             }
             // The waves smear the picture up and down, far more than sideways.
@@ -159,7 +162,7 @@ vec4 reflectedInView(vec3 from, vec3 dir, float smear, vec3 up)
             return vec4(sum / max(weight, 1e-3), margin.x * margin.y * trust);
         }
         last = t;
-        t *= 1.27;
+        t *= longer;
     }
     return vec4(0.0);
 }
@@ -229,9 +232,17 @@ void main()
         // nearer over the farther.
         vec3  way    = normalize(r + up * rough);
         float blur   = 0.012 + 1.2 * rough;
-        float landAt;
+        float landAt = 1e6;
         float bridgeAt;
-        vec4  land   = landMet(heightMap, profileMap, coverMap, shoreMap, arcMap, cloudMap, p, way, blur, landAt);
+        // Looked down on, water mirrors so little that the bank in it is hardly missed: the lighter
+        // picture looks for the bank only where there is some of it to see.
+        float worth  = lighterDetail() ? smoothstep(0.04, 0.09, fresnel) : 1.0;
+        vec4  land   = vec4(0.0);
+        if (worth > 0.0)
+        {
+            land = landMet(heightMap, profileMap, coverMap, shoreMap, arcMap, cloudMap, p, way, blur, landAt);
+            land.a *= worth;
+        }
         vec4  bridge = viaductMet(viaductMap, cloudMap, landscape.mode.z, landscape.mode.w, p, way, blur, bridgeAt);
         vec3  beyond = vec3(0.0);
         if ((1.0 - land.a) * (1.0 - bridge.a) > 0.004)

@@ -16,3 +16,8 @@ layout(std140, set = UNIFORM_SET, binding = 0) uniform Frame
                                  // z: how much detail to draw: 0 lighter, 1 standard, 2 high
 }
 frame;
+
+// Whether to leave out what is least missed, or to take more trouble than usual: neither of them is
+// the standard. Whatever comes or goes with distance has to agree with the CPU's lists.
+bool lighterDetail() { return frame.time.z < 0.5; }
+bool highDetail() { return frame.time.z > 1.5; }

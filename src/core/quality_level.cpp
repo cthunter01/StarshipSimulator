@@ -41,9 +41,27 @@ std::string_view qualityLevelName(QualityLevel level)
         case QualityLevel::STANDARD:
             return "Standard";
         case QualityLevel::HIGH:
-            return "High detail";
+            return "High detail, for a fast desktop";
     }
     return "Standard";
+}
+
+std::string_view qualityLevelMeaning(QualityLevel level)
+{
+    switch (level)
+    {
+        case QualityLevel::LIGHTER:
+            return "Under half the pixels, enlarged to the window. Coarser shadows and none in "
+                   "corners, thinner grass far out, simpler reflections, loose stones and rail "
+                   "clips only close by.";
+        case QualityLevel::STANDARD:
+            return "Everything as it is meant to look.";
+        case QualityLevel::HIGH:
+            return "Finer shadows, also in corners. More grass, and grass, flowers and pebbles "
+                   "farther off; the track's stones and clips and the trains' bogies twice as far; "
+                   "finer reflections. Better pictures, much slower.";
+    }
+    return "";
 }
 
 }  // namespace StarshipSimulator
