@@ -255,7 +255,7 @@ void main()
             continue;
         }
         vec3  towardSun = beamDirection(p, i);
-        float shade     = terrainShadow(heightMap, profileMap, arcMap, p, towardSun, 0.5 + 0.004 * distance) *
+        float shade     = terrainShadow(heightMap, profileMap, arcMap, p, towardSun, 0.5 + 0.004 * distance, hillReach(p, i)) *
                       treeShadow(inCameraRelative, level, i) * cloudShade(cloudMap, p, towardSun);
         beam *= shade;
         direct += beam;

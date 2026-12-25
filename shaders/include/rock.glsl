@@ -63,6 +63,10 @@ RockBlock rockBlock(vec3 q, float run, float size, float soft)
 // rise over run, less what the floor itself leans.
 float rockBare(float slope, vec3 p)
 {
+    if (slope < 0.55)
+    {
+        return 0.0;  // no patch reaches so far down
+    }
     float patches = 0.62 * (valueNoise3(p / 7.0) - 0.5) + 0.34 * (valueNoise3(p / 2.3) - 0.5);
     return smoothstep(0.84, 0.97, slope + patches * smoothstep(0.35, 0.8, slope));
 }

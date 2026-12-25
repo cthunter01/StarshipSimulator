@@ -7,10 +7,16 @@
 //   crownShadow(cameraRelative, normal, beam)  the same for the crowns of trees
 //   hillShade(cameraRelative, beam)            the hills themselves, for what is not the ground
 //                                              (the ground marches for its own: terrainShadow)
+//   hillReach(position, beam)                  how far (m) that march need go
 // All say how much of the beam gets past, 1 = all of it.
 
 const int SHADOW_CASCADES = 4;
 const int HILL_LAYER      = 4;  // after the cascades: how high the hills' shade reaches
+// And then what spares work: over the top of this layer, the nearest depth in every block of a
+// cascade's texels, in a tile for each cascade, and beside those the farthest (shadow_bounds.frag).
+// In a quarter of it below: how far off a hill can be in the light's way (hill_reach.frag).
+const int SPARING_LAYER = 5;
+const int SHADOW_BLOCK  = 8;  // texels along each side of a block
 
 layout(std140, set = UNIFORM_SET, binding = SHADOW_UNIFORM) uniform Shadow
 {
@@ -70,6 +76,19 @@ vec2 cascadeUv(int cascade, vec2 plane)
     return vec2(plane.x, -plane.y) * c.x + c.yz;
 }
 
+// The nearest (x) and the farthest (y) depth among a cascade's texels within three of a place on it
+// (in texels), and some way beyond.
+vec2 depthBounds(int cascade, vec2 at, float size)
+{
+    float across = size / float(SHADOW_BLOCK);
+    vec2  block  = clamp(at / float(SHADOW_BLOCK), vec2(1.0), vec2(across - 1.0));
+    vec2  from   = block + vec2(float(cascade) * across, 0.0);
+    vec4  near   = textureGather(shadowMap, vec3(from / size, float(SPARING_LAYER)), 0);
+    from.x += float(SHADOW_CASCADES) * across;
+    vec4  far    = textureGather(shadowMap, vec3(from / size, float(SPARING_LAYER)), 0);
+    return vec2(min(min(near.x, near.y), min(near.z, near.w)), max(max(far.x, far.y), max(far.z, far.w)));
+}
+
 // How much of the light a cascade says is stopped: x by things nearer than `split` metres from the
 // point (along the light), y by things farther than that. Every texel within three of the point is
 // compared with the surface's own plane, so a slope does not shade itself, and they are weighed by
@@ -86,6 +105,19 @@ vec2 lightStopped(int cascade, Shaded s, float split, float footprintM)
     float bias    = 0.010 + 0.30 * texelM * (1.0 + 0.6 * length(s.slope));
     float depth   = s.depth - bias * s.depthPerM;
     float inverse = 1.0 / size;
+
+    // Most of the land stands in the open and a good part of the rest in deep shade: there every
+    // texel below would say the same.
+    vec2  bounds = depthBounds(cascade, at, size);
+    float reach  = 3.0 * (abs(step.x) + abs(step.y));
+    if (depth + reach <= bounds.x)
+    {
+        return vec2(0.0);
+    }
+    if (cascade > 0 && depth - reach > bounds.y)
+    {
+        return vec2(0.0, 1.0);
+    }
 
     vec4 sums  = vec4(0.0);  // blocked: near (tight, wide kernel), far (tight, wide)
     vec2 apart = vec2(0.0);  // their distances, weighted by the wide kernel
@@ -216,4 +248,28 @@ float hillShade(vec3 cameraRelative, int beam)
     vec4 r      = textureGather(shadowMap, vec3((floor(at) + 1.0) / size, float(HILL_LAYER)), 0);
     float reach = mix(mix(r.w, r.z, f.x), mix(r.x, r.y, f.x), f.y) * shadow.hills.z;
     return smoothstep(-3.5, -1.0, reach - length(p.xy));  // soft, and kind to a coarse map
+}
+
+// How far (m) along beam `beam` a hill may stand in the way of the light to a place on the floor or
+// above it: terrainShadow need look no farther. The map is coarser than the ground, so the first
+// steps from a place are always its own to take.
+float hillReach(vec3 p, int beam)
+{
+    const float ANYWHERE = 1e6;
+    if (shadow.params.x < 0.5 || beam != int(shadow.params.y + 0.5) || p.z < habitat.shape.y ||
+        p.z > habitat.shape.z)
+    {
+        return ANYWHERE;
+    }
+    float across = 0.5 * float(textureSize(shadowMap, 0).x);
+    vec2  at     = across * vec2(fract(atan(p.y, p.x) / (2.0 * PI)),
+                                 (p.z - shadow.hills.x) / (shadow.hills.y - shadow.hills.x));
+    if (min(at.x, at.y) < 1.0 || max(at.x, at.y) > across - 1.0)
+    {
+        return ANYWHERE;
+    }
+    vec4  r     = textureGather(shadowMap, vec3((at + vec2(0.0, across)) / (2.0 * across),
+                                                float(SPARING_LAYER)), 0);
+    float texel = max(PI * shadow.hills.z, shadow.hills.y - shadow.hills.x) / across;
+    return max(max(max(r.x, r.y), max(r.z, r.w)) * SHADOW_MARCH, 2.0 * texel);
 }

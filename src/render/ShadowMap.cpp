@@ -47,10 +47,17 @@ void ShadowMap::resize(std::uint32_t resolution)
         .num_levels           = 1,
         .sample_count         = SDL_GPU_SAMPLECOUNT_1,
     };
+    SDL_GPUTextureCreateInfo strip = info;
+    strip.type                     = SDL_GPU_TEXTURETYPE_2D;
+    strip.usage                    = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    strip.height                   = resolution / kBlock;
+    strip.layer_count_or_depth     = 1;
     texture_.reset();  // first, so there is only ever one set in memory
+    bounds_.reset();
     texture_    = GpuTexture(device_, SDL_CreateGPUTexture(device_, &info));
+    bounds_     = GpuTexture(device_, SDL_CreateGPUTexture(device_, &strip));
     resolution_ = resolution;
-    if (!texture_.valid())
+    if (!texture_.valid() || !bounds_.valid())
     {
         throw std::runtime_error(std::format("Cannot create the shadow maps: {}", SDL_GetError()));
     }
@@ -69,6 +76,51 @@ SDL_GPURenderPass* ShadowMap::begin(SDL_GPUCommandBuffer* commands, std::uint32_
         .layer            = static_cast<Uint8>(layer),
     };
     return SDL_BeginGPURenderPass(commands, nullptr, 0, &target);
+}
+
+SDL_GPURenderPass* ShadowMap::beginHillReach(SDL_GPUCommandBuffer* commands) const
+{
+    const SDL_GPUDepthStencilTargetInfo target{
+        .texture          = texture_.get(),
+        .load_op          = SDL_GPU_LOADOP_LOAD,
+        .store_op         = SDL_GPU_STOREOP_STORE,
+        .stencil_load_op  = SDL_GPU_LOADOP_DONT_CARE,
+        .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
+        .cycle            = false,
+        .layer            = static_cast<Uint8>(kSparingLayer),
+    };
+    SDL_GPURenderPass*    pass = SDL_BeginGPURenderPass(commands, nullptr, 0, &target);
+    const std::uint32_t   half = resolution_ / 2;
+    const SDL_GPUViewport quarter{.x         = 0.0F,
+                                  .y         = static_cast<float>(half),
+                                  .w         = static_cast<float>(half),
+                                  .h         = static_cast<float>(half),
+                                  .min_depth = 0.0F,
+                                  .max_depth = 1.0F};
+    SDL_SetGPUViewport(pass, &quarter);
+    return pass;
+}
+
+SDL_GPURenderPass* ShadowMap::beginBounds(SDL_GPUCommandBuffer* commands) const
+{
+    const SDL_GPUDepthStencilTargetInfo target{
+        .texture          = bounds_.get(),
+        .load_op          = SDL_GPU_LOADOP_LOAD,
+        .store_op         = SDL_GPU_STOREOP_STORE,
+        .stencil_load_op  = SDL_GPU_LOADOP_DONT_CARE,
+        .stencil_store_op = SDL_GPU_STOREOP_DONT_CARE,
+        .cycle            = false,
+    };
+    return SDL_BeginGPURenderPass(commands, nullptr, 0, &target);
+}
+
+void ShadowMap::placeBounds(SDL_GPUCommandBuffer* commands) const
+{
+    const SDL_GPUTextureLocation from{.texture = bounds_.get()};
+    const SDL_GPUTextureLocation to{.texture = texture_.get(), .layer = kSparingLayer};
+    SDL_GPUCopyPass*             copy = SDL_BeginGPUCopyPass(commands);
+    SDL_CopyGPUTextureToTexture(copy, &from, &to, resolution_, resolution_ / kBlock, 1, false);
+    SDL_EndGPUCopyPass(copy);
 }
 
 }  // namespace StarshipSimulator

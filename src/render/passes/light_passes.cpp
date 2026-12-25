@@ -9,6 +9,7 @@
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>
+#include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_stdinc.h>
 
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
@@ -36,10 +37,11 @@ constexpr float kReachM    = 12.0F;
 constexpr float kFadeFromM = 900.0F;
 constexpr float kFadeToM   = 2200.0F;
 
-/// Must match the block "HillShadow" in shaders/hill_shadow.frag.
+/// Must match the block "HillShadow" in shaders/hill_shadow.frag and hill_reach.frag.
 struct alignas(16) HillShadowUniforms
 {
-    Vec4f params{0.0F};  // x: the beam, y: the radius stored as 1
+    // x: the beam, y: the radius stored as 1, z: a texel's size on the floor (m; for the reach)
+    Vec4f params{0.0F};
 };
 
 /// Must match the block "Occlusion" in shaders/ao.frag.
@@ -76,21 +78,42 @@ HillShadowPass::HillShadowPass(SDL_GPUDevice* device, const ShaderLibrary& shade
     description.depth          = DepthMode::ALWAYS_WRITE;
     description.depthFormat    = ShadowMap::kFormat;
     pipeline_                  = createPipeline(device, description, "hill shadow");
+    const GpuShader reach      = shaders.load("hill_reach.frag");
+    description.fragmentShader = reach.get();
+    reach_                     = createPipeline(device, description, "hill reach");
 }
 
 void HillShadowPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
                           const GpuLandscape& landscape, const gpu::HabitatUniforms& habitat,
                           int beam) const
 {
-    const gpu::FrameUniforms unused;
-    const HillShadowUniforms uniforms{
-        .params = Vec4f(static_cast<float>(beam), 2.0F * habitat.shape.x, 0.0F, 0.0F)};
+    drawWith(commands, pass, pipeline_, landscape, habitat,
+             Vec4f(static_cast<float>(beam), 2.0F * habitat.shape.x, 0.0F, 0.0F));
+}
+
+void HillShadowPass::drawReach(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                               const GpuLandscape& landscape, const gpu::HabitatUniforms& habitat,
+                               int beam, std::uint32_t across) const
+{
+    const Vec4f& extent = landscape.uniforms().extent;  // the range of z in x and y
+    const float  round  = 2.0F * static_cast<float>(kPi) * habitat.shape.x;
+    const float  texelM = std::max(round, extent.y - extent.x) / static_cast<float>(across);
+    drawWith(commands, pass, reach_, landscape, habitat,
+             Vec4f(static_cast<float>(beam), 0.0F, texelM, 0.0F));
+}
+
+void HillShadowPass::drawWith(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                              const GpuGraphicsPipeline& pipeline, const GpuLandscape& landscape,
+                              const gpu::HabitatUniforms& habitat, const Vec4f& params)
+{
+    const gpu::FrameUniforms                          unused;
+    const HillShadowUniforms                          uniforms{.params = params};
     const std::array<SDL_GPUTextureSamplerBinding, 3> samplers{{
         {.texture = landscape.heights(), .sampler = landscape.surfaceSampler()},
         {.texture = landscape.profile(), .sampler = landscape.profileSampler()},
         {.texture = landscape.arcByZ(), .sampler = landscape.profileSampler()},
     }};
-    SDL_BindGPUGraphicsPipeline(pass, pipeline_.get());
+    SDL_BindGPUGraphicsPipeline(pass, pipeline.get());
     SDL_BindGPUFragmentSamplers(pass, 0, samplers.data(), static_cast<Uint32>(samplers.size()));
     SDL_PushGPUFragmentUniformData(commands, 0, &unused, sizeof(unused));
     SDL_PushGPUFragmentUniformData(commands, 1, &habitat, sizeof(habitat));
@@ -98,6 +121,38 @@ void HillShadowPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
                                    sizeof(gpu::LandscapeUniforms));
     SDL_PushGPUFragmentUniformData(commands, 3, &uniforms, sizeof(uniforms));
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+}
+
+ShadowBoundsPass::ShadowBoundsPass(SDL_GPUDevice* device, const ShaderLibrary& shaders)
+{
+    const GpuShader     vertex   = shaders.load("fullscreen.vert");
+    const GpuShader     fragment = shaders.load("shadow_bounds.frag");
+    PipelineDescription description;
+    description.vertexShader   = vertex.get();
+    description.fragmentShader = fragment.get();
+    description.depth          = DepthMode::ALWAYS_WRITE;
+    description.depthFormat    = ShadowMap::kFormat;
+    pipeline_                  = createPipeline(device, description, "shadow bounds");
+}
+
+void ShadowBoundsPass::draw(SDL_GPUCommandBuffer* commands, const ShadowMap& maps,
+                            std::uint32_t cascades) const
+{
+    const auto                         tile = static_cast<int>(maps.boundsTile());
+    const auto                         wide = static_cast<int>(cascades) * tile;
+    const auto                         half = static_cast<int>(gpu::kShadowCascades) * tile;
+    const SDL_GPUTextureSamplerBinding source{.texture = maps.texture(), .sampler = maps.sampler()};
+    SDL_GPURenderPass*                 pass = maps.beginBounds(commands);
+    SDL_BindGPUGraphicsPipeline(pass, pipeline_.get());
+    SDL_BindGPUFragmentSamplers(pass, 0, &source, 1);
+    for (const int left : {0, half})  // the nearest depths, and the farthest
+    {
+        const SDL_Rect tiles{.x = left, .y = 0, .w = wide, .h = tile};
+        SDL_SetGPUScissor(pass, &tiles);
+        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    }
+    SDL_EndGPURenderPass(pass);
+    maps.placeBounds(commands);
 }
 
 AmbientOcclusionPass::AmbientOcclusionPass(SDL_GPUDevice* device, const ShaderLibrary& shaders,

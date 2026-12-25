@@ -145,7 +145,7 @@ void main()
         {
             vec3 towardSun = beamDirection(at, i);
             beam *= terrainShadow(heightMap, profileMap, arcMap, at, towardSun,
-                                  0.5 + 0.004 * length(inCameraRelative)) *
+                                  0.5 + 0.004 * length(inCameraRelative), hillReach(at, i)) *
                     treeShadow(inCameraRelative, n, i) *
                     cloudShade(cloudMap, at, towardSun);
             if (rocky > 0.0)
