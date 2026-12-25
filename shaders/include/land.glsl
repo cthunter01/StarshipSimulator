@@ -1,6 +1,7 @@
 // The ground close up and from four kilometres away: meadows, fields that fit the land they are on,
 // mountainsides, and the stony shore, gravel path and puddles round a drawn lake. Include
 // habitat.glsl, landscape.glsl, noise.glsl and terrain_colors.glsl first.
+#include "meadow.glsl"
 
 // What a piece of ground is made of, for lighting.
 struct Ground
@@ -216,6 +217,8 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     vec3 grass = mix(GRASS, DRY, smoothstep(0.35, 0.8, 0.6 * broad + 0.4 * middling));
     grass      = mix(grass, DAMP, smoothstep(0.5, 0.95, wetness) * (0.4 + 0.5 * middling));
     grass *= 0.86 + 0.28 * small;
+    Meadow sward = meadowAt(uv, footprint);
+    grass        = meadowColor(grass, sward);
 
     // Fields on the gentle land, gently out of true with the grid they were measured on.
     vec2  warp   = landRunsRound() ? vec2(fbm3(p / 700.0), fbm3(p / 700.0 + 7.3))
@@ -226,6 +229,7 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
     vec3  crop   = farmColor(field.x, field.y);
     crop *= 0.90 + 0.20 * landNoise(uv, p, 17.0);
     crop *= 0.94 + 0.12 * small;
+    crop = field.x < 0.66 ? meadowColor(crop, sward) : crop;  // pasture, hay, clover
     if (field.x > 0.66)
     {
         float across = ploughed > 0.5 ? warped.x : warped.y;
@@ -289,6 +293,14 @@ Ground landGround(vec2 uv, vec3 p, vec3 n, float height, float woods, float wetn
         ground.slope = turf * (0.13 / 0.62 * clump.yz + fine * 0.035 / 0.21 * tuft.yz);
         ground.albedo *= 1.0 + turf * 0.42 * clump.x + fine * 0.40 * tuft.x;
         ground.shade   = 1.0 - turf * 0.16 * (1.0 - clump.x) ;
+        // Close by, where the tufts stand thick, one looks between them at old thatch in the shade.
+        float thatch  = detail(footprint, 0.055) * (1.0 - forest);
+        if (thatch > 0.0)
+        {
+            float litter  = valueNoise(uv * vec2(38.0, 131.0)) + valueNoise(uv.yx * vec2(29.0, 117.0) + 9.0);
+            ground.albedo = mix(ground.albedo, ground.albedo * vec3(0.95, 0.76, 0.72) * (0.55 + 0.45 * litter), thatch);
+            ground.shade *= 1.0 - 0.52 * thatch;
+        }
     }
     return ground;
 }

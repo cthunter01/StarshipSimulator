@@ -204,7 +204,9 @@ vec4 coverTown(CoverSpot spot)
         return vec4(4.0, 0.0, 0.0, 0.0);
     }
     float theta = spot.uv.x / landscape.heights.w;
-    return townGround(spot.p.z, theta, spot.uv.y, vec3(0.0), vec3(0.0));
+    vec4  town  = townGround(spot.p.z, theta, spot.uv.y, vec3(0.0), vec3(0.0));
+    town.z *= gardenEnd(spot.shore);
+    return town;
 }
 
 // ---- Wind ---------------------------------------------------------------------------------------

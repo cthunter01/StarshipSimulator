@@ -89,6 +89,7 @@ void main()
     if (onFloor && cover.b > 0.0)
     {
         town   = townGround(profile.x, theta, uv.y, planDx, planDy);
+        town.z *= gardenEnd(shore);
         if (shore > 0.5)
         {
             ground.albedo = townAlbedo(ground.albedo, uv, town, metres);

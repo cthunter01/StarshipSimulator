@@ -41,7 +41,9 @@ void main()
     float rooted  = mix(0.35 + 0.65 * inLeaf.x, 1.0, inLeaf.w);
     vec3 color    = (inAlbedo * lit + through) * sun * rooted;
     vec3 p        = inCameraRelative + frame.cameraPosition.xyz;
-    color += inAlbedo * (ambientLight(p, n) + inFill) * inLeaf.x;
+    // Down among the blades the light has come through them: dim, and green.
+    vec3 deep = mix(vec3(-0.10, 0.12, -0.16), vec3(0.0), inLeaf.x);
+    color += inAlbedo * (ambientLight(p, n) + inFill) * (inLeaf.x + deep);
 
     if (inLeaf.z > 0.0)
     {

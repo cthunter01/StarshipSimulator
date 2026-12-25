@@ -45,3 +45,6 @@ vec4 townGround(float z, float theta, float u, vec3 dx, vec3 dy)
     }
     return vec4(4.0, 0.0, 0.0, 0.0);
 }
+
+// Gardens and lawns stop where a beach begins: how much of one there is so far (m) from the water.
+float gardenEnd(float shore) { return smoothstep(4.5, 8.0, shore); }
