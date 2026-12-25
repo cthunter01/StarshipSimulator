@@ -77,7 +77,7 @@ behind it, mirrored in its arches where *off* has sky.
     ./hardware_rays_test --scenario ../../../../data/presets/kalpana_one.toml --rays 4 --out pictures
     ./hardware_rays_test --scenario ../../../../data/presets/kalpana_one.toml --check --validation
     ./hardware_rays_test --scenario ../../../../data/presets/kalpana_one.toml --measure
-    SDL_VULKAN_LIBRARY=$PWD/libhardware_rays_trace.so ./hardware_rays_sdl_probe
+    SDL_VULKAN_LIBRARY=$PWD/libhardware_rays_trace.so ./hardware_rays_sdl_probe shaders/ray_query_probe.comp.spv
 
 The option is off by default, and the simulator links none of this.
 
