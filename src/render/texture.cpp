@@ -45,10 +45,14 @@ GpuTexture createTexture(SDL_GPUDevice* device, const TextureData& data)
         .num_levels           = levels,
         .sample_count         = SDL_GPU_SAMPLECOUNT_1,
     };
+    // SDL 3.4.22 refuses transfer buffers under 4 bytes, and one R8G8 pixel is only 2. Only the
+    // buffer is larger: what is copied into it, and from it, stays the size of the pixels.
+    constexpr std::uint32_t               kSmallestTransfer = 4;
     const auto                            size = static_cast<std::uint32_t>(data.pixels.size());
-    const SDL_GPUTransferBufferCreateInfo transferInfo{
-        .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = size, .props = 0};
-    GpuTexture              texture(device, SDL_CreateGPUTexture(device, &info));
+    const SDL_GPUTransferBufferCreateInfo transferInfo{.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+                                                       .size  = std::max(size, kSmallestTransfer),
+                                                       .props = 0};
+    GpuTexture                            texture(device, SDL_CreateGPUTexture(device, &info));
     const GpuTransferBuffer transfer(device, SDL_CreateGPUTransferBuffer(device, &transferInfo));
     if (!texture.valid() || !transfer.valid())
     {
