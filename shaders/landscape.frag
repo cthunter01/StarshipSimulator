@@ -124,9 +124,10 @@ void main()
     if (onFloor)
     {
         vec2  slope = vec2(dhdc / (landscape.grid.w * landscape.heights.w), dhdr / cellU);
-        // Lawns are laid on what a mower can climb; a town's crags stay crags.
+        // Lawns are laid on what a mower can climb; a town's crags stay crags. (The vertices and the
+        // grass know nothing of lawns: where they make a ledge there has to be rock to see.)
         float fall  = length(slope);
-        float lawn  = smoothstep(0.15, 0.6, town.z) * (1.0 - smoothstep(0.85, 1.05, fall));
+        float lawn  = smoothstep(0.15, 0.6, town.z) * (1.0 - smoothstep(0.55, 0.64, fall));
         float bare  = rockBare(fall, at) * (1.0 - lawn) * smoothstep(-0.02, 0.05, town.x);
         if (bare > 0.0)
         {
