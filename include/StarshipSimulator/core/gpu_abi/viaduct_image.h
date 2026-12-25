@@ -20,13 +20,14 @@
 //   1, 2, 3: its x, y and z axes; w: from pier to pier (m), the bridge's length, half a train's
 //   4..7: spare
 // Then kViaductSamples texels evenly spaced along x: the track's z and y there, how far along it
-// is from the bridge's first abutment (m), and dz/dx.
+// is from the bridge's first abutment (m), and dz/dx. Then as many again for its dy/dx: on a small
+// cylinder the piers at the ends lean well away from those in the middle.
 namespace StarshipSimulator::gpu
 {
 
 inline constexpr std::uint32_t kViaductHeader  = 8;
 inline constexpr std::uint32_t kViaductSamples = 64;
-inline constexpr std::uint32_t kViaductWidth   = kViaductHeader + kViaductSamples;
+inline constexpr std::uint32_t kViaductWidth   = kViaductHeader + (2 * kViaductSamples);
 /// How far the samples run on past the abutments: a train is seen over the bank too.
 inline constexpr double kViaductRunOnM = 45.0;
 

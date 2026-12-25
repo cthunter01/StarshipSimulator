@@ -444,16 +444,24 @@ vec3 scraps(vec2 uv, float size, float many, float footprint)
     return seen;
 }
 
+// How far a spot is inside the beach (m), which is a strip whose width comes and goes: stones
+// first, then grit, then turf. From BEACH_SURE on nothing of the turf is left to see.
+const float BEACH_SURE = 0.80;
+
+float insideBeach(vec2 uv, float shore)
+{
+    float wander = valueNoise(uv / 9.0) + 0.5 * valueNoise(uv / 2.3);  // 0 .. 1.5
+    float width  = mix(0.9, 5.2, smoothstep(0.35, 1.15, wander));
+    return width - shore + 0.8 * (valueNoise(uv / 0.45) - 0.5);
+}
+
 // Round a drawn lake: the stony beach, wet where the waves reach, the lake bed, and the gravel
 // path with puddles in its hollows. rough: the depth from the height map; shore as above.
 void shoreGround(vec2 uv, vec3 p, float shore, float depth, float path, inout Ground ground)
 {
     float footprint = length(fwidth(uv));
-    float wander    = valueNoise(uv / 9.0) + 0.5 * valueNoise(uv / 2.3);  // 0 .. 1.5
-    // The beach: a strip whose width comes and goes, stones first, then grit, then turf.
-    float width  = mix(0.9, 5.2, smoothstep(0.35, 1.15, wander));
-    float edge   = width - shore + 0.8 * (valueNoise(uv / 0.45) - 0.5);
-    float soaked = 0.0;
+    float edge      = insideBeach(uv, shore);
+    float soaked    = 0.0;
     if (edge > -1.1)
     {
         // Water sorts what it carries. The waves throw cobbles up in drifts and leave lines of grit

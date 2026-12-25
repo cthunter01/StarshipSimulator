@@ -71,7 +71,10 @@ void main()
     Ground ground;
     if (onFloor)
     {
-        ground = landGround(uv, p, n, h, cover.r, cover.g, shore, depth);
+        // The beach and the bed hide the turf altogether: no need to work it out under them.
+        bool bare = shore < 6.0 && insideBeach(uv, shore) > BEACH_SURE;
+        ground    = bare ? Ground(vec3(0.12), vec2(0.0), 0.0, 0.0, 1.0)
+                         : landGround(uv, p, n, h, cover.r, cover.g, shore, depth);
         shoreGround(uv, p, shore, depth, habitat.air.z, ground);
         wetGround(smoothstep(0.3, 0.7, cover.r), ground);
     }

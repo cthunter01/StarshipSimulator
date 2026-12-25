@@ -20,12 +20,25 @@ float insideArch(float u, float h, float radius)
     return h > spring ? radius - length(vec2(u, h - spring)) : radius - abs(u);
 }
 
-// The track over a point x along the chord: its z and y, how far along the bridge that is, dz/dx.
-vec4 trackOver(sampler2D viaducts, float row, float x, float halfSpan)
+// The track at x along the chord: a point of it on the rail head, how far along the bridge that is,
+// and which ways are ahead, up from the rails and to the side there.
+struct Track
 {
-    float at = clamp((x + halfSpan) / (2.0 * halfSpan), 0.0, 1.0) * (VIADUCT_SAMPLES - 1.0);
+    vec3  at;
+    float along;
+    mat3  axes;
+};
+
+Track trackAt(sampler2D viaducts, float row, float x, float halfSpan)
+{
+    x          = clamp(x, -halfSpan, halfSpan);
+    float i    = VIADUCT_HEADER + 0.5 + (x + halfSpan) / (2.0 * halfSpan) * (VIADUCT_SAMPLES - 1.0);
     vec2  size = vec2(textureSize(viaducts, 0));
-    return textureLod(viaducts, vec2(VIADUCT_HEADER + at + 0.5, row + 0.5) / size, 0.0);
+    vec4  s    = textureLod(viaducts, vec2(i, row + 0.5) / size, 0.0);
+    float lean = textureLod(viaducts, vec2(i + VIADUCT_SAMPLES, row + 0.5) / size, 0.0).x;
+    vec3  ahead = normalize(vec3(1.0, lean, s.w));
+    vec3  up    = normalize(vec3(-lean, 1.0, 0.0));
+    return Track(vec3(x, s.y, s.x), s.z, mat3(ahead, up, cross(ahead, up)));
 }
 
 // What a ray from p meets of it: its colour, and in alpha how much of the (blurred) ray it stops.
@@ -49,41 +62,41 @@ vec4 viaductMet(sampler2D viaducts, sampler2D cloudMap, float row, float trainAt
     float pitch  = axisX.w;
     float length_ = axisY.w;
 
-    // Which side of it the water is on; the ray must be going the other way. (Under it: the inside
-    // of the far face is met instead, which looks the same from below.)
-    vec4  here   = trackOver(viaducts, row, o.x, halfSpan);
-    float off    = (o.z - here.x) / sqrt(1.0 + here.w * here.w);
-    float side   = abs(off) > VIADUCT_HALF ? sign(off) : -sign(d.z - here.w * d.x);
-    // Newton's method on the distance to the near face: the curve is so gentle that this settles at once.
+    // The foot of the plumb line from here to the track, and which side of it the water is on; the
+    // ray must be going the other way. From under an arch it is the plane of the far face that is
+    // met: open air inside the opening, else the arch's inside.
+    Track track  = trackAt(viaducts, row, o.x, halfSpan);
+    track        = trackAt(viaducts, row, track.at.x + dot(o - track.at, track.axes[0]) * track.axes[0].x, halfSpan);
+    vec3  rel    = (o - track.at) * track.axes;  // ahead, up and to the side of the track there
+    vec3  way    = d * track.axes;
+    bool  under  = abs(rel.z) <= VIADUCT_HALF && abs(o.x) < halfSpan;
+    float side   = under ? sign(way.z) : sign(rel.z);
+    // Newton's method on the distance to that face: the curve is so gentle that this settles at once.
     float t      = 0.0;
-    vec4  track  = here;
-    float slope  = d.z - here.w * d.x;
     for (int i = 0; i < 4; ++i)
     {
-        slope = d.z - track.w * d.x;
-        if (abs(slope) < 1e-3)
+        if (abs(way.z) < 1e-3)
         {
             return vec4(0.0);
         }
-        float face = side * VIADUCT_HALF * sqrt(1.0 + track.w * track.w);
-        t += (track.x + face - (o.z + d.z * t)) / slope;
-        track = trackOver(viaducts, row, clamp(o.x + d.x * t, -halfSpan, halfSpan), halfSpan);
+        float on = (side * VIADUCT_HALF - rel.z) / way.z;
+        t += on;
+        track = trackAt(viaducts, row, track.at.x + (rel.x + way.x * on) * track.axes[0].x, halfSpan);
+        rel   = (o + d * t - track.at) * track.axes;
+        way   = d * track.axes;
     }
-    float x      = o.x + d.x * t;
-    float miss   = abs(o.z + d.z * t - track.x - side * VIADUCT_HALF * sqrt(1.0 + track.w * track.w));
-    if (t <= 0.0 || abs(x) >= halfSpan || miss > 0.5)
+    if (t <= 0.0 || abs(rel.x) > 1.0 || abs(rel.z - side * VIADUCT_HALF) > 0.5)
     {
         return vec4(0.0);
     }
     away         = t;
-    float across = 1.0 / abs(slope);             // of the ray for each metre through it
-    float rises  = d.y * across;                 // metres up, and along, for each metre through it
-    float runs   = d.x * across * (1.0 + track.w * track.w);
-    float s      = track.z;
-    float h      = o.y + d.y * t - track.y;
+    float rises  = way.y / abs(way.z);  // metres up, and along, for each metre through it
+    float runs   = way.x / abs(way.z);
+    float s      = track.along + rel.x;
+    float h      = rel.y;
     float soft   = 0.02 + t * blur;              // of its edges (m)
-    vec3  up     = localUp(p);
-    vec3  normal = normalize(axisZ.xyz - track.w * axisX.xyz) * side;
+    vec3  face   = track.axes[2] * side;
+    vec3  normal = axisX.xyz * face.x + axisY.xyz * face.y + axisZ.xyz * face.z;
     vec3  at     = p + dir * t;
     vec3  light  = ambientLight(at, normal);
     for (int i = 0; i < beamCount(); ++i)
@@ -109,6 +122,10 @@ vec4 viaductMet(sampler2D viaducts, sampler2D cloudMap, float row, float trainAt
     stone *= 1.0 - 0.35 * smoothstep(0.22, 0.0, abs(h + 0.62)) * (1.0 - smoothstep(0.1, 0.4, soft));
     vec3  soffit = vec3(0.21, 0.20, 0.18) * habitat.ambientDown.rgb * 0.8 + vec3(0.21, 0.20, 0.18) * light * 0.06;
     vec4  met    = vec4(mix(stone * light, soffit, into), wall * (1.0 - into * out_));
+    if (under)
+    {
+        return vec4(soffit, spans * (1.0 - into));
+    }
 
     // The train, standing back from the face by the width of the parapet.
     float back   = VIADUCT_HALF - TRAIN_HALF;
