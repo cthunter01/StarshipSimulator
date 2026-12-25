@@ -37,6 +37,7 @@ namespace
 constexpr std::uint32_t kTileCells         = 32;    // terrain collision tiles: 32 x 32 grid cells
 constexpr double        kTileKeepSeconds   = 8.0;   // unused tiles are dropped after this long...
 constexpr std::size_t   kTileCacheSize     = 48;    // ... once there are more than this many
+constexpr std::size_t   kTilesPerStep      = 2;     // built ahead of need in one step, at most
 constexpr double        kGroundReachM      = 60.0;  // terrain matters only this close to the ground
 constexpr double        kPropTerrainM      = 15.0;  // terrain kept solid around each moving prop
 constexpr double        kCharacterTerrainM = 40.0;
@@ -356,8 +357,10 @@ public:
     {
     }
 
-    /// Makes the terrain within `radius` of a point solid, if the point is near the ground.
-    void require(const Vec3d& point, double radius, double now)
+    /// Makes the terrain within `radius` of a point solid, if the point is near the ground: what is
+    /// within `atOnce` of it now, the rest over the next steps, the nearest first. (In a small
+    /// habitat the tiles are small, and coming down to land calls for well over a hundred.)
+    void require(const Vec3d& point, double radius, double atOnce, double now)
     {
         const TerrainGridLayout& layout  = grid_->layout;
         const MeridianProfile&   profile = geometry_->profile();
@@ -383,7 +386,15 @@ public:
             static_cast<std::int64_t>(std::floor((column - columnReach) / kTileCells));
         const auto lastColumn =
             static_cast<std::int64_t>(std::floor((column + columnReach) / kTileCells));
-        const auto around = static_cast<std::int64_t>(tilesAround_);
+        const auto   around  = static_cast<std::int64_t>(tilesAround_);
+        const double columnM = layout.cellArcM * std::max(r, 50.0) / layout.radiusM;
+        const double height  = std::max(ground - r, 0.0);
+        // How many cells a tile that starts at `first` lies beyond a place, either way.
+        const auto beyond = [](std::int64_t tile, double at) {
+            const double first = static_cast<double>(tile) * kTileCells;
+            return std::max({first - at, at - (first + kTileCells), 0.0});
+        };
+        missing_.clear();
         for (std::int64_t tileRow = firstRow; tileRow <= lastRow; ++tileRow)
         {
             for (std::int64_t c = firstColumn; c <= lastColumn; ++c)
@@ -394,13 +405,39 @@ public:
                 auto                found = tiles_.find(key);
                 if (found == tiles_.end())
                 {
-                    const JPH::BodyID id = build(tileColumn, static_cast<std::uint32_t>(tileRow));
-                    found = tiles_.emplace(key, Tile{.id = id, .lastUsed = now}).first;
+                    const double away = std::hypot(beyond(c, column) * columnM,
+                                                   beyond(tileRow, row) * layout.cellU, height);
+                    missing_.push_back({.key    = key,
+                                        .column = tileColumn,
+                                        .row    = static_cast<std::uint32_t>(tileRow),
+                                        .awayM  = away});
+                    continue;
                 }
                 found->second.lastUsed = now;
             }
         }
+        std::ranges::sort(missing_, {},
+                          [](const Missing& tile) { return std::pair(tile.awayM, tile.key); });
+        for (const Missing& tile : missing_)
+        {
+            if (tile.awayM > atOnce)
+            {
+                if (ahead_ == 0)
+                {
+                    break;
+                }
+                --ahead_;
+            }
+            // A tile can come twice, where the land closes on itself within reach.
+            if (!tiles_.contains(tile.key))
+            {
+                tiles_.emplace(tile.key, Tile{.id = build(tile.column, tile.row), .lastUsed = now});
+            }
+        }
     }
+
+    /// A step is over: the next may build a few more tiles ahead of need.
+    void stepDone() { ahead_ = kTilesPerStep; }
 
     /// Drops tiles that have not been needed for a while, once there are many.
     void trim(double now)
@@ -427,6 +464,14 @@ private:
     {
         JPH::BodyID id;
         double      lastUsed = 0.0;
+    };
+
+    struct Missing
+    {
+        std::uint64_t key    = 0;
+        std::uint32_t column = 0;
+        std::uint32_t row    = 0;
+        double        awayM  = 0.0;
     };
 
     [[nodiscard]] JPH::BodyID build(std::uint32_t tileColumn, std::uint32_t tileRow) const
@@ -487,6 +532,8 @@ private:
     std::uint32_t                           tilesAround_;
     std::uint32_t                           tilesAlong_;
     std::unordered_map<std::uint64_t, Tile> tiles_;
+    std::vector<Missing>                    missing_;  // kept between calls for its memory
+    std::size_t                             ahead_ = kTilesPerStep;
 };
 
 // ---- Tree trunks --------------------------------------------------------------------------------
@@ -588,7 +635,8 @@ public:
     [[nodiscard]] CharacterMove move(const Vec3d& feet, const Vec3d& velocity, const Vec3d& up,
                                      double gravity, double dt, MoveMode mode) override
     {
-        tiles_->require(feet, kCharacterTerrainM + (glm::length(velocity) * dt), *clock_);
+        const double stride = glm::length(velocity) * dt;
+        tiles_->require(feet, kCharacterTerrainM + stride, kPropTerrainM + stride, *clock_);
         const JPH::Vec3 joltUp = toJoltF(up);
         body_->SetUp(joltUp);
         body_->SetRotation(JPH::Quat::sFromTo(JPH::Vec3::sAxisY(), joltUp));
@@ -1121,17 +1169,18 @@ void PhysicsWorld::step(double dt, const Vec3d& focus)
         }
     }
     world.seconds += dt;
-    world.tiles->require(focus, world.terrainRadius, world.seconds);
+    world.tiles->require(focus, world.terrainRadius, kPropTerrainM, world.seconds);
     world.requireTrees(focus);
     for (const std::size_t index : world.awake)
     {
-        const PropState& prop = world.props[index];
-        world.tiles->require(prop.position, kPropTerrainM + (glm::length(prop.velocity) * dt),
-                             world.seconds);
+        const PropState& prop  = world.props[index];
+        const double     reach = kPropTerrainM + (glm::length(prop.velocity) * dt);
+        world.tiles->require(prop.position, reach, reach, world.seconds);
     }
     world.system->Update(static_cast<float>(dt), 1, world.temp.get(), world.jobs.get());
     world.readBack();
     world.tiles->trim(world.seconds);
+    world.tiles->stepDone();
 }
 
 std::span<const PropState> PhysicsWorld::props() const

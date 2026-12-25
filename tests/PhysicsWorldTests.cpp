@@ -351,4 +351,32 @@ TEST(PhysicsWorld, TerrainTilesFollowThePlayerAndAreDropped)
     EXPECT_LT(world.physics.terrainTiles(), 120U);
 }
 
+TEST(PhysicsWorld, ComingDownBuildsTheGroundALittleAtATime)
+{
+    // As fine a grid as a small habitat's: a landing needs far more tiles than one step can build.
+    const auto   geometry = smallHabitat();
+    const auto   terrain  = std::make_shared<const TerrainGrid>(sampleTerrain(*geometry, 0.5, 2));
+    PhysicsWorld physics(geometry, terrain, PhysicsSettings{.threads = 0});
+    physics.step(kStep, floorPoint(100.0));
+    std::size_t built = physics.terrainTiles();
+    EXPECT_GT(built, 0U);
+    EXPECT_LE(built, 2U);
+    for (int i = 0; i < 180; ++i)
+    {
+        physics.step(kStep, floorPoint(100.0 - (0.4 * i)));
+        const std::size_t now = physics.terrainTiles();
+        ASSERT_LE(now, built + 2U) << "all at once, " << 100.0 - (0.4 * i) << " m up";
+        built = now;
+    }
+    EXPECT_GT(built, 100U);
+
+    // Put down somewhere else, there is ground underfoot at once.
+    // (Beside the seam between two tiles, which a ray exactly along it slips through.)
+    const Vec3d there = floorPoint(1.7, 300.0) + Vec3d(0.0, 0.1, 0.0);
+    physics.step(kStep, there);
+    const auto down = physics.raycast(there, Vec3d(-1.0, 0.0, 0.0), 10.0);
+    ASSERT_TRUE(down.has_value());
+    EXPECT_NEAR(down.value_or(RayHit{}).distance, 1.7, 0.01);
+}
+
 }  // namespace

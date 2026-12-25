@@ -8,8 +8,9 @@ toward the axis) and real stars and planets outside.
 **It opens on *After Rain*:** the shore of a lake just after a shower, in a cylinder four kilometres across. Look
 up, and there is a second lake overhead with a forked island. Press **J** to cross to it, land, and look back at
 where you were standing. Keys 1 to 5 are the composed views; any movement key gives you the controls. Notes on how
-it is made and what is still rough are in `AFTER-RAIN.md`. Island Three, below, has the same views, crossing and
-trains in its valleys: `--scenario data/presets/island_three.toml`, or the gallery.
+it is made and what is still rough are in `AFTER-RAIN.md`. Every other habitat that comes with the program (Island
+Three, Kalpana One, Island One, the Stanford Torus and the Coriolis Playground) has its own lakes, towns, railways,
+views and crossing, on the same keys: choose one in the gallery (Tab), or with `--scenario`.
 
 **Island Three (M7: share the vision).** Walk the valleys of Gerard O'Neill's Island Three, an 8 km wide, 32 km long
 cylinder at the Earth-Moon L5 point: farmland curving up overhead through blue haze, three window strips, three
@@ -109,7 +110,7 @@ cmake --workflow --preset dev-msvc     # configure + build + test, MSVC Debug
 ```
 
 Controls: click the view to capture the mouse (Esc releases it). J sets off on the habitat's guided crossing and
-1 to 9 go to its bookmarked views, where it has them (*After Rain* does). T takes a seat on the train and gets off
+1 to 9 go to its bookmarked views, where it has them (every habitat that comes with the program does). T takes a seat on the train and gets off
 again. WASD to move, Shift to run, Space to jump
 (walk), rise (fly) or flap (wings), Ctrl to descend, F toggles walking/flying, V straps on a pair of wings,
 K opens the almanac (what this place is, in numbers), F2 is photo mode (long exposures and enlarged pictures),
@@ -138,6 +139,9 @@ StarshipSimulator --time-scale 3600                   # an hour per second: watc
 StarshipSimulator --mirror 30                         # hold the mirrors: 45 is noon, 90 sunset, more is night
 StarshipSimulator --weather rain                      # hold the weather: clear, fair, cloudy, overcast, mist, rain, after_rain, storm
 StarshipSimulator --mute                              # no sound
+StarshipSimulator --scenario data/presets/kalpana_one.toml           # a short cylinder, a loop 1.6 km round
+StarshipSimulator --scenario data/presets/island_one.toml            # a sphere, in its autumn
+StarshipSimulator --scenario data/presets/stanford_torus.toml        # a wheel; the crossing flies along the tube
 StarshipSimulator --scenario data/presets/coriolis_playground.toml   # a small, fast-spinning habitat
 StarshipSimulator --tour 1                            # set off on a guided tour (1, 2, 3, or part of its name)
 StarshipSimulator --panel gallery                     # open a panel at startup (editor, gallery, almanac)
@@ -173,7 +177,7 @@ CI (GitHub Actions) builds and tests on all three: Linux (`ci-gcc`, `ci-clang`, 
 - `src/audio`: plays the synthesised soundscape through SDL's audio device
 - `src/app`: the executable (main loop, input, HUD)
 - `shaders`: GLSL, compiled to SPIR-V at build time
-- `data/presets`: habitat scenarios (Island Three, Coriolis Playground)
+- `data/presets`: habitat scenarios, one file each
 - `third_party`: Astronomy Engine and stb, vendored
 
 API docs: `cmake --build --preset clang-debug --target docs`, then open `build/clang-debug/docs/html/index.html`.

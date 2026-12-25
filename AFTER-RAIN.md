@@ -39,6 +39,21 @@ the gallery. The same keys work there, and **6** is the promenade along the glas
 - Whatever a habitat file draws by hand (lakes, hills, trees, towns, railways, clouds, bookmarks)
   takes a `band`, the valley it lies in.
 
+## The four small habitats
+
+Same keys, same five views. Tab, then the gallery, or `--scenario data/presets/NAME.toml`.
+
+| NAME | Season | At your feet | Across from it |
+| --- | --- | --- | --- |
+| `kalpana_one` | early summer | the Crescent, a viaduct, a town on its hill | the Ring |
+| `island_one` | autumn | the Swan | the Three Islets |
+| `stanford_torus` | spring | the Long Water, under a curving viaduct | the Stepping Stones, a sixth of the way round the ring |
+| `coriolis_playground` | summer | the Hook: the path of a thrown ball as seen here | the Eye, and in the third valley the Drop |
+
+- In the sphere and the torus the floor curves up at the sides. Water, streets and rails lie level on it.
+- **J** in the torus flies along inside the tube, beside the spokes: a wheel has no open middle to fly across.
+- The plain worlds these replace are kept in `tests/worlds`, and still generate exactly as they did.
+
 ## What works
 
 - Two lakes with shapes you can recognise from four kilometres: the Hourglass at your feet, the Fork
