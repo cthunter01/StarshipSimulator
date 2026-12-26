@@ -67,7 +67,7 @@ struct World
     }
 };
 
-const World& world(const std::string& name = "kalpana_one")
+const World& world(const char* name = "kalpana_one")
 {
     static std::map<std::string, std::unique_ptr<World>> built;
     auto&                                                it = built[name];
