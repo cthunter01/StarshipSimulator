@@ -16,7 +16,7 @@ const uint LOOSE_STONE = 53u, FASTENING = 54u, NUMBER_PLATE = 55u, CAR_CASE = 56
            SPRING = 58u, RUBBER = 59u, COIN = 60u;
 
 // Bits of a train car's tint; must match GpuTransit.cpp. Above bit 8: a number of its own.
-const uint CAR_WHITE_LAMPS = 4u, CAR_RED_LAMPS = 8u, CAR_DRIVING = 16u;
+const uint CAR_WHITE_LAMPS = 4u, CAR_RED_LAMPS = 8u, CAR_DRIVING = 16u, CAR_DOOR_AWAY = 32u;
 
 const float SLEEPER_STEP = 0.65;  // kSleeperStepM
 const float LAMP_STEP    = 14.0;  // kPlatformLampM
@@ -846,7 +846,7 @@ vec3 carInside(vec3 at, vec3 ray, bool driving, float seed, vec3 p, vec3 view)
     float side  = sign(at.x);
     vec3  o     = vec3(side * 1.22, at.yz);
     float tSide = 2.44 / max(-side * ray.x, 1e-3);
-    float tUp   = ray.y > 0.0 ? (3.02 - o.y) / max(ray.y, 1e-3) : (1.0 - o.y) / min(ray.y, -1e-3);
+    float tUp   = ray.y > 0.0 ? (2.975 - o.y) / max(ray.y, 1e-3) : (1.0 - o.y) / min(ray.y, -1e-3);
     float t     = min(tSide, tUp);
     vec3  hit   = o + ray * t;
     vec3  room  = insideLight();
@@ -995,7 +995,8 @@ void carSide(vec3 at, vec3 p, vec3 eye, uint tint, vec3 rel, inout Surface s)
     vec3  paint = livery(y, aa2.y);
     float open_ = 1.0;
     // Doors are red from top to bottom, in two leaves with rubber where they meet and all round,
-    // standing back from the side (kDoorDeepM in train_mesh.cpp).
+    // standing back from the side (kDoorDeepM in train_mesh.cpp). They are drawn by themselves,
+    // for they open, but `at` is where they are when shut.
     for (int k = 0; k < 2; ++k)
     {
         float dz   = z - doorAt(driving, k);
@@ -1048,6 +1049,11 @@ void carSide(vec3 at, vec3 p, vec3 eye, uint tint, vec3 rel, inout Surface s)
         // From far off a pane shows only how bright it is in there.
         vec3 seen  = aa < 0.35 ? carInside(at, ray, driving, seed, p, normalize(rel))
                                : insideLight() * mix(0.30, 0.75, lightsOn());
+        if ((tint & CAR_DOOR_AWAY) != 0u)
+        {
+            // An open door hangs in front of the car's side: that is what is behind its glass.
+            seen = livery(y, aa2.y) * habitat.ambientUp.rgb * 0.30;
+        }
         // The board behind the glass that says where it goes.
         float from = z + shift.x - (driving ? 1.0 : 3.0);
         vec2  sign_ = vec2(0.5 - from * side / 0.78, (y + shift.y - 2.555) / 0.105);

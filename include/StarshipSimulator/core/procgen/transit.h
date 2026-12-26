@@ -154,6 +154,8 @@ struct Tram
                                          // against the way it is going, and its lamps are red
     std::array<Vec3d, 2> bogies{Vec3d(0.0), Vec3d(0.0)};  // on the rail head: front, back
     std::array<Vec3d, 2> bogiesForward{Vec3d(0.0, 0.0, 1.0), Vec3d(0.0, 0.0, 1.0)};
+    double               doorsOpen = 0.0;  // at a platform: 0 shut, 1 open all the way
+    double               doorSide  = 0.0;  // which of them: +1 left of `forward`, -1 right of it
 };
 
 /// Plans where the habitat's lines run: a tramway down each valley, and a funicular from the foot

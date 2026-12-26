@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
@@ -51,6 +52,10 @@ void gradeForRailway(TerrainGrid& grid, const TramLine& line);
 
 /// Names its platforms after the places they serve, and works out its timetable.
 void timeRailway(TramLine& line, const Settlements& settlements);
+
+/// How far open a train's doors are (0 to 1), this long after it stopped and this long before it
+/// goes. They are shut a moment before it moves.
+[[nodiscard]] double doorsOpenAt(double sinceS, double untilS);
 
 /// Adds the cars of its trains, at a moment.
 void addTrains(std::vector<Tram>& cars, const TramLine& line, std::size_t index, double seconds);
@@ -112,9 +117,32 @@ struct SeatView
     bool   atStop  = false;
 };
 
+/// The same for a car whose place is known already.
+[[nodiscard]] SeatView seatIn(const Tram& car, const TrainSeat& seat);
+
 /// Nothing if there is no such train or car.
 [[nodiscard]] std::optional<SeatView> seatView(const std::vector<TramLine>& lines,
                                                const TrainSeat& seat, double seconds);
+
+/// The car a seat is in, among the cars there are now; null if it is not among them.
+[[nodiscard]] const Tram* carOf(std::span<const Tram> trams, const TrainSeat& seat);
+
+/// The stop a train comes to next, or stands at, from a place along its line; null if it has none.
+[[nodiscard]] const TramStop* nextStop(const TramLine& line, double alongM);
+
+/// How long until a train stands at a stop with its doors open (s); 0 while one does.
+[[nodiscard]] double secondsUntilTrain(const TramLine& line, std::size_t stop, double seconds);
+
+/// The platform somebody is standing on: a railway among `lines`, and one of its stops.
+struct OnPlatform
+{
+    std::size_t line = 0;
+    std::size_t stop = 0;
+
+    bool operator==(const OnPlatform&) const = default;
+};
+[[nodiscard]] std::optional<OnPlatform> platformUnder(const std::vector<TramLine>& lines,
+                                                      const Vec3d&                 feet);
 
 /// Where to stand beside a line's stop, on its platform if it has one, and which way to face to
 /// look along the track (a point on the ground; `heightM` is how far above it one stands).

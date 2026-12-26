@@ -63,6 +63,7 @@
 #include "StarshipSimulator/core/habitat/weather.h"
 #include "StarshipSimulator/core/log.h"
 #include "StarshipSimulator/core/math.h"
+#include "StarshipSimulator/core/physics/Passenger.h"
 #include "StarshipSimulator/core/physics/PlayerController.h"
 #include "StarshipSimulator/core/physics/RotatingFrame.h"
 #include "StarshipSimulator/core/physics/colliders.h"
@@ -686,7 +687,7 @@ void Application::adoptWorld(GeneratedWorld world, bool placeAtStartPoint)
     metrics_ = computeMetrics(geometry_->spec());
     tours_   = habitatTours(*geometry_, scenario_.title);
     touring_.reset();
-    seat_.reset();
+    aboard_.reset();
     journey_.reset();
     viewRoll_ = 0.0;
     ball_.reset();
@@ -1092,36 +1093,162 @@ void Application::boardTrain()
         say(status_);
         return;
     }
-    seat_        = best;
+    aboard_      = Passenger::inSeat(*best);
     seatHeading_ = 0.0;
     look_.setFrame(view->up, kNorth);
     look_.setAngles(degreesToRadians(8.0), degreesToRadians(-4.0));
-    rideTrain();
-    status_ = "On the train: look about with the mouse, T gets off";
+    rideTrain({}, 0.0);
+    status_ =
+        "On the train: W A S D to get up and walk about, off at the doors when it stops; "
+        "T gets off at once";
     say(status_);
 }
 
-/// Carries the player along in their seat, turning with the car.
-void Application::rideTrain()
+namespace
 {
-    if (!seat_)
+
+/// Which way a car runs, as a turn about "up" from the north the view is measured from.
+double headingOf(const SeatView& view)
+{
+    const Vec3d left = glm::cross(view.up, kNorth);
+    return std::atan2(glm::dot(view.forward, left), glm::dot(view.forward, kNorth));
+}
+
+/// A wait as one would say it.
+std::string spokenWait(double seconds)
+{
+    const int whole = std::max(5, static_cast<int>(std::ceil(seconds / 5.0)) * 5);
+    return whole < 60        ? std::format("{} s", whole)
+           : whole % 60 == 0 ? std::format("{} min", whole / 60)
+                             : std::format("{} min {} s", whole / 60, whole % 60);
+}
+
+}  // namespace
+
+void Application::stepAboard(const MoveIntent& intent)
+{
+    if (aboard_ || photo_ || journey_ || touring_ || route_ || benchmark_ ||
+        player_.locomotion() != Locomotion::WALK || !player_.grounded())
     {
         return;
     }
-    const auto view = seatView(tramLines_, *seat_, animationSeconds_);
-    if (!view)
+    const Vec3d wish =
+        (look_.horizontalForward() * intent.forward) + (look_.right() * intent.right);
+    aboard_ = Passenger::steppingIn(trams_, player_.feetPosition(), wish, player_.eyeHeight());
+    if (!aboard_)
     {
-        seat_.reset();
         return;
     }
-    const Vec3d  left = glm::cross(view->up, kNorth);
-    const double heading =
-        std::atan2(glm::dot(view->forward, left), glm::dot(view->forward, kNorth));
-    look_.setFrame(view->up, kNorth);
+    const Tram* car = carOf(trams_, aboard_->place());
+    // The view stays where it was pointing, and turns with the car from here on.
+    seatHeading_         = headingOf(seatIn(*car, aboard_->place()));
+    const TramLine& line = tramLines_.at(car->line);
+    const TramStop& here = line.stops.at(car->stop);
+    // The one after this: from just beyond it.
+    const TramStop* next = nextStop(line, here.alongM + 1.0);
+    status_ =
+        std::format("Aboard: the next stop is {}. E sits down and gets up, T gets off at once",
+                    next != nullptr ? next->name : here.name);
+    say(status_);
+    platform_.reset();
+}
+
+void Application::leaveTrain()
+{
+    if (!aboard_)
+    {
+        return;
+    }
+    if (const Tram* car = carOf(trams_, aboard_->place()))
+    {
+        const SeatView view = seatIn(*car, aboard_->place());
+        const bool     out  = aboard_->outside();
+        // Off the train where it is, one lands clear of the car.
+        player_.teleport(out ? view.eye + (view.up * 0.02)
+                             : view.eye + (glm::cross(view.up, view.forward) * 2.8));
+        if (out)
+        {
+            player_.setLowEye(aboard_->eyeHeight());
+            // Whoever has just got off need not be told that they can get in.
+            platform_  = OnPlatform{.line = car->line, .stop = car->stop};
+            trainIsIn_ = true;
+        }
+    }
+    aboard_.reset();
+    player_.setLocomotion(Locomotion::WALK);
+}
+
+/// Carries the player along in their car, turning with it, wherever in it they walk or sit.
+void Application::rideTrain(const MoveIntent& intent, double realSeconds)
+{
+    if (!aboard_)
+    {
+        return;
+    }
+    trams_          = tramsAt(tramLines_, animationSeconds_);
+    const Tram* car = carOf(trams_, aboard_->place());
+    if (car == nullptr)
+    {
+        aboard_.reset();
+        return;
+    }
+    const double heading = headingOf(seatIn(*car, aboard_->place()));
+    look_.setFrame(seatIn(*car, aboard_->place()).up, kNorth);
     look_.applyLook(std::remainder(heading - seatHeading_, 2.0 * kPi), 0.0);
     seatHeading_ = heading;
+    aboard_->step(intent, look_, *car, player_.settings, realSeconds);
+    if (aboard_->outside())
+    {
+        leaveTrain();
+        return;
+    }
     player_.setLocomotion(Locomotion::FLY);
-    player_.teleport(view->eye);
+    player_.teleport(seatIn(*car, aboard_->place()).eye);
+    // Where it has come to, as its doors open.
+    const bool open = car->doorsOpen > 0.5;
+    if (open && !trainIsIn_)
+    {
+        const double side = car->last ? -car->doorSide : car->doorSide;
+        status_           = std::format("{}: the doors are open on the {}",
+                                        tramLines_.at(car->line).stops.at(car->stop).name,
+                                        side > 0.0 ? "left" : "right");
+        say(status_);
+    }
+    trainIsIn_ = open;
+}
+
+void Application::watchPlatform()
+{
+    if (aboard_ || worldHeld() || journey_ || touring_ || route_ || benchmark_ ||
+        player_.locomotion() != Locomotion::WALK)
+    {
+        return;
+    }
+    const auto here = platformUnder(tramLines_, player_.feetPosition());
+    if (!here)
+    {
+        platform_.reset();
+        return;
+    }
+    const TramLine& line   = tramLines_[here->line];
+    const TramStop& stop   = line.stops[here->stop];
+    const double    wait   = secondsUntilTrain(line, here->stop, animationSeconds_);
+    const bool      isIn   = wait <= 0.0;
+    const bool      newly  = platform_ != here;
+    const bool      opened = isIn && (newly || !trainIsIn_);
+    if (opened)
+    {
+        status_ = std::format("{}: the doors are open, walk in", stop.name);
+        say(status_);
+    }
+    else if (newly && std::isfinite(wait))
+    {
+        status_ = std::format("{}: the next train is here in {}. When its doors open, walk in",
+                              stop.name, spokenWait(wait));
+        say(status_);
+    }
+    platform_  = here;
+    trainIsIn_ = isIn;
 }
 
 void Application::holdWeather(std::string_view name)
@@ -1140,7 +1267,7 @@ void Application::holdWeather(std::string_view name)
 
 void Application::applyBookmark(const Bookmark& mark)
 {
-    seat_.reset();
+    aboard_.reset();
     const LandBand&   band = geometry_->band(mark.band.value_or(startValley()));
     const SurfaceSpot spot = band.toSurface(Vec2d(mark.acrossM, mark.alongM));
     walkTo(spot.z, spot.theta, bandYaw(mark.headingDeg), mark.pitchDeg);
@@ -1177,7 +1304,7 @@ void Application::applyBookmark(const Bookmark& mark)
 
 void Application::applyView(std::string_view name)
 {
-    seat_.reset();
+    aboard_.reset();
     const auto marked = std::ranges::find(scenario_.bookmarks, name, &Bookmark::name);
     if (marked != scenario_.bookmarks.end())
     {
@@ -1784,13 +1911,14 @@ void Application::updateSound(double realSeconds)
         return;
     }
     audio_->setMix(soundMix());
-    // Footsteps: one every stride while walking on the ground.
-    if (player_.locomotion() == Locomotion::WALK && player_.grounded())
+    // Footsteps: one every stride while walking on the ground, or on a train's floor.
+    if (aboard_ || (player_.locomotion() == Locomotion::WALK && player_.grounded()))
     {
         const Vec3d  up       = HabitatGeometry::localUp(player_.eyePosition());
         const Vec3d  velocity = player_.velocity();
-        const double speed    = glm::length(velocity - (up * glm::dot(velocity, up)));
-        const bool   running  = speed > 3.2;
+        const double speed =
+            aboard_ ? aboard_->speed() : glm::length(velocity - (up * glm::dot(velocity, up)));
+        const bool running = speed > 3.2;
         stride_ += speed * realSeconds;
         if (speed < 0.3)
         {
@@ -2148,7 +2276,7 @@ void Application::startJourney(double seconds)
         status_ = "This habitat has no guided crossing (its tours are in the panel)";
         return;
     }
-    seat_.reset();
+    aboard_.reset();
     const auto marked = [&](const std::string& name) -> const Bookmark& {
         return *std::ranges::find(scenario_.bookmarks, name, &Bookmark::name);
     };
@@ -2220,7 +2348,7 @@ void Application::startTour(std::size_t which)
     {
         return;
     }
-    seat_.reset();
+    aboard_.reset();
     touring_                 = which;
     tourSeconds_             = 0.0;
     hudSettings_.showEditor  = false;
@@ -2491,16 +2619,9 @@ HudActions Application::drawUi()
 /// Walking, flying, wings and the comfort toggle: how the player gets about.
 void Application::applyMoveInput(const InputFrame& input, const HudActions& actions)
 {
-    if (seat_ && (input.move.forward != 0.0 || input.ride || input.toggleLocomotion ||
-                  actions.toggleLocomotion))
+    if (aboard_ && (input.ride || input.toggleLocomotion || actions.toggleLocomotion))
     {
-        // Out through the door, clear of the car.
-        if (const auto view = seatView(tramLines_, *seat_, animationSeconds_))
-        {
-            player_.teleport(view->eye + (glm::cross(view->up, view->forward) * 2.8));
-        }
-        seat_.reset();
-        player_.setLocomotion(Locomotion::WALK);
+        leaveTrain();
         return;
     }
     if (input.ride)
@@ -2601,7 +2722,15 @@ void Application::applyInput(const InputFrame& input, const HudActions& actions)
     {
         throwBall();
     }
-    if (input.kick)
+    if (input.kick && aboard_)
+    {
+        const Tram* car = carOf(trams_, aboard_->place());
+        if (car != nullptr && !aboard_->sitOrStand(*car, look_, player_.settings))
+        {
+            status_ = "No seat within reach: walk up to one and press E";
+        }
+    }
+    else if (input.kick)
     {
         kick();
     }
@@ -2672,13 +2801,14 @@ void Application::simulate(const MoveIntent& intent, double realSeconds)
     const int    steps = clock_.advance(realSeconds);
     const double dt    = clock_.stepSeconds();
     physics_->setPeople(peoplePoses_, player_.eyePosition());
+    stepAboard(intent);
     // A passenger is inside a car, which is solid.
-    physics_->setTrams(seat_ ? std::span<const Tram>{} : trams_, player_.eyePosition());
+    physics_->setTrams(aboard_ ? std::span<const Tram>{} : trams_, player_.eyePosition());
     for (int step = 0; step < steps; ++step)
     {
         // In photo mode the camera has moved already (movePhotoCamera), and on a benchmark's route
         // it is held where the leg put it, lower than a body could stand.
-        if (!photo_ && !route_)
+        if (!photo_ && !route_ && !aboard_)
         {
             followUp();
             player_.step(intent, look_, *geometry_, dt);
@@ -3144,13 +3274,18 @@ int Application::run()
         applyInput(input, actions);
         simulate(benchmark_ || route_ ? MoveIntent{} : input.move, realSeconds);
         advanceClock(realSeconds);
-        rideTrain();
+        rideTrain(benchmark_ || route_ ? MoveIntent{} : input.move,
+                  worldHeld() ? 0.0 : realSeconds);
+        watchPlatform();
         if (input.played)
         {
             const Vec3d& eye = player_.eyePosition();
             log::info("--keys: at ({:.1f}, {:.1f}, {:.1f}), {}{}{}; {}", eye.x, eye.y, eye.z,
                       player_.locomotion() == Locomotion::WALK ? "on foot" : "flying",
-                      seat_ ? ", in a seat" : "", journey_ ? ", crossing" : "", status_);
+                      !aboard_            ? ""
+                      : aboard_->seated() ? ", in a seat"
+                                          : ", aboard",
+                      journey_ ? ", crossing" : "", status_);
         }
         updateWeather(worldHeld() ? 0.0 : realSeconds);
         updateSky();

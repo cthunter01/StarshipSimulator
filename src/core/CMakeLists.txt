@@ -40,6 +40,7 @@ add_library(StarshipSimulator_core STATIC
     habitat/mirror_optics.cpp
     habitat/weather.cpp
     physics/colliders.cpp
+    physics/Passenger.cpp
     physics/PlayerController.cpp
     physics/RotatingFrame.cpp
     procgen/birds.cpp

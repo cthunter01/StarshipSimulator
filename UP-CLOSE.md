@@ -16,6 +16,10 @@ cmake --preset clang-release && cmake --build --preset clang-release
 | **Ctrl**, held | crouch, and walk slowly: the world is quite different from down there |
 | **F2** | photo mode: the world stands still, the camera does not |
 | **1** to **5**, **J**, **T**, **F** | as before: the views, the crossing, a seat on the train, flying |
+| **E**, in a train | sit down, or get up |
+
+**By train, on foot:** stand on a platform (`--view tram` starts on one), and walk in when the doors open. Walk about,
+sit by a window, and step off where it stops next. Or press T anywhere, ride to a station, and walk off there.
 
 **The minute to have:** 6, hold Ctrl, wait for the train, then let go and look up as it passes.
 
@@ -92,6 +96,8 @@ the rest.
 
 - Tree crowns are still leaves on cards: from right underneath, and on spruces some way off, one sees them.
 - Houses, masts and wires are missing from the water when they are out of the picture themselves.
+- Through a train's glass one sees passengers, but its inside is empty: they are painted on the panes. One cannot walk
+  from one car to the next. Its doors make no sound.
 - At night the train's windows throw no light on the ballast. In every habitat its board says "1 RING LINE".
 - People share one face. There are no children. You yourself do not get shorter when you crouch.
 - Thin reeds and far leaves still shimmer a little.

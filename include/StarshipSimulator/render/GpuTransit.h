@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -113,36 +114,43 @@ private:
     /// the nearest.
     void addSleepers(const Vec3d& camera, const Frustum& frustum, double range);
     void addTrainCar(const Tram& car, const Vec3d& camera, const Frustum& frustum);
+    /// Its doors, shut or on their way: `first` is the car's own instance.
+    void addDoors(const Tram& car, const TransitInstance& body, std::uint32_t first, bool inView,
+                  bool shades);
 
-    TrackReach                   reach_;  // this frame's
-    GpuBuffer                    vertices_;
-    GpuBuffer                    indices_;
-    std::vector<Chunk>           chunks_;
-    Chunk                        tram_;
-    Chunk                        lift_;
-    Chunk                        drivingCar_;
-    Chunk                        coach_;
-    Chunk                        bogie_;
-    Chunk                        farBogie_;
-    Chunk                        farCar_;
-    Chunk                        insideDriving_;
-    Chunk                        insideCoach_;
-    Chunk                        sleeper_;
-    Chunk                        farSleeper_;
-    Chunk                        fastenings_;
-    Chunk                        railJoint_;
-    std::vector<Chunk>           cribStones_;
-    std::vector<Chunk>           shoulderStones_;
-    GpuTexture                   stones_;
-    GpuSampler                   stoneSampler_;
-    DynamicBuffer                instances_;
-    DynamicBuffer                shades_;
-    std::vector<TransitShade>    nearCars_;
-    std::vector<NearSleeper>     nearSleepers_;
-    std::vector<TransitInstance> staging_;
-    std::vector<TransitDraw>     draws_;
-    std::vector<TransitDraw>     shadowDraws_;
-    std::vector<TransitDraw>     wireDraws_;
+    TrackReach         reach_;  // this frame's
+    GpuBuffer          vertices_;
+    GpuBuffer          indices_;
+    std::vector<Chunk> chunks_;
+    Chunk              tram_;
+    Chunk              lift_;
+    Chunk              drivingCar_;
+    Chunk              coach_;
+    Chunk              bogie_;
+    Chunk              farBogie_;
+    Chunk              farCar_;
+    Chunk              insideDriving_;
+    Chunk              insideCoach_;
+    // The leaves of the doors, of a coach and of a driving car: all of them shut, and those that
+    // slide together (left side: back, forward; right side: back, forward).
+    std::array<Chunk, 2>                doorsShut_;
+    std::array<std::array<Chunk, 4>, 2> doorLeaves_;
+    Chunk                               sleeper_;
+    Chunk                               farSleeper_;
+    Chunk                               fastenings_;
+    Chunk                               railJoint_;
+    std::vector<Chunk>                  cribStones_;
+    std::vector<Chunk>                  shoulderStones_;
+    GpuTexture                          stones_;
+    GpuSampler                          stoneSampler_;
+    DynamicBuffer                       instances_;
+    DynamicBuffer                       shades_;
+    std::vector<TransitShade>           nearCars_;
+    std::vector<NearSleeper>            nearSleepers_;
+    std::vector<TransitInstance>        staging_;
+    std::vector<TransitDraw>            draws_;
+    std::vector<TransitDraw>            shadowDraws_;
+    std::vector<TransitDraw>            wireDraws_;
 };
 
 }  // namespace StarshipSimulator

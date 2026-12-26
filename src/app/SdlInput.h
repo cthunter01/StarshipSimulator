@@ -41,7 +41,7 @@ struct InputFrame
     bool               togglePause  = false;  // stop or restart the clock
     std::optional<int> bookmark;              // go to a bookmarked view: 0 is the first (the 1 key)
     bool               journey      = false;  // set off on the guided crossing, or stop it
-    bool               ride         = false;  // take a seat on the train, or get off it
+    bool               ride         = false;  // take a seat on the train, or get off it at once
     bool               played       = false;  // a key of --keys was pressed
     double             roll         = 0.0;    // tilting the camera in photo mode: right is positive
     bool               levelCamera  = false;  // and setting it upright

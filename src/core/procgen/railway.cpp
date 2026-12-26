@@ -5,7 +5,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -84,6 +86,12 @@ constexpr double kStationS    = 26.0;
 constexpr double kHaltS       = 14.0;
 constexpr double kHeadwayS    = 240.0;   // about how far apart the trains run
 constexpr double kClockRoundS = 3600.0;  // the animation clock starts again after this
+
+// A train's doors, while it stands: when they begin to open after it stops, how long they take, and
+// how long before it goes they are shut again.
+constexpr double kDoorsWaitS = 1.0;
+constexpr double kDoorsMoveS = 1.8;
+constexpr double kDoorsShutS = 1.6;
 
 /// What the line knows about the land at each of its points while it is planned.
 struct Sounding
@@ -1498,6 +1506,41 @@ TimetableKnot runningAt(const std::vector<TimetableKnot>& knots, double timeS)
             .speedMS = a.speedMS + (push * into)};
 }
 
+/// When the train that stands still at this moment of a lap stopped, and when it goes.
+std::pair<double, double> standingFor(const std::vector<TimetableKnot>& knots, double timeS)
+{
+    const auto after = std::ranges::upper_bound(knots, timeS, {}, &TimetableKnot::timeS);
+    if (after == knots.begin() || after == knots.end())
+    {
+        return {timeS, timeS};
+    }
+    return {(after - 1)->timeS, after->timeS};
+}
+
+/// How far one of a line's trains is into its lap (s).
+double intoLap(const TramLine& line, int which, double seconds)
+{
+    const double share = static_cast<double>(which) / line.trams;
+    const double into  = std::fmod(seconds + line.phaseS + (share * line.journeyS), line.journeyS);
+    return into < 0.0 ? into + line.journeyS : into;
+}
+
+/// The platform at a stop; null at one that has none.
+const RailPlatform* platformOf(const TramLine& line, const TramStop& stop)
+{
+    const auto found = std::ranges::find_if(line.platforms, [&](const RailPlatform& platform) {
+        return std::abs(platform.alongM - stop.alongM) < 1.0;
+    });
+    return found == line.platforms.end() ? nullptr : &*found;
+}
+
+/// Which side of the track it is on: +1 left of the way the trains go, -1 right, 0 without one.
+double platformSide(const TramLine& line, const TramStop& stop)
+{
+    const RailPlatform* platform = platformOf(line, stop);
+    return platform == nullptr ? 0.0 : platform->side;
+}
+
 }  // namespace
 
 void timeRailway(TramLine& line, const Settlements& settlements)
@@ -1560,6 +1603,13 @@ void timeRailway(TramLine& line, const Settlements& settlements)
                         : 0.0;
 }
 
+double doorsOpenAt(double sinceS, double untilS)
+{
+    const double opening = (sinceS - kDoorsWaitS) / kDoorsMoveS;
+    const double closing = (untilS - kDoorsShutS) / kDoorsMoveS;
+    return glm::smoothstep(0.0, 1.0, std::min(opening, closing));
+}
+
 void addTrains(std::vector<Tram>& cars, const TramLine& line, std::size_t index, double seconds)
 {
     if (line.timetable.size() < 2)
@@ -1568,9 +1618,7 @@ void addTrains(std::vector<Tram>& cars, const TramLine& line, std::size_t index,
     }
     for (int which = 0; which < line.trams; ++which)
     {
-        const double share = static_cast<double>(which) / line.trams;
-        double into = std::fmod(seconds + line.phaseS + (share * line.journeyS), line.journeyS);
-        into        = into < 0.0 ? into + line.journeyS : into;
+        const double        into  = intoLap(line, which, seconds);
         const TimetableKnot now   = runningAt(line.timetable, into);
         bool                still = false;
         std::size_t         stop  = 0;
@@ -1581,6 +1629,14 @@ void addTrains(std::vector<Tram>& cars, const TramLine& line, std::size_t index,
                 still = true;
                 stop  = s;
             }
+        }
+        // Its doors: those on the platform's side, for as long as it stands.
+        const double side  = still ? platformSide(line, line.stops[stop]) : 0.0;
+        double       doors = 0.0;
+        if (side != 0.0)
+        {
+            const auto [arrivedS, leavesS] = standingFor(line.timetable, into);
+            doors                          = doorsOpenAt(into - arrivedS, leavesS - into);
         }
         for (int c = 0; c < line.carsPerTrain; ++c)
         {
@@ -1604,6 +1660,8 @@ void addTrains(std::vector<Tram>& cars, const TramLine& line, std::size_t index,
                                  last ? front.position : back.position};
             car.bogiesForward = {last ? -back.ahead : front.ahead,
                                  last ? -front.ahead : back.ahead};
+            car.doorsOpen     = doors;
+            car.doorSide      = last ? -side : side;
             cars.push_back(car);
         }
     }
@@ -1638,20 +1696,117 @@ std::optional<SeatView> seatView(const std::vector<TramLine>& lines, const Train
     addTrains(cars, lines[seat.line], seat.line, seconds);
     for (const Tram& car : cars)
     {
-        if (static_cast<int>(car.train) != seat.train || static_cast<int>(car.car) != seat.car)
+        if (static_cast<int>(car.train) == seat.train && static_cast<int>(car.car) == seat.car)
         {
-            continue;
+            return seatIn(car, seat);
         }
-        const Vec3d ahead = car.last ? -car.forward : car.forward;
-        const Vec3d side =
-            glm::normalize(glm::cross(HabitatGeometry::localUp(car.position), ahead));
-        const Vec3d up = glm::cross(ahead, side);
-        return SeatView{.eye     = car.position + (side * seat.x) + (ahead * seat.z) +
-                                   (up * (kCarFloorM + seat.eyeM)),
-                        .forward = ahead,
-                        .up      = up,
-                        .speedMS = car.speedMS,
-                        .atStop  = car.atStop};
+    }
+    return std::nullopt;
+}
+
+SeatView seatIn(const Tram& car, const TrainSeat& seat)
+{
+    const Vec3d ahead = car.last ? -car.forward : car.forward;
+    const Vec3d side  = glm::normalize(glm::cross(HabitatGeometry::localUp(car.position), ahead));
+    const Vec3d up    = glm::cross(ahead, side);
+    return {
+        .eye = car.position + (side * seat.x) + (ahead * seat.z) + (up * (kCarFloorM + seat.eyeM)),
+        .forward = ahead,
+        .up      = up,
+        .speedMS = car.speedMS,
+        .atStop  = car.atStop};
+}
+
+const Tram* carOf(std::span<const Tram> trams, const TrainSeat& seat)
+{
+    const auto found = std::ranges::find_if(trams, [&](const Tram& car) {
+        return car.line == seat.line &&
+               (car.kind == CarKind::DRIVING || car.kind == CarKind::COACH) &&
+               static_cast<int>(car.train) == seat.train && static_cast<int>(car.car) == seat.car;
+    });
+    return found == trams.end() ? nullptr : &*found;
+}
+
+const TramStop* nextStop(const TramLine& line, double alongM)
+{
+    const TramStop* next = nullptr;
+    double          away = std::numeric_limits<double>::infinity();
+    for (const TramStop& stop : line.stops)
+    {
+        // A train standing at a stop is at it, whichever side of it the rounding falls.
+        double gap = std::fmod(stop.alongM - alongM + 0.5, line.lengthM);
+        gap        = gap < 0.0 ? gap + line.lengthM : gap;
+        if (gap < away)
+        {
+            away = gap;
+            next = &stop;
+        }
+    }
+    return next;
+}
+
+double secondsUntilTrain(const TramLine& line, std::size_t stop, double seconds)
+{
+    if (line.timetable.size() < 2 || stop >= line.stops.size())
+    {
+        return std::numeric_limits<double>::infinity();
+    }
+    // Where in a lap a train stands there with its doors open.
+    double from = -1.0;
+    double to   = -1.0;
+    for (std::size_t k = 0; k + 1 < line.timetable.size(); ++k)
+    {
+        const TimetableKnot& a = line.timetable[k];
+        const TimetableKnot& b = line.timetable[k + 1];
+        if (b.alongM - a.alongM < 1e-9 &&
+            std::abs(std::remainder(line.stops[stop].alongM - a.alongM, line.lengthM)) < 0.01)
+        {
+            from = a.timeS + kDoorsWaitS + kDoorsMoveS;
+            to   = b.timeS - kDoorsShutS - kDoorsMoveS;
+        }
+    }
+    if (from < 0.0)
+    {
+        return std::numeric_limits<double>::infinity();
+    }
+    double soonest = std::numeric_limits<double>::infinity();
+    for (int which = 0; which < line.trams; ++which)
+    {
+        const double into = intoLap(line, which, seconds);
+        if (into >= from && into <= to)
+        {
+            return 0.0;
+        }
+        soonest = std::min(soonest, from - into + (into > from ? line.journeyS : 0.0));
+    }
+    return soonest;
+}
+
+std::optional<OnPlatform> platformUnder(const std::vector<TramLine>& lines, const Vec3d& feet)
+{
+    for (std::size_t l = 0; l < lines.size(); ++l)
+    {
+        const TramLine& line = lines[l];
+        for (std::size_t s = 0; line.drawn && s < line.stops.size(); ++s)
+        {
+            const RailPlatform* platform = platformOf(line, line.stops[s]);
+            if (platform == nullptr ||
+                glm::distance(feet, line.stops[s].position) > platform->lengthM)
+            {
+                continue;
+            }
+            // Beside the track where they are, for a platform bends with it.
+            const RailFrame middle = railFrameAt(line, platform->alongM);
+            const double    along  = glm::dot(feet - middle.position, middle.ahead);
+            const RailFrame here   = railFrameAt(line, platform->alongM + along);
+            const double    out    = glm::dot(feet - here.position, here.side) * platform->side;
+            const double    height = glm::dot(feet - here.position, here.up);
+            if (std::abs(along) <= 0.5 * platform->lengthM && out > kPlatformEdgeM - 0.4 &&
+                out < kPlatformEdgeM + kPlatformWidthM && std::abs(height - kPlatformRiseM) < 0.6)
+            {
+                return OnPlatform{.line = l, .stop = s};
+            }
+        }
     }
     return std::nullopt;
 }
@@ -1659,13 +1814,10 @@ std::optional<SeatView> seatView(const std::vector<TramLine>& lines, const Train
 StopStand standAt(const TramLine& line, const TramStop& stop)
 {
     const RailFrame frame = railFrameAt(line, stop.alongM);
-    for (const RailPlatform& platform : line.platforms)
+    if (const double side = platformSide(line, stop); side != 0.0)
     {
-        if (std::abs(platform.alongM - stop.alongM) < 1.0)
-        {
-            return {.position = frame.at(platform.side * (kPlatformEdgeM + 1.7), kPlatformRiseM),
-                    .along    = frame.ahead};
-        }
+        return {.position = frame.at(side * (kPlatformEdgeM + 1.7), kPlatformRiseM),
+                .along    = frame.ahead};
     }
     return {.position = frame.at(4.4, 0.0), .along = frame.ahead};
 }

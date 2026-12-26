@@ -27,6 +27,7 @@
 #include "StarshipSimulator/core/habitat/metrics.h"
 #include "StarshipSimulator/core/habitat/weather.h"
 #include "StarshipSimulator/core/journey.h"
+#include "StarshipSimulator/core/physics/Passenger.h"
 #include "StarshipSimulator/core/physics/PlayerController.h"
 #include "StarshipSimulator/core/physics/RotatingFrame.h"
 #include "StarshipSimulator/core/procgen/TerrainLod.h"
@@ -161,8 +162,14 @@ private:
     [[nodiscard]] double openAhead(const SurfaceSpot& spot, double yawDeg);
     void                 applyTransitView(std::string_view name);
     void                 boardTrain();
-    void                 rideTrain();
-    void                 walkTo(double z, double theta, double yawDeg, double pitchDeg);
+    /// Goes in at an open door, for whoever walks up to it from the platform.
+    void stepAboard(const MoveIntent& intent);
+    /// Out of the train where it is, beside its car; or, having walked out, onto the platform.
+    void leaveTrain();
+    void rideTrain(const MoveIntent& intent, double realSeconds);
+    /// Says when the next train comes to a platform one walks onto, and that it is there.
+    void watchPlatform();
+    void walkTo(double z, double theta, double yawDeg, double pitchDeg);
     /// The eye of someone standing there, on the ground as it is drawn and collided with.
     [[nodiscard]] Vec3d  standingEye(const SurfaceSpot& spot) const;
     void                 flyTo(const Vec3d& eye, double yawDeg, double pitchDeg);
@@ -303,7 +310,9 @@ private:
     std::vector<Bird>                      birdPoses_;
     std::vector<Person>                    peoplePoses_;
     std::vector<TramLine>                  tramLines_;
-    std::optional<TrainSeat>               seat_;               // riding in it, if in one
+    std::optional<Passenger>               aboard_;               // a train, on foot or in a seat
+    std::optional<OnPlatform>              platform_;             // stood on, when last looked
+    bool                                   trainIsIn_   = false;  // with its doors open, there
     double                                 seatHeading_ = 0.0;  // the way its car faced last frame
     std::vector<Tram>                      trams_;
     HabitatMetrics                         metrics_;

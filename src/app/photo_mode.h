@@ -13,6 +13,7 @@
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
 #include "StarshipSimulator/core/journey.h"
 #include "StarshipSimulator/core/math.h"
+#include "StarshipSimulator/core/physics/Passenger.h"
 #include "StarshipSimulator/core/physics/PlayerController.h"
 #include "StarshipSimulator/core/procgen/railway.h"
 #include "StarshipSimulator/physics/PhysicsWorld.h"
@@ -38,7 +39,7 @@ struct BeforePhoto
     HudSettings                hud;
     float                      normalFovDeg = 70.0F;
     std::vector<PropState>     props;
-    std::optional<TrainSeat>   seat;
+    std::optional<Passenger>   aboard;
     double                     seatHeading = 0.0;
     std::optional<std::size_t> touring;
     double                     tourSeconds = 0.0;

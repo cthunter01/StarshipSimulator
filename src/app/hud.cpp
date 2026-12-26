@@ -1080,7 +1080,8 @@ void drawHelp(const HudModel& model, HudSettings& settings)
         ui::textMuted(model.mouseCaptured ? "Mouse captured: Esc to release"
                                           : "Click the view to look around");
         ui::textMuted("WASD move, Shift run, Space jump/rise, Ctrl crouch/descend");
-        ui::textMuted("F walk/fly, V wings, G throw a ball, E kick, C comfort, wheel fly speed");
+        ui::textMuted(
+            "F walk/fly, V wings, G throw a ball, E kick or sit, C comfort, wheel fly speed");
         ui::textMuted("I identify, B binoculars, P pause time, comma/period slower/faster");
         ui::textMuted("K almanac, F2 photo mode, Tab editor, F1 HUD, F12 screenshot");
     }

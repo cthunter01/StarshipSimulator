@@ -227,34 +227,135 @@ std::uint32_t ribMaterial(std::size_t r, std::uint32_t side)
 constexpr double      kDoorDeepM   = 0.038;
 constexpr std::size_t kDoorFromRib = 1;
 constexpr std::size_t kDoorToRib   = 6;
+constexpr double      kLeafInM     = 1.232;  // the flat inner face of a leaf, from the middle
+constexpr double      kDoorPaneM   = 1.25;   // a door's glass starts lower than a window's
+constexpr double      kPaneMiddleM = 0.30;   // of the pane in a leaf, from where the leaves meet
+constexpr double      kPaneHalfM   = 0.22;
 
-/// One length of a body's sides and roof, its doors' part set back by `deep`.
-void addSides(MeshWriter& mesh, double from, double to, double deep)
+constexpr std::array<Vec2d, 4> kNoUv{Vec2d(0.0), Vec2d(0.0), Vec2d(0.0), Vec2d(0.0)};
+
+/// How far a car's side is from its middle at a height: it leans in toward the roof.
+double sideAt(double y)
+{
+    std::size_t r = 0;
+    while (r + 2 < kRibs.size() && kRibs.at(r + 1).y < y)
+    {
+        ++r;
+    }
+    const Rib& low  = kRibs.at(r);
+    const Rib& high = kRibs.at(r + 1);
+    return std::lerp(low.half, high.half, std::clamp((y - low.y) / (high.y - low.y), 0.0, 1.0));
+}
+
+/// The depth of an opening in a lining at `in` from the car's middle, out to just short of the
+/// outside, which stands `back` from the car's side; and a rim of trim round it, a little proud.
+void addReveal(MeshWriter& mesh, double way, double in, double back, const Opening& opening,
+               double sill, double head)
+{
+    constexpr double kShortM = 0.006;  // or it would show through from outside
+    const double     z0      = opening.z - opening.half;
+    const double     z1      = opening.z + opening.half;
+    const auto       outside = [&](const Vec3d& at) {
+        return Vec3d(way * std::max(sideAt(at.y) - back - kShortM, in), at.y, at.z);
+    };
+    const auto reveal = [&](const Vec3d& a, const Vec3d& b, const Vec3d& normal) {
+        mesh.quad({a, b, outside(b), outside(a)}, normal,
+                  {Vec2d(0.0), Vec2d(1.0, 0.0), Vec2d(1.0), Vec2d(0.0, 1.0)}, kInsideTrim);
+    };
+    const Vec3d a(way * in, sill, z0);
+    const Vec3d b(way * in, sill, z1);
+    const Vec3d c(way * in, head, z1);
+    const Vec3d d(way * in, head, z0);
+    reveal(a, b, kY);
+    reveal(b, c, -kZ);
+    reveal(c, d, -kY);
+    reveal(d, a, kZ);
+    for (const double y : {sill - 0.02, head + 0.02})
+    {
+        put(mesh, Vec3d(way * (in - 0.012), y, opening.z), Vec3d(0.014, 0.022, opening.half + 0.04),
+            kInsideTrim);
+    }
+}
+
+/// A strip of a body between two ribs, on one side, set in by `in`.
+void addPlate(MeshWriter& mesh, std::size_t r, double way, double from, double to, double in)
+{
+    const Rib&  low     = kRibs.at(r);
+    const Rib&  high    = kRibs.at(r + 1);
+    const Vec2d normal0 = ribNormal(r);
+    const Vec2d normal1 = ribNormal(r + 1);
+    const auto  at      = [&](const Rib& rib, double z) {
+        return Vec3d(way * (rib.half - in), rib.y, z);
+    };
+    const Vec3d n0(way * normal0.x, normal0.y, 0.0);
+    const Vec3d n1(way * normal1.x, normal1.y, 0.0);
+    mesh.smoothQuad({at(low, from), at(low, to), at(high, to), at(high, from)}, {n0, n0, n1, n1},
+                    {Vec2d(from, low.y), Vec2d(to, low.y), Vec2d(to, high.y), Vec2d(from, high.y)},
+                    ribMaterial(r, kCarShell));
+}
+
+/// One length of a body's sides and roof, with or without the part where doors are.
+void addSides(MeshWriter& mesh, double from, double to, bool doorway)
 {
     for (std::size_t r = 0; r + 1 < kRibs.size(); ++r)
     {
-        const Rib&   low     = kRibs.at(r);
-        const Rib&   high    = kRibs.at(r + 1);
-        const Vec2d  normal0 = ribNormal(r);
-        const Vec2d  normal1 = ribNormal(r + 1);
-        const double in      = r >= kDoorFromRib && r < kDoorToRib ? deep : 0.0;
+        if (doorway && r >= kDoorFromRib && r < kDoorToRib)
+        {
+            continue;
+        }
         for (const double way : {-1.0, 1.0})
         {
-            const auto at = [&](const Rib& rib, double z) {
-                return Vec3d(way * (rib.half - in), rib.y, z);
-            };
-            const Vec3d n0(way * normal0.x, normal0.y, 0.0);
-            const Vec3d n1(way * normal1.x, normal1.y, 0.0);
-            mesh.smoothQuad(
-                {at(low, from), at(low, to), at(high, to), at(high, from)}, {n0, n0, n1, n1},
-                {Vec2d(from, low.y), Vec2d(to, low.y), Vec2d(to, high.y), Vec2d(from, high.y)},
-                ribMaterial(r, kCarShell));
+            addPlate(mesh, r, way, from, to, 0.0);
         }
     }
 }
 
-/// The straight part of a body, from one z to another, with its doors standing back in their
-/// openings.
+/// A leaf of a door, half the doorway: a curved plate like the side it closes, standing back a
+/// little; a flat lining with its pane; and rubber round the edge.
+void addLeaf(MeshWriter& mesh, const Opening& door, double side, double way)
+{
+    const double meet = door.z;
+    const double far  = door.z + (way * door.half);
+    const double z0   = std::min(meet, far);
+    const double z1   = std::max(meet, far);
+    const auto   skin = [&](std::size_t r, double z) {
+        return Vec3d(side * (kRibs.at(r).half - kDoorDeepM), kRibs.at(r).y, z);
+    };
+    const auto lining = [&](double y, double z) { return Vec3d(side * kLeafInM, y, z); };
+    for (std::size_t r = kDoorFromRib; r < kDoorToRib; ++r)
+    {
+        addPlate(mesh, r, side, z0, z1, kDoorDeepM);
+        for (const double z : {z0, z1})
+        {
+            mesh.quad({skin(r, z), skin(r + 1, z), lining(kRibs.at(r + 1).y, z),
+                       lining(kRibs.at(r).y, z)},
+                      kZ * (z > z0 ? 1.0 : -1.0), kNoUv, kRubber);
+        }
+    }
+    const double foot = kRibs.at(kDoorFromRib).y;
+    const double head = kRibs.at(kDoorToRib).y;
+    mesh.quad({skin(kDoorFromRib, z0), skin(kDoorFromRib, z1), lining(foot, z1), lining(foot, z0)},
+              -kY, kNoUv, kRubber);
+    mesh.quad({skin(kDoorToRib, z0), skin(kDoorToRib, z1), lining(head, z1), lining(head, z0)}, kY,
+              kNoUv, kRubber);
+
+    // Its lining, round the pane.
+    const double pane0 = door.z + (way * kPaneMiddleM) - kPaneHalfM;
+    const double pane1 = pane0 + (2.0 * kPaneHalfM);
+    const auto   panel = [&](double a, double b, double y0, double y1) {
+        mesh.quad({lining(y0, a), lining(y0, b), lining(y1, b), lining(y1, a)}, kX * -side,
+                  {Vec2d(a, y0), Vec2d(b, y0), Vec2d(b, y1), Vec2d(a, y1)}, kInsideWall);
+    };
+    panel(z0, pane0, foot, head);
+    panel(pane1, z1, foot, head);
+    panel(pane0, pane1, foot, kDoorPaneM);
+    panel(pane0, pane1, car_layout::kHeadM, head);
+    addReveal(mesh, side, kLeafInM, kDoorDeepM, {.z = 0.5 * (pane0 + pane1), .half = kPaneHalfM},
+              kDoorPaneM, car_layout::kHeadM);
+}
+
+/// The straight part of a body, from one z to another, with holes for its doors and the rubber
+/// round them.
 void addShell(MeshWriter& mesh, double from, double to, std::span<const Opening> doors)
 {
     double reached = from;
@@ -262,8 +363,8 @@ void addShell(MeshWriter& mesh, double from, double to, std::span<const Opening>
     {
         const double z0 = door.z - door.half;
         const double z1 = door.z + door.half;
-        addSides(mesh, reached, z0, 0.0);
-        addSides(mesh, z0, z1, kDoorDeepM);
+        addSides(mesh, reached, z0, false);
+        addSides(mesh, z0, z1, true);
         reached = z1;
         for (const double way : {-1.0, 1.0})
         {
@@ -291,7 +392,7 @@ void addShell(MeshWriter& mesh, double from, double to, std::span<const Opening>
                   kY);
         }
     }
-    addSides(mesh, reached, to, 0.0);
+    addSides(mesh, reached, to, false);
     // Its underside.
     mesh.quad({Vec3d(-kRibs[0].half, kRibs[0].y, from), Vec3d(kRibs[0].half, kRibs[0].y, from),
                Vec3d(kRibs[0].half, kRibs[0].y, to), Vec3d(-kRibs[0].half, kRibs[0].y, to)},
@@ -803,6 +904,37 @@ CpuMesh buildCoach()
     return mesh.take();
 }
 
+DoorSlide doorSlide(double open)
+{
+    // Clear of the side before it slides past it.
+    return {.outM   = 0.125 * glm::smoothstep(0.0, 0.32, open),
+            .alongM = 0.64 * glm::smoothstep(0.16, 1.0, open)};
+}
+
+CpuMesh buildDoors(bool driving)
+{
+    MeshWriter mesh(Vec3d(0.0));
+    for (const Opening& door : car_layout::doors(driving))
+    {
+        for (const double side : {-1.0, 1.0})
+        {
+            addLeaf(mesh, door, side, -1.0);
+            addLeaf(mesh, door, side, 1.0);
+        }
+    }
+    return mesh.take();
+}
+
+CpuMesh buildDoorLeaves(bool driving, double side, double way)
+{
+    MeshWriter mesh(Vec3d(0.0));
+    for (const Opening& door : car_layout::doors(driving))
+    {
+        addLeaf(mesh, door, side, way);
+    }
+    return mesh.take();
+}
+
 CpuMesh buildBogie(bool details)
 {
     if (details)
@@ -871,14 +1003,54 @@ CpuMesh buildFarCar()
 namespace
 {
 
-constexpr double kInHalfM   = 1.22;  // the lining stands in from the shell
-constexpr double kCeilingM  = 3.02;
-constexpr double kSkinHalfM = 1.335;
-constexpr double kDoorPaneM = 1.25;  // a door's glass starts lower than a window's
+constexpr double kInHalfM  = car_layout::kWallM;  // the lining stands in from the shell
+constexpr double kCeilingM = car_layout::kCeilingM;
 
-/// The lining of one side: below, between and above the windows, and the depth of each opening.
+/// A doorway from inside: its jambs, its head, and the sill one steps over, out to the leaves.
+void addDoorway(MeshWriter& mesh, double way, const Opening& door)
+{
+    const double z0   = door.z - door.half;
+    const double z1   = door.z + door.half;
+    const double head = car_layout::kDoorHeadM;
+    const auto   at   = [&](double x, double y, double z) { return Vec3d(way * x, y, z); };
+    for (std::size_t r = kDoorFromRib; r < kDoorToRib; ++r)
+    {
+        const double y0 = std::max(kRibs.at(r).y, kCarFloorM);
+        const double y1 = kRibs.at(r + 1).y;
+        const double x0 = kRibs.at(r).half - kDoorDeepM;
+        const double x1 = kRibs.at(r + 1).half - kDoorDeepM;
+        for (const double end : {-1.0, 1.0})
+        {
+            const double z = end < 0.0 ? z0 : z1;
+            mesh.quad({at(kInHalfM, y0, z), at(x0, y0, z), at(x1, y1, z), at(kInHalfM, y1, z)},
+                      kZ * -end, kNoUv, kInsideTrim);
+        }
+    }
+    const double topM = kRibs.at(kDoorToRib).half - kDoorDeepM;
+    mesh.quad(
+        {at(kInHalfM, head, z0), at(kInHalfM, head, z1), at(topM, head, z1), at(topM, head, z0)},
+        -kY, kNoUv, kInsideTrim);
+    // The floor goes on to the edge, over a plate that closes the gap under it; a strip of light
+    // metal says where the edge is.
+    const double edge = kRibs.at(kDoorFromRib).half - kDoorDeepM;
+    const double foot = kRibs.at(kDoorFromRib).y;
+    const double sill = edge - 0.07;
+    mesh.quad({at(kInHalfM, kCarFloorM, z0), at(kInHalfM, kCarFloorM, z1), at(sill, kCarFloorM, z1),
+               at(sill, kCarFloorM, z0)},
+              kY, {Vec2d(kInHalfM, z0), Vec2d(kInHalfM, z1), Vec2d(sill, z1), Vec2d(sill, z0)},
+              kInsideFloor);
+    mesh.quad({at(sill, kCarFloorM, z0), at(sill, kCarFloorM, z1), at(edge, kCarFloorM, z1),
+               at(edge, kCarFloorM, z0)},
+              kY, kNoUv, kInsideTrim);
+    mesh.quad({at(edge, foot, z0), at(edge, foot, z1), at(edge, kCarFloorM, z1),
+               at(edge, kCarFloorM, z0)},
+              kX * way, kNoUv, kInsideTrim);
+}
+
+/// The lining of one side: below, between and above the windows, the depth of each opening, and the
+/// doorways, which `doorway` tells from windows.
 void addLining(MeshWriter& mesh, double way, double from, double to,
-               const std::vector<Opening>& openings)
+               const std::vector<Opening>& openings, const auto& doorway)
 {
     const auto panel = [&](double z0, double z1, double y0, double y1) {
         if (z1 - z0 < 1e-3)
@@ -893,40 +1065,26 @@ void addLining(MeshWriter& mesh, double way, double from, double to,
     double reached = from;
     for (const Opening& opening : openings)
     {
-        const bool   door = opening.half < 0.61;  // the pane in a door is narrower than a window
-        const double sill = door ? kDoorPaneM : car_layout::kSillM;
-        const double head = car_layout::kHeadM;
-        const double z0   = opening.z - opening.half;
-        const double z1   = opening.z + opening.half;
+        const double z0 = opening.z - opening.half;
+        const double z1 = opening.z + opening.half;
         panel(reached, z0, kCarFloorM, kCeilingM);
-        panel(z0, z1, kCarFloorM, sill);
-        panel(z0, z1, head, kCeilingM);
-        const auto reveal = [&](const Vec3d& a, const Vec3d& b, const Vec3d& normal) {
-            const Vec3d out(way * (kSkinHalfM - kInHalfM), 0.0, 0.0);
-            mesh.quad({a, b, b + out, a + out}, normal,
-                      {Vec2d(0.0), Vec2d(1.0, 0.0), Vec2d(1.0), Vec2d(0.0, 1.0)}, kInsideTrim);
-        };
-        const Vec3d a(way * kInHalfM, sill, z0);
-        const Vec3d b(way * kInHalfM, sill, z1);
-        const Vec3d c(way * kInHalfM, head, z1);
-        const Vec3d d(way * kInHalfM, head, z0);
-        reveal(a, b, kY);
-        reveal(b, c, -kZ);
-        reveal(c, d, -kY);
-        reveal(d, a, kZ);
-        // A rim of trim round it, standing a little proud.
-        const double x = way * (kInHalfM - 0.012);
-        for (const double y : {sill - 0.02, head + 0.02})
+        if (doorway(opening))
         {
-            put(mesh, Vec3d(x, y, 0.5 * (z0 + z1)), Vec3d(0.014, 0.022, opening.half + 0.04),
-                kInsideTrim);
+            panel(z0, z1, car_layout::kDoorHeadM, kCeilingM);
+            addDoorway(mesh, way, opening);
+        }
+        else
+        {
+            panel(z0, z1, kCarFloorM, car_layout::kSillM);
+            panel(z0, z1, car_layout::kHeadM, kCeilingM);
+            addReveal(mesh, way, kInHalfM, 0.0, opening, car_layout::kSillM, car_layout::kHeadM);
         }
         reached = z1;
     }
     panel(reached, to, kCarFloorM, kCeilingM);
 }
 
-/// A pair of seats side by side, their backs at `z`, facing `ahead`.
+/// A pair of seats side by side, their backs at `z`, facing `ahead` (car_layout::SeatRow).
 void addSeats(MeshWriter& mesh, double way, double z, double ahead)
 {
     const double middle = way * 0.735;
@@ -945,51 +1103,54 @@ void addSeats(MeshWriter& mesh, double way, double z, double ahead)
 CpuMesh buildCarInside(bool driving)
 {
     MeshWriter   mesh(Vec3d(0.0));
-    const double from = -kHalfLengthM + 0.08;
-    const double to   = driving ? car_layout::kCabFromM : kHalfLengthM - 0.08;
+    const double from = car_layout::kBackWallM;
+    const double to   = car_layout::frontWall(driving);
 
-    std::vector<Opening> openings;
-    const auto collect = [&](std::span<const Opening> windows, std::span<const Opening> doors) {
-        openings.assign(windows.begin(), windows.end());
-        for (const Opening& door : doors)
-        {
-            openings.push_back({.z = door.z - 0.30, .half = 0.22});
-            openings.push_back({.z = door.z + 0.30, .half = 0.22});
-        }
-        std::ranges::sort(openings, {}, &Opening::z);
+    const std::span<const Opening> doors = car_layout::doors(driving);
+    const std::span<const Opening> windows =
+        driving ? std::span<const Opening>(car_layout::kDrivingWindows) : car_layout::kCoachWindows;
+    std::vector<Opening> openings(windows.begin(), windows.end());
+    openings.insert(openings.end(), doors.begin(), doors.end());
+    std::ranges::sort(openings, {}, &Opening::z);
+    const auto doorway = [&](const Opening& opening) {
+        return std::ranges::any_of(doors, [&](const Opening& d) { return d.z == opening.z; });
     };
-    if (driving)
-    {
-        collect(car_layout::kDrivingWindows, car_layout::kDrivingDoors);
-    }
-    else
-    {
-        collect(car_layout::kCoachWindows, car_layout::kCoachDoors);
-    }
     for (const double way : {-1.0, 1.0})
     {
-        addLining(mesh, way, from, to, openings);
-        // Racks over the windows, a strip light beside each, a cove up to the ceiling.
-        put(mesh, Vec3d(way * 1.02, 2.80, 0.5 * (from + to)), Vec3d(0.17, 0.012, 0.5 * (to - from)),
-            kInsideTrim);
+        addLining(mesh, way, from, to, openings, doorway);
+        // Racks over the windows, but not over the doors, where people stand.
+        double     reached = from;
+        const auto rack    = [&](double until) {
+            put(mesh, Vec3d(way * 1.02, 2.80, 0.5 * (reached + until)),
+                Vec3d(0.17, 0.012, 0.5 * (until - reached)), kInsideTrim);
+        };
+        for (const Opening& door : doors)
+        {
+            rack(door.z - door.half - 0.10);
+            reached = door.z + door.half + 0.10;
+        }
+        rack(to);
+        // A strip light to each side.
         mesh.quad(
             {Vec3d(way * 0.62, kCeilingM - 0.004, from), Vec3d(way * 0.74, kCeilingM - 0.004, from),
              Vec3d(way * 0.74, kCeilingM - 0.004, to), Vec3d(way * 0.62, kCeilingM - 0.004, to)},
             -kY, {Vec2d(0.0), Vec2d(1.0, 0.0), Vec2d(1.0), Vec2d(0.0, 1.0)}, kInsideLamp);
-        // Seats in bays, one window to each.
-        const int bays = driving ? 3 : 4;
-        for (int bay = 0; bay < bays; ++bay)
+        // Seats in bays, one window to each, with a little table under it.
+        for (const car_layout::SeatRow& row : car_layout::seats(driving))
         {
-            const double back = -4.0 + (2.0 * bay);
-            addSeats(mesh, way, back + 0.02, 1.0);
-            addSeats(mesh, way, back + 1.98, -1.0);
-            put(mesh, Vec3d(way * 1.08, 1.70, back + 1.0), Vec3d(0.14, 0.012, 0.22), kInsideTrim);
+            addSeats(mesh, way, row.back, row.facing);
+            if (row.facing > 0.0 && row.back > from + 1.0)
+            {
+                put(mesh, Vec3d(way * 1.08, 1.70, row.back + 0.98), Vec3d(0.14, 0.012, 0.22),
+                    kInsideTrim);
+            }
         }
-        addSeats(mesh, way, from + 0.02, 1.0);
-        for (const double z :
-             driving ? std::vector<double>{-4.2, 2.1} : std::vector<double>{-4.2, 4.2})
+        for (const double z : car_layout::poles(driving))
         {
-            put(mesh, Vec3d(way * 0.45, 2.0, z), Vec3d(0.016, 1.02, 0.016), kInsideTrim);
+            put(mesh, Vec3d(way * car_layout::kPoleM, 0.5 * (kCarFloorM + kCeilingM), z),
+                Vec3d(car_layout::kPoleHalfM, 0.5 * (kCeilingM - kCarFloorM),
+                      car_layout::kPoleHalfM),
+                kInsideTrim);
         }
     }
     mesh.quad(

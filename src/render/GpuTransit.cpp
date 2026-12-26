@@ -40,11 +40,17 @@ constexpr double kShadowReachM  = 340.0;  // as far as the shadow map goes
 constexpr double kTramRangeM    = 2540.0;
 constexpr double kFarCarM       = 900.0;  // a train car is one box from here on
 constexpr double kBogiesM       = 700.0;
+constexpr double kInsideM       = 160.0;  // as far as one can see anything in at an open door
 
 // Bits of a train car's tint; must match shaders/include/railway.glsl.
 constexpr std::uint32_t kWhiteLamps = 4;
 constexpr std::uint32_t kRedLamps   = 8;
 constexpr std::uint32_t kDrivingCar = 16;
+constexpr std::uint32_t kDoorAway   = 32;  // a leaf of a door, out of its doorway
+
+/// The leaves of a car's doors that move together: the side they are on, and the way they slide.
+constexpr std::array<std::pair<double, double>, 4> kDoorLeaves{
+    {{1.0, -1.0}, {1.0, 1.0}, {-1.0, -1.0}, {-1.0, 1.0}}};
 
 Vec4f packed(const Quatd& turn)
 {
@@ -165,10 +171,20 @@ GpuTransit::GpuTransit(SDL_GPUDevice* device, const std::vector<TrackChunk>& tra
     farCar_        = append(buildFarCar());
     insideDriving_ = append(buildCarInside(true));
     insideCoach_   = append(buildCarInside(false));
-    sleeper_       = append(buildSleeper(true));
-    farSleeper_    = append(buildSleeper(false));
-    fastenings_    = append(buildFastenings());
-    railJoint_     = append(buildRailJoint());
+    for (const bool driving : {false, true})
+    {
+        const std::size_t kind = driving ? 1 : 0;
+        doorsShut_.at(kind)    = append(buildDoors(driving));
+        for (std::size_t leaf = 0; leaf < kDoorLeaves.size(); ++leaf)
+        {
+            const auto& [side, way]       = kDoorLeaves.at(leaf);
+            doorLeaves_.at(kind).at(leaf) = append(buildDoorLeaves(driving, side, way));
+        }
+    }
+    sleeper_    = append(buildSleeper(true));
+    farSleeper_ = append(buildSleeper(false));
+    fastenings_ = append(buildFastenings());
+    railJoint_  = append(buildRailJoint());
     for (int variant = 0; variant < kStoneVariants; ++variant)
     {
         cribStones_.push_back(append(buildCribStones(variant)));
@@ -264,7 +280,7 @@ void GpuTransit::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frust
     for (const Tram& tram : trams)
     {
         if ((tram.kind == CarKind::DRIVING || tram.kind == CarKind::COACH) &&
-            staging_.size() + 3 <= kMaxTransitInstances &&
+            staging_.size() + 7 <= kMaxTransitInstances &&
             glm::distance(tram.position, camera) < range)
         {
             addTrainCar(tram, camera, frustum);
@@ -366,6 +382,42 @@ void GpuTransit::addSleepers(const Vec3d& camera, const Frustum& frustum, double
          [](const NearSleeper& one) { return one.distance < kSleeperShadeM; });
 }
 
+void GpuTransit::addDoors(const Tram& car, const TransitInstance& body, std::uint32_t first,
+                          bool inView, bool shades)
+{
+    const std::size_t kind = car.kind == CarKind::DRIVING ? 1 : 0;
+    const auto        both = [&](const Chunk& mesh, std::uint32_t instance) {
+        if (inView)
+        {
+            draw(draws_, mesh, instance);
+        }
+        if (shades)
+        {
+            draw(shadowDraws_, mesh, instance);
+        }
+    };
+    if (car.doorsOpen <= 0.0)
+    {
+        both(doorsShut_.at(kind), first);
+        return;
+    }
+    const Quatd     turn  = onRails(car.position, car.forward);
+    const DoorSlide slide = doorSlide(car.doorsOpen);
+    for (std::size_t leaf = 0; leaf < kDoorLeaves.size(); ++leaf)
+    {
+        const auto& [side, way] = kDoorLeaves.at(leaf);
+        const auto instance     = static_cast<std::uint32_t>(staging_.size());
+        staging_.push_back(body);
+        if (side * car.doorSide > 0.0)
+        {
+            staging_.back().position +=
+                Vec3f(turn * Vec3d(side * slide.outM, 0.0, way * slide.alongM));
+            staging_.back().tint |= kDoorAway;
+        }
+        both(doorLeaves_.at(kind).at(leaf), instance);
+    }
+}
+
 void GpuTransit::addTrainCar(const Tram& car, const Vec3d& camera, const Frustum& frustum)
 {
     constexpr double kReach   = 10.5;
@@ -392,11 +444,17 @@ void GpuTransit::addTrainCar(const Tram& car, const Vec3d& camera, const Frustum
     {
         draw(shadowDraws_, body, first);
     }
+    if (distance <= kFarCarM)
+    {
+        addDoors(car, TransitInstance(staging_[first]), first, inView, shades);
+    }
 
-    // From inside it one sees its walls and seats; its shell only shows from outside.
-    const Vec3d eye = glm::inverse(turn) * -relative;
-    if (std::abs(eye.x) < 0.5 * kCarWidthM && std::abs(eye.z) < 0.5 * kCarBodyLengthM &&
-        eye.y > 0.8 && eye.y < 3.3)
+    // From inside it one sees its walls and seats, and so one does through an open door; its shell
+    // only shows from outside.
+    const Vec3d eye    = glm::inverse(turn) * -relative;
+    const bool  within = std::abs(eye.x) < 0.5 * kCarWidthM &&
+                         std::abs(eye.z) < 0.5 * kCarBodyLengthM && eye.y > 0.8 && eye.y < 3.3;
+    if (within || (inView && car.doorsOpen > 0.0 && distance < kInsideM))
     {
         draw(draws_, driving ? insideDriving_ : insideCoach_, first);
     }

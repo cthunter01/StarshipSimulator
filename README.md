@@ -52,7 +52,7 @@ all synthesised on the fly rather than played from files.
 
 The habitat is inhabited. People walk the streets of its towns, stand about the square and the market stalls
 and sit on the benches, fewer of them out after dark and in the rain; you bump into them rather than walking
-through. A railway runs in a ring down every valley on a ballasted track (T for a seat on the nearest train),
+through. A railway runs in a ring down every valley on a ballasted track (walk aboard at a station, or T for a seat on the nearest train),
 with a viaduct over the narrows of the lake; stand on a tram and it carries you along. The lines are engineered rather than draped
 over the land: each alignment is smoothed until it could be built, the ground is cut and filled to
 meet it with embankments and cuttings sloped at a constant angle, and where the land falls away the
@@ -115,8 +115,9 @@ cmake --workflow --preset dev-msvc     # configure + build + test, MSVC Debug
 ```
 
 Controls: click the view to capture the mouse (Esc releases it). J sets off on the habitat's guided crossing and
-1 to 9 go to its bookmarked views, where it has them (every habitat that comes with the program does). T takes a seat on the train and gets off
-again. WASD to move, Shift to run, Space to jump
+1 to 9 go to its bookmarked views, where it has them (every habitat that comes with the program does). Walk in at the train's doors
+when it stands at a platform, about the car, and off again where you like; E sits down and gets up. T takes a seat on
+the nearest train from anywhere, and gets off at once. WASD to move, Shift to run, Space to jump
 (walk), rise (fly) or flap (wings), Ctrl held to crouch (walk) or descend (fly), F toggles walking/flying, V straps
 on a pair of wings,
 K opens the almanac (what this place is, in numbers), F2 is photo mode (below),

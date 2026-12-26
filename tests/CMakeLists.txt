@@ -6,6 +6,7 @@ add_executable(StarshipSimulator_tests
     astro_tests.cpp
     benchmark_tests.cpp
     birds_tests.cpp
+    boarding_tests.cpp
     buildings_tests.cpp
     camera_tests.cpp
     cloud_deck_tests.cpp

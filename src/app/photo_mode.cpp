@@ -161,7 +161,7 @@ void Application::enterPhotoMode()
                          .hud              = hudSettings_,
                          .normalFovDeg     = normalFovDeg_,
                          .props            = {physics_->props().begin(), physics_->props().end()},
-                         .seat             = seat_,
+                         .aboard           = aboard_,
                          .seatHeading      = seatHeading_,
                          .touring          = touring_,
                          .tourSeconds      = tourSeconds_,
@@ -170,7 +170,7 @@ void Application::enterPhotoMode()
                          .journeyPose      = journeyPose_};
     journey_.reset();
     touring_.reset();
-    seat_.reset();
+    aboard_.reset();
     tourCaption_.clear();
 
     // The camera takes over from the body: it goes anywhere in the air, slowly, through anything.
@@ -215,7 +215,7 @@ void Application::leavePhotoMode()
     flockDriftM_      = before.flockDriftM;
     cloudSettings_    = before.clouds;
     normalFovDeg_     = before.normalFovDeg;
-    seat_             = before.seat;
+    aboard_           = before.aboard;
     seatHeading_      = before.seatHeading;
     touring_          = before.touring;
     tourSeconds_      = before.tourSeconds;
@@ -557,7 +557,7 @@ void Application::applyPostcard(const Postcard& card)
     }
     journey_.reset();
     touring_.reset();
-    seat_.reset();
+    aboard_.reset();
     HudSettings& hud       = hudSettings_;
     animationSeconds_      = card.animationSeconds;
     gustDriftM_            = card.gustDriftM;
