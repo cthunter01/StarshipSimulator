@@ -4,6 +4,7 @@ add_library(StarshipSimulator_core STATIC
     almanac.cpp
     app_options.cpp
     assets/assets.cpp
+    audio/Recordings.cpp
     audio/Soundscape.cpp
     astro/astro_time.cpp
     astro/ephemeris.cpp

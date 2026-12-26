@@ -78,6 +78,7 @@ TEST(Landscape, RiversRunDownTheMiddleOfEachValley)
             EXPECT_LT(offCentre, landHalfWidth - 800.0) << z;
             // In the water, at wading depth, and the land rises away from it.
             EXPECT_LT(landscape.shoreDistance(z, theta), 0.0);
+            EXPECT_LT(landscape.riverBankDistance(z, theta), 0.0);
             EXPECT_NEAR(geometry.waterDepth(z, theta), kWaterDepthM, 0.05) << z;
             const bool   inLake = std::ranges::any_of(landscape.lakes(), [&](const Lake& lake) {
                 return lake.valley == valley && std::abs(z - lake.z) < lake.halfLengthM + 100.0;
@@ -112,6 +113,7 @@ TEST(Landscape, SmallHabitatsGetAPondAndNoRiver)
     const HabitatGeometry geometry(playgroundSpec());
     EXPECT_FALSE(geometry.landscape().hasRivers());
     EXPECT_EQ(geometry.landscape().lakes().size(), 3U);
+    EXPECT_EQ(geometry.landscape().riverBankDistance(0.0, 0.0, 500.0), 500.0);
 }
 
 TEST(Landscape, WoodsCoverAboutTheRequestedShareOfTheFloor)

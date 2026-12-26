@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 
+#include "StarshipSimulator/core/audio/Recordings.h"
 #include "StarshipSimulator/core/audio/Soundscape.h"
 
 namespace StarshipSimulator
@@ -21,6 +23,8 @@ public:
     AudioDevice(AudioDevice&&)                 = delete;
     AudioDevice& operator=(AudioDevice&&)      = delete;
 
+    /// What to play from; until then only footsteps and the like are heard.
+    void setRecordings(std::shared_ptr<const audio::Recordings> recordings);
     void setMix(const audio::SoundMix& mix);
     void play(audio::Sound sound, double level = 1.0);
 

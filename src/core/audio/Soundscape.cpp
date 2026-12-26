@@ -5,9 +5,13 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
+#include <tuple>
+#include <utility>
 
 #include "StarshipSimulator/core/SplitMix64.h"
+#include "StarshipSimulator/core/audio/Recordings.h"
 #include "StarshipSimulator/core/math.h"
 
 namespace StarshipSimulator::audio
@@ -16,22 +20,36 @@ namespace StarshipSimulator::audio
 namespace
 {
 
-constexpr double kGlideSeconds = 0.08;  // how quickly the mix follows the listener
+constexpr double kGlideSeconds = 0.25;  // how quickly the mix follows the listener
+constexpr double kFadeSeconds  = 4.0;   // how long a bed takes to go over into itself
 
 double glideTowards(double from, double to, double amount)
 {
     return from + ((to - from) * amount);
 }
 
-/// Levels of the beds against each other: wind and water loudest, the town a murmur.
-constexpr double kWindGain  = 0.42;
-constexpr double kLeafGain  = 0.30;
-constexpr double kWaterGain = 0.42;
-constexpr double kRainGain  = 0.36;
-constexpr double kTownGain  = 0.20;
-constexpr double kCallGain  = 0.2;
-constexpr double kDripGain  = 0.35;
-constexpr double kStepGain  = 0.55;
+double fromDecibels(double decibels)
+{
+    return std::pow(10.0, decibels / 20.0);
+}
+
+// The levels. Every bed's file has been brought to -26 dB (A-weighted, as the ear hears it) and
+// every bird's to -20, so these say how loud each is at its fullest, compared with the others. The
+// birds are to stand well clear of the wind and the water: those are a background.
+const double kBreezeGain  = fromDecibels(-1.0);
+const double kLeafGain    = fromDecibels(-7.0);
+const double kStreamGain  = fromDecibels(-10.0);
+const double kShoreGain   = fromDecibels(-9.0);
+const double kRainGain    = fromDecibels(-2.0);
+const double kCricketGain = fromDecibels(-15.0);
+const double kTownGain    = fromDecibels(-11.0);
+const double kSongGain    = fromDecibels(-1.0);  // of a bird as near as they come
+
+constexpr double kStepGain = 0.3;
+
+// Birds: how near and how far they perch (m).
+constexpr double kNearestM  = 12.0;
+constexpr double kFarthestM = 70.0;
 
 }  // namespace
 
@@ -44,6 +62,22 @@ double Soundscape::OnePole::low(double input, double coefficient)
 Soundscape::Soundscape(int sampleRate, std::uint64_t seed)
   : sampleRate_(std::max(8000, sampleRate)), noise_{SplitMix64(hashSeed(seed, 0xA0D10))}
 {
+}
+
+void Soundscape::setRecordings(std::shared_ptr<const Recordings> recordings)
+{
+    recordings_ = std::move(recordings);
+    loops_      = {};
+    singers_    = {};
+    if (recordings_ == nullptr || recordings_->birds.empty())
+    {
+        return;
+    }
+    for (Singer& singer : singers_)
+    {
+        perch(singer);
+        singer.rest = noise_.between(0.3, 5.0);
+    }
 }
 
 void Soundscape::setMix(const SoundMix& mix)
@@ -100,126 +134,165 @@ double Soundscape::coefficient(double cutoffHz) const
     return 1.0 - std::exp(-2.0 * kPi * cutoffHz / sampleRate_);
 }
 
-void Soundscape::startCall(bool cricket)
-{
-    const auto free =
-        std::ranges::find_if(chirps_, [](const Chirp& c) { return c.remaining <= 0.0; });
-    if (free == chirps_.end())
-    {
-        return;
-    }
-    Chirp call;
-    call.pan = 0.8 * noise_.next();
-    if (cricket)
-    {
-        call.length = 0.25 + (0.1 * noise_.next());
-        call.fromHz = 4300.0 + (300.0 * noise_.next());
-        call.toHz   = call.fromHz;
-        call.pulses = 4 + static_cast<int>(3.0 * (noise_.next() + 1.0));
-        call.level  = 0.35 + (0.2 * noise_.next());
-    }
-    else
-    {
-        // A whistle: a quick sweep up or down somewhere between 2 and 6 kHz.
-        call.length = 0.06 + (0.05 * (noise_.next() + 1.0));
-        call.fromHz = 3200.0 + (1400.0 * noise_.next());
-        call.toHz   = call.fromHz * (1.0 + (0.45 * noise_.next()));
-        call.pulses = 1;
-        call.level  = 0.5 + (0.4 * noise_.next());
-    }
-    call.remaining = call.length;
-    *free          = call;
-}
-
-double Soundscape::ambience(Channel& channel, double gust, double burble, double murmur)
-{
-    // Wind: noise pushed through two low-passes whose cutoff rises with the wind and its gusts.
-    const double windCut  = 140.0 + (55.0 * now_.windSpeedMS * gust);
-    const double windRaw  = channel.windLow.low(noise_.next(), coefficient(windCut));
-    const double windBody = channel.windBody.low(windRaw, coefficient(windCut * 1.6));
-    // ...less the lowest rumble, which on headphones is felt more than heard.
-    const double wind = (windBody - channel.windRumble.low(windBody, coefficient(70.0))) * 8.0;
-    // Leaves: the hiss above a couple of kHz, swelling with each gust.
-    const double leafIn   = noise_.next();
-    const double leafHigh = leafIn - channel.leafHigh.low(leafIn, coefficient(2200.0));
-    const double leaves =
-        channel.leafLow.low(leafHigh, coefficient(6500.0)) * (0.25 + (gust * gust));
-    // Water: a band of noise, burbling.
-    const double waterIn   = noise_.next();
-    const double waterBand = channel.waterLow.low(waterIn, coefficient(1400.0)) -
-                             channel.waterHigh.low(waterIn, coefficient(280.0));
-    const double water     = waterBand * burble * 2.2;
-    // Rain: the hiss of a million drops.
-    const double rainIn   = noise_.next();
-    const double rainHigh = rainIn - channel.rainHigh.low(rainIn, coefficient(700.0));
-    const double rain     = channel.rainLow.low(rainHigh, coefficient(9000.0));
-    // A town: a low murmur.
-    const double town = channel.townLow.low(noise_.next(), coefficient(420.0)) * 3.0 * murmur;
-
-    const double dayOnly = 1.0 - (0.6 * now_.night);
-    return (wind * kWindGain * now_.wind) + (leaves * kLeafGain * now_.leaves) +
-           (water * kWaterGain * now_.water) + (rain * kRainGain * now_.rain) +
-           (town * kTownGain * now_.town * dayOnly);
-}
-
 void Soundscape::glide(double amount)
 {
     now_.wind        = glideTowards(now_.wind, target_.wind, amount);
     now_.windSpeedMS = glideTowards(now_.windSpeedMS, target_.windSpeedMS, amount);
     now_.leaves      = glideTowards(now_.leaves, target_.leaves, amount);
-    now_.water       = glideTowards(now_.water, target_.water, amount);
+    now_.stream      = glideTowards(now_.stream, target_.stream, amount);
+    now_.shore       = glideTowards(now_.shore, target_.shore, amount);
     now_.rain        = glideTowards(now_.rain, target_.rain, amount);
     now_.town        = glideTowards(now_.town, target_.town, amount);
     now_.birds       = glideTowards(now_.birds, target_.birds, amount);
     now_.night       = glideTowards(now_.night, target_.night, amount);
     now_.inside      = glideTowards(now_.inside, target_.inside, amount);
+    now_.windLevel   = glideTowards(now_.windLevel, target_.windLevel, amount);
+    now_.birdLevel   = glideTowards(now_.birdLevel, target_.birdLevel, amount);
     now_.master      = glideTowards(now_.master, target_.master, amount);
 }
 
-double Soundscape::drip(double dt)
+void Soundscape::breathe(double dt)
 {
-    // Drops on leaves and stone while it rains: little clicks.
-    dripLevel_ *= 0.93;
-    if ((noise_.next() * 0.5) + 0.5 < now_.rain * 90.0 * dt)
+    // The wind rises and falls every few seconds, never by the clock.
+    constexpr double kTurnSeconds = 2.0;
+    untilGust_ -= dt;
+    if (untilGust_ <= 0.0)
     {
-        dripLevel_ = 0.4 + (0.6 * ((noise_.next() * 0.5) + 0.5));
+        untilGust_  = noise_.between(3.0, 8.0);
+        gustTarget_ = noise_.between(0.65, 1.25);
     }
-    return dripLevel_ * noise_.next() * kDripGain * now_.rain;
+    gust_ = glideTowards(gust_, gustTarget_, dt / kTurnSeconds);
 }
 
-void Soundscape::sing(std::array<double, 2>& out, double dt)
+Soundscape::Frame Soundscape::bed(Bed which, double level)
 {
-    // Birdsong by day, crickets at night: calls started at random, more where there are more.
-    untilNextCall_ -= dt;
-    if (untilNextCall_ <= 0.0)
+    constexpr double kUnheard  = 1e-5;
+    const Recording& recording = recordings_->bed(which);
+    if (level < kUnheard || recording.samples.empty())
     {
-        const double busy = std::max(now_.birds, 0.02);
-        untilNextCall_    = (0.12 + (1.6 * ((noise_.next() * 0.5) + 0.5))) / busy;
-        if (now_.birds > 0.02)
-        {
-            startCall(now_.night > 0.5);
-        }
+        return {};
     }
-    for (Chirp& call : chirps_)
+    const auto   length = static_cast<double>(recording.frames());
+    const double step   = static_cast<double>(recording.sampleRate) / sampleRate_;
+    const double fade   = std::min(kFadeSeconds * recording.sampleRate, 0.25 * length);
+    const double turn   = length - fade - 1.0;  // where it starts to go over
+    Loop&        loop   = loops_.at(static_cast<std::size_t>(which));
+    if (loop.at < 0.0)
     {
-        if (call.remaining <= 0.0)
+        loop.at = noise_.between(0.0, turn);
+    }
+    if (loop.at >= turn && !loop.fading)
+    {
+        loop.fading = true;
+        loop.next   = noise_.between(0.0, 0.4 * length);
+    }
+
+    Frame out{recording.at(loop.at, 0), recording.at(loop.at, 1)};
+    if (loop.fading)
+    {
+        // Two stretches of the same sound have nothing in common, so their powers add up to one.
+        const double t = std::clamp((loop.at - turn) / fade, 0.0, 1.0);
+        for (std::size_t c = 0; c < 2; ++c)
         {
+            out.at(c) = (out.at(c) * std::sqrt(1.0 - t)) +
+                        (recording.at(loop.next, static_cast<int>(c)) * std::sqrt(t));
+        }
+        loop.next += step;
+    }
+    loop.at += step;
+    if (loop.at >= length - 1.0)
+    {
+        loop = {.at = loop.next};
+    }
+    return {out[0] * level, out[1] * level};
+}
+
+Soundscape::Frame Soundscape::beds()
+{
+    Frame      sum{};
+    const auto add = [&sum](const Frame& frame) {
+        sum[0] += frame[0];
+        sum[1] += frame[1];
+    };
+    const double blow = gust_ * now_.windLevel;
+    // Wind: a stronger one is not only louder but brighter.
+    const double air    = coefficient(700.0 + (220.0 * std::clamp(now_.windSpeedMS, 0.0, 20.0)));
+    const Frame  breeze = bed(Bed::BREEZE, kBreezeGain * now_.wind * blow);
+    add({windAir_[0].low(breeze[0], air), windAir_[1].low(breeze[1], air)});
+    add(bed(Bed::LEAVES, kLeafGain * now_.leaves * blow));
+    add(bed(Bed::STREAM, kStreamGain * now_.stream));
+    add(bed(Bed::SHORE, kShoreGain * now_.shore));
+    add(bed(Bed::RAIN, kRainGain * now_.rain));
+    add(bed(Bed::CRICKETS, kCricketGain * now_.birds * now_.night * now_.birdLevel));
+    add(bed(Bed::TOWN, kTownGain * now_.town * (1.0 - (0.7 * now_.night))));
+    return sum;
+}
+
+void Soundscape::perch(Singer& singer)
+{
+    const auto kinds = static_cast<double>(recordings_->birds.size());
+    singer.kind      = std::min(static_cast<std::size_t>(noise_.between(0.0, kinds)),
+                                recordings_->birds.size() - 1);
+    singer.songsLeft = static_cast<int>(noise_.between(3.0, 8.0));
+    singer.direction = noise_.between(-kPi, kPi);
+    singer.pace      = noise_.between(0.96, 1.03);
+    // As many near as far on a scale of loudness; the far ones are duller too, for the leaves and
+    // the air between.
+    const double away   = noise_.between(0.0, 1.0);
+    const double metres = kNearestM * std::pow(kFarthestM / kNearestM, away);
+    singer.loudness     = kNearestM / metres;
+    singer.dullness     = coefficient(glm::mix(14000.0, 4500.0, away));
+}
+
+void Soundscape::beginSong(Singer& singer)
+{
+    if (singer.songsLeft <= 0)
+    {
+        perch(singer);
+    }
+    --singer.songsLeft;
+    const auto& songs = recordings_->birds[singer.kind];
+    const auto  pick =
+        static_cast<std::size_t>(noise_.between(0.0, 1.0) * static_cast<double>(songs.size()));
+    singer.song = &songs[std::min(pick, songs.size() - 1)];
+    singer.at   = 0.0;
+    singer.rest = noise_.between(1.5, 6.5);
+    singer.pan  = std::sin(target_.facing - singer.direction);
+}
+
+void Soundscape::sing(Frame& out, double dt)
+{
+    if (recordings_->birds.empty())
+    {
+        return;
+    }
+    // More of them where there are more; a song that has begun is sung to its end.
+    const double day   = 1.0 - now_.night;
+    const double many  = now_.birds * day * static_cast<double>(singers_.size());
+    const double level = kSongGain * now_.birdLevel * std::min(1.0, now_.birds * day * 5.0);
+    for (std::size_t i = 0; i < singers_.size(); ++i)
+    {
+        Singer& singer = singers_.at(i);
+        if (singer.song == nullptr)
+        {
+            if (static_cast<double>(i) + 0.2 < many && (singer.rest -= dt) <= 0.0)
+            {
+                beginSong(singer);
+            }
             continue;
         }
-        const double t  = 1.0 - (call.remaining / call.length);  // 0..1 through the call
-        const double hz = glm::mix(call.fromHz, call.toHz, t * t);
-        call.phase      = std::fmod(call.phase + (hz * dt), 1.0);
-        double envelope = std::sin(kPi * t);
-        envelope *= envelope;
-        if (call.pulses > 1 && std::sin(kPi * t * call.pulses) <= 0.0)
+        const double heard = singer.air.low(singer.song->at(singer.at, 0), singer.dullness) *
+                             singer.loudness * level;
+        // Turning the head moves it round, but never wholly into one ear.
+        constexpr double kWidest = 0.8;
+        const double     pan     = kWidest * singer.pan;
+        out[0] += heard * std::sqrt(0.5 * (1.0 - pan));
+        out[1] += heard * std::sqrt(0.5 * (1.0 + pan));
+        singer.at += singer.pace * singer.song->sampleRate / sampleRate_;
+        if (singer.at >= static_cast<double>(singer.song->frames() - 1))
         {
-            envelope = 0.0;  // between a cricket's pulses
+            singer.song = nullptr;
         }
-        const double voice = std::sin(2.0 * kPi * call.phase) * envelope * call.level * kCallGain *
-                             std::min(1.0, now_.birds * 2.0);
-        out[0] += voice * (0.5 - (0.5 * call.pan));
-        out[1] += voice * (0.5 + (0.5 * call.pan));
-        call.remaining -= dt;
     }
 }
 
@@ -237,8 +310,8 @@ double Soundscape::knocks(double dt)
         const double envelope = std::exp(-age / (0.22 * shot.length));
         shot.phase            = std::fmod(shot.phase + (shot.toneHz * dt), 1.0);
         const double tone     = std::sin(2.0 * kPi * shot.phase);
-        const double grit     = channels_[0].stepLow.low(
-            noise_.next(), coefficient(shot.toneHz > 0.0 ? 1800.0 : 4200.0));
+        const double grit =
+            stepLow_.low(noise_.next(), coefficient(shot.toneHz > 0.0 ? 1800.0 : 4200.0));
         sum += ((grit * 3.0 * shot.noisiness) + (tone * (1.0 - shot.noisiness))) * envelope *
                shot.level * kStepGain;
         shot.remaining -= dt;
@@ -248,37 +321,41 @@ double Soundscape::knocks(double dt)
 
 void Soundscape::render(std::span<float> samples)
 {
-    const double dt     = 1.0 / sampleRate_;
-    const double amount = 1.0 - std::exp(-dt / kGlideSeconds);
+    const double          dt     = 1.0 / sampleRate_;
+    const double          amount = 1.0 - std::exp(-dt / kGlideSeconds);
+    std::array<double, 8> pans{};
+    static_assert(std::tuple_size_v<decltype(pans)> == std::tuple_size_v<decltype(singers_)>);
+    std::ranges::transform(singers_, pans.begin(), [this](const Singer& singer) {
+        return std::sin(target_.facing - singer.direction);
+    });
     for (std::size_t i = 0; i + 1 < samples.size(); i += 2)
     {
         glide(amount);
+        breathe(dt);
 
-        // Slow swells: the wind's gusts, the river's burble, the town's comings and goings.
-        gustPhase_        = std::fmod(gustPhase_ + (dt * (0.07 + (0.012 * now_.windSpeedMS))), 1.0);
-        burblePhase_      = std::fmod(burblePhase_ + (dt * 2.3), 1.0);
-        murmurPhase_      = std::fmod(murmurPhase_ + (dt * 0.11), 1.0);
-        const double gust = 0.55 + (0.3 * std::sin(2.0 * kPi * gustPhase_)) +
-                            (0.15 * std::sin((2.0 * kPi * 2.7 * gustPhase_) + 1.3));
-        const double burble = 0.6 + (0.25 * std::sin(2.0 * kPi * burblePhase_)) +
-                              (0.15 * std::sin((2.0 * kPi * 3.1 * burblePhase_) + 0.4));
-        const double murmur = 0.75 + (0.25 * std::sin(2.0 * kPi * murmurPhase_));
-
-        std::array<double, 2> out{ambience(channels_[0], gust, burble, murmur),
-                                  ambience(channels_[1], gust, burble, murmur)};
-        const double          drops = drip(dt);
-        out[0] += drops;
-        out[1] += drops * 0.6;
-        sing(out, dt);
-        const double knock = knocks(dt);
-        out[0] += knock;
-        out[1] += knock;
-
-        // Indoors (later) muffles everything; the volume slider; a gentle limiter.
+        Frame out{};
+        if (recordings_ != nullptr)
+        {
+            for (std::size_t k = 0; k < singers_.size(); ++k)
+            {
+                singers_.at(k).pan = glideTowards(singers_.at(k).pan, pans.at(k), amount * 5.0);
+            }
+            out = beds();
+            sing(out, dt);
+        }
+        // Walls and glass keep out most of it, and the high notes above all.
+        const double open = coefficient(20000.0 * std::pow(0.03, now_.inside));
         for (std::size_t c = 0; c < 2; ++c)
         {
-            const double level = out.at(c) * now_.master * (1.0 - (0.7 * now_.inside));
-            samples[i + c]     = static_cast<float>(std::tanh(level));
+            const double within = walls_.at(c).low(out.at(c), open) * (1.0 - (0.5 * now_.inside));
+            out.at(c)           = now_.inside > 0.001 ? within : out.at(c);
+        }
+
+        const double knock = knocks(dt);
+        for (std::size_t c = 0; c < 2; ++c)
+        {
+            // The volume slider, and a gentle limiter.
+            samples[i + c] = static_cast<float>(std::tanh((out.at(c) + knock) * now_.master));
         }
     }
 }

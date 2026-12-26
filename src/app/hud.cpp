@@ -473,6 +473,8 @@ void drawWeather(const HudModel& model, HudSettings& settings)
     if (model.sound)
     {
         ImGui::SliderFloat("Volume", &settings.volume, 0.0F, 1.0F, "%.2f");
+        ImGui::SliderFloat("Wind sound", &settings.windVolume, 0.0F, 2.0F, "%.2f");
+        ImGui::SliderFloat("Birdsong", &settings.birdVolume, 0.0F, 2.0F, "%.2f");
     }
     else
     {
@@ -511,6 +513,10 @@ void drawCredits()
     ui::textWrapped(
         "Positions: Astronomy Engine by Don Cross (MIT). Checked against JPL Horizons.");
     ui::textWrapped("Physics: Jolt Physics by Jorrit Rouwe (MIT).");
+    ui::textWrapped(
+        "Sounds: birds, breeze and stream by the National Park Service (Yellowstone and Rocky "
+        "Mountain National Parks); leaves, lake, rain, crickets and town by Joseph Sardin, "
+        "BigSoundBank.com (CC0).");
 }
 
 /// The name of what the user identified, next to it in the sky, with a crosshair in the middle.

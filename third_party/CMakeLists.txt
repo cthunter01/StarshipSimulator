@@ -12,5 +12,9 @@ endif()
 
 # stb_image / stb_image_write (public domain or MIT, https://github.com/nothings/stb, commit 2c980bb):
 # JPEG/PNG decoding and zlib inflate; zlib/PNG writing for tests.
-add_library(StarshipSimulator_stb STATIC stb/stb_impl.c)
+# stb_vorbis (the same): Ogg Vorbis decoding, for the recordings in data/sounds.
+add_library(StarshipSimulator_stb STATIC stb/stb_impl.c stb/stb_vorbis.c)
+target_compile_definitions(StarshipSimulator_stb PRIVATE STB_VORBIS_NO_STDIO STB_VORBIS_NO_PUSHDATA_API)
 target_include_directories(StarshipSimulator_stb SYSTEM PUBLIC stb)
+# Its test for a pointer that has wrapped round is one clang remarks on.
+target_compile_options(StarshipSimulator_stb PRIVATE $<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-tautological-compare>)

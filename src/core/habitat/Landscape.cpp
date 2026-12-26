@@ -329,6 +329,22 @@ double Landscape::lakeDistance(const Lake& lake, double z, double theta) const
     return (e - wobble) * std::min(lake.halfLengthM, lake.halfWidthM);
 }
 
+double Landscape::riverBankDistance(double z, double theta, double far) const
+{
+    if (!hasRivers())
+    {
+        return far;
+    }
+    if (!frame_.around)
+    {
+        return std::min(far, riverDistance(valleyAt(theta), z, theta));
+    }
+    const Vec2d p     = frame_.around->toPlan(z, theta);
+    const Vec2d river = riverAcross(p.y);
+    return std::min(
+        far, (std::abs(p.x - river.x) / std::sqrt(1.0 + (river.y * river.y))) - riverHalfWidthM_);
+}
+
 double Landscape::shoreDistance(double z, double theta, double far) const
 {
     if (frame_.around)
@@ -617,9 +633,7 @@ double Landscape::aroundShoreDistance(double z, double theta, double far) const
     double best = far;
     if (hasRivers())
     {
-        const Vec2d  river  = riverAcross(p.y);
-        const double across = std::abs(p.x - river.x) / std::sqrt(1.0 + (river.y * river.y));
-        best                = std::min(best, across - riverHalfWidthM_);
+        best = std::min(best, riverBankDistance(z, theta, far));
     }
     const double length = band.alongLengthM();
     for (const Lake& lake : lakes_)

@@ -206,7 +206,8 @@ CI (GitHub Actions) builds and tests on all three: Linux (`ci-gcc`, `ci-clang`, 
   star catalog) and data decoding; no graphics dependencies, fully unit tested
 - `src/physics`: rigid bodies and the player's body (Jolt Physics) in the habitat's spinning frame
 - `src/render`: the SDL_GPU renderer and the ImGui layer
-- `src/audio`: plays the synthesised soundscape through SDL's audio device
+- `src/audio`: plays the soundscape through SDL's audio device; `src/core/audio` mixes it from the recordings in
+  `data/sounds` (see [their credits](data/CREDITS.md))
 - `src/app`: the executable (main loop, input, HUD)
 - `shaders`: GLSL, compiled to SPIR-V at build time
 - `data/presets`: habitat scenarios, one file each

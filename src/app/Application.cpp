@@ -21,6 +21,7 @@
 #include <numeric>
 #include <optional>
 #include <print>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -44,6 +45,7 @@
 #include "StarshipSimulator/core/astro/ephemeris.h"
 #include "StarshipSimulator/core/astro/sky_objects.h"
 #include "StarshipSimulator/core/astro/star_catalog.h"
+#include "StarshipSimulator/core/audio/Recordings.h"
 #include "StarshipSimulator/core/audio/Soundscape.h"
 #include "StarshipSimulator/core/benchmark_route.h"
 #include "StarshipSimulator/core/camera.h"
@@ -551,7 +553,13 @@ Application::Application(AppOptions options)
     hudSettings_.followSchedule = scenario_.day.enabled && !options_.mirrorAngleDeg;
     if (!options_.mute && !options_.capturePath && !options_.benchmark)
     {
-        audio_ = std::make_unique<AudioDevice>(scenario_.habitat.terrain.seed);
+        // Not from the habitat's seed: the same birds would greet you every time.
+        audio_ = std::make_unique<AudioDevice>(std::random_device{}());
+        if (audio_->isOpen())
+        {
+            pendingRecordings_ =
+                std::async(std::launch::async, audio::loadRecordings, dataDirectory() / "sounds");
+        }
     }
     if (options_.weather)
     {
@@ -1866,15 +1874,17 @@ audio::SoundMix Application::soundMix() const
     const double    height = ground ? *ground - radius : 1000.0;
     const double    speed  = glm::length(player_.velocity());
 
-    // Wind: a breeze in the open, stronger up high, and the rush of air when you fly fast.
-    const double breeze = weather_.windAlongMS / 10.0;
-    mix.wind            = std::clamp(
-        0.12 + breeze + (0.3 * glm::smoothstep(5.0, 250.0, height)) + (speed / 40.0), 0.0, 1.0);
+    // Wind: hardly a sound in the open on a fair day, more up high, and the rush of air when you
+    // fly fast.
+    const double breeze = weather_.windAlongMS / 12.0;
+    mix.wind =
+        std::clamp(0.05 + std::pow(breeze, 1.2) + (0.25 * glm::smoothstep(5.0, 250.0, height)) +
+                       std::pow(speed / 40.0, 1.3),
+                   0.0, 1.0);
     mix.windSpeedMS = weather_.windAlongMS + (0.5 * speed);
 
-    // What is within earshot: woods and water on a ring of points around you.
+    // What is within earshot: woods on rings of points around you, and the nearest water.
     double woods = 0.0;
-    double water = 0.0;
     for (const double reach : {0.0, 30.0, 70.0})
     {
         const double falloff = 1.0 - (reach / 100.0);
@@ -1885,20 +1895,37 @@ audio::SoundMix Application::soundMix() const
             const double around =
                 theta + ((reach * std::sin(angle)) / std::max(geometry_->radius(), 1.0));
             woods = std::max(woods, geometry_->forestDensity(z, around) * falloff);
-            water = std::max(water, geometry_->waterDepth(z, around) > 0.0 ? falloff : 0.0);
         }
     }
-    const double onTheGround = 1.0 - glm::smoothstep(4.0, 90.0, height);
-    const double daylight    = daylightFactor(mirrorAngle());
-    mix.leaves               = std::clamp(woods * (0.45 + breeze), 0.0, 1.0) * onTheGround;
-    mix.water                = water * onTheGround;
+    // A stream chatters and carries; a lake only laps. A river that runs through a lake is still.
+    const auto heardFrom = [](double metres, double halfAtM, double silentAtM) {
+        const double away = std::max(metres, 0.0);
+        return halfAtM / (halfAtM + away) * (1.0 - glm::smoothstep(0.4, 1.0, away / silentAtM));
+    };
+    const Landscape& land        = geometry_->landscape();
+    const double     bank        = land.riverBankDistance(eye.z, theta);
+    const double     shore       = land.shoreDistance(eye.z, theta);
+    const double     still       = glm::smoothstep(0.0, 8.0, bank - shore);
+    const double     onTheGround = 1.0 - glm::smoothstep(4.0, 90.0, height);
+    const double     daylight    = daylightFactor(mirrorAngle());
+    mix.leaves                   = std::clamp(woods * (0.35 + breeze), 0.0, 1.0) * onTheGround;
+    mix.stream                   = heardFrom(bank, 8.0, 80.0) * (1.0 - still) * onTheGround;
+    mix.shore                    = heardFrom(shore, 6.0, 40.0) * still * onTheGround;
     mix.rain = std::max(weather_.rain, showerAt(*geometry_, cloudSettings_, weather_, eye));
     const bool inTown = settlements_ != nullptr && settlements_->townAt(eye.z, theta) != nullptr;
     mix.town          = inTown ? 0.8 * onTheGround : 0.0;
     mix.night         = 1.0 - glm::smoothstep(0.05, 0.4, daylight);
     // Birds sing in the woods and hedges and keep quiet in the rain; crickets take over at night.
-    mix.birds = (0.3 + (0.7 * woods)) * (1.0 - weather_.rain) * (0.4 + (0.6 * onTheGround)) *
-                (inTown ? 0.5 : 1.0);
+    mix.birds  = (0.4 + (0.6 * woods)) * (1.0 - weather_.rain) * (0.4 + (0.6 * onTheGround)) *
+                 (inTown ? 0.6 : 1.0);
+    mix.facing = look_.yaw();
+    // A train keeps most of it out, until its doors open.
+    if (const Tram* car = aboard_ ? carOf(trams_, aboard_->place()) : nullptr)
+    {
+        mix.inside = 1.0 - (0.7 * car->doorsOpen);
+    }
+    mix.windLevel = static_cast<double>(hudSettings_.windVolume);
+    mix.birdLevel = static_cast<double>(hudSettings_.birdVolume);
     // A world that is held still is silent.
     mix.master = worldHeld() ? 0.0 : static_cast<double>(hudSettings_.volume);
     return mix;
@@ -1909,6 +1936,16 @@ void Application::updateSound(double realSeconds)
     if (!audio_ || geometry_ == nullptr)
     {
         return;
+    }
+    if (pendingRecordings_.valid() &&
+        pendingRecordings_.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    {
+        auto recordings = std::make_shared<const audio::Recordings>(pendingRecordings_.get());
+        for (const std::string& problem : recordings->problems)
+        {
+            log::warn("Sound: {}", problem);
+        }
+        audio_->setRecordings(std::move(recordings));
     }
     audio_->setMix(soundMix());
     // Footsteps: one every stride while walking on the ground, or on a train's floor.

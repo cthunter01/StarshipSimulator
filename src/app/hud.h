@@ -130,6 +130,8 @@ struct HudSettings
     float  fieldOfViewDeg = 70.0F;  // vertical
     float  grade          = 0.0F;   // painterly colour grade
     float  volume         = 0.8F;
+    float  windVolume     = 1.0F;   // of the wind and the leaves, within that
+    float  birdVolume     = 1.0F;   // of the birds and the crickets
     bool   forceWeather   = false;  // hold the weather still, for looking at it
     float  cloudCover     = 0.45F;
     float  rain           = 0.0F;

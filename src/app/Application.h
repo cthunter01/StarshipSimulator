@@ -20,6 +20,7 @@
 #include "StarshipSimulator/core/astro/ephemeris.h"
 #include "StarshipSimulator/core/astro/sky_objects.h"
 #include "StarshipSimulator/core/astro/star_catalog.h"
+#include "StarshipSimulator/core/audio/Recordings.h"
 #include "StarshipSimulator/core/camera.h"
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
@@ -338,23 +339,24 @@ private:
     double                    flockDriftM_      = 0.0;  // and the birds, which in still air stay
     std::optional<ThrownBall> ball_;
     Weather                   weather_;
-    std::unique_ptr<AudioDevice> audio_;         // null when silent
-    double                       stride_ = 0.0;  // metres walked since the last footstep
-    gpu::CloudSettings           cloudSettings_;
-    std::optional<Benchmark>     benchmark_;
-    std::optional<RouteRun>      route_;  // a benchmark along a route instead
-    std::vector<Tour>            tours_;
-    std::optional<std::size_t>   touring_;  // which tour is running
-    double                       tourSeconds_ = 0.0;
-    std::string                  tourCaption_;
-    double                       tourFade_ = 0.0;
-    std::optional<Journey>       journey_;  // the guided crossing, while it is under way
-    double                       journeySeconds_ = 0.0;
-    JourneyPose                  journeyPose_;
-    std::unique_ptr<PhotoMode>   photo_;              // while in photo mode
-    int                          capturesTaken_ = 0;  // of --capture's pictures
-    double                       viewRoll_ = 0.0;     // of the camera (radians), always easing to 0
-    double                       frameSeconds_ = 0.0;  // real time since the last frame
+    std::unique_ptr<AudioDevice>   audio_;  // null when silent
+    std::future<audio::Recordings> pendingRecordings_;
+    double                         stride_ = 0.0;  // metres walked since the last footstep
+    gpu::CloudSettings             cloudSettings_;
+    std::optional<Benchmark>       benchmark_;
+    std::optional<RouteRun>        route_;  // a benchmark along a route instead
+    std::vector<Tour>              tours_;
+    std::optional<std::size_t>     touring_;  // which tour is running
+    double                         tourSeconds_ = 0.0;
+    std::string                    tourCaption_;
+    double                         tourFade_ = 0.0;
+    std::optional<Journey>         journey_;  // the guided crossing, while it is under way
+    double                         journeySeconds_ = 0.0;
+    JourneyPose                    journeyPose_;
+    std::unique_ptr<PhotoMode>     photo_;              // while in photo mode
+    int                            capturesTaken_ = 0;  // of --capture's pictures
+    double                         viewRoll_ = 0.0;  // of the camera (radians), always easing to 0
+    double                         frameSeconds_ = 0.0;  // real time since the last frame
 
     HudSettings   hudSettings_;
     EditorState   editor_;

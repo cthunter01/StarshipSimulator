@@ -88,6 +88,9 @@ public:
     /// the water. Large (at least `far`) away from all water; cheap to evaluate beyond that.
     [[nodiscard]] double shoreDistance(double z, double theta, double far = 1000.0) const;
 
+    /// The same to the bank of the nearest river alone; `far` where there is none.
+    [[nodiscard]] double riverBankDistance(double z, double theta, double far = 1000.0) const;
+
     /// How strongly the land here tends toward woods, 0..1, before the geometry rules them out
     /// (water, walkways, cliffs). About `forestCover` of the floor has a value over one half.
     [[nodiscard]] double woodland(double z, double theta) const;

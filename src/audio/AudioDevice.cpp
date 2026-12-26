@@ -5,12 +5,14 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_init.h>
 
+#include "StarshipSimulator/core/audio/Recordings.h"
 #include "StarshipSimulator/core/audio/Soundscape.h"
 #include "StarshipSimulator/core/log.h"
 
@@ -77,6 +79,15 @@ AudioDevice::~AudioDevice()
     {
         SDL_DestroyAudioStream(impl_->stream);  // stops the callback before the soundscape goes
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    }
+}
+
+void AudioDevice::setRecordings(std::shared_ptr<const audio::Recordings> recordings)
+{
+    if (impl_->stream != nullptr)
+    {
+        const std::scoped_lock lock(impl_->mutex);
+        impl_->soundscape.setRecordings(std::move(recordings));
     }
 }
 
