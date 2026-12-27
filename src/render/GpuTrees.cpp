@@ -81,9 +81,14 @@ std::size_t modelOf(const TreeInstance& tree)
 }
 
 /// Adds a tile's first `count` trees to runs of the canopy: neighbours follow one another in the
-/// buffer and are drawn together.
+/// buffer and are drawn together. Far off, none of a small tile's may be left: Metal does not allow
+/// a draw of nothing.
 void addTile(const TreeTile& tile, std::uint32_t count, std::vector<CanopyDraw>& draws)
 {
+    if (count == 0)
+    {
+        return;
+    }
     if (!draws.empty() && draws.back().firstInstance + draws.back().instanceCount == tile.first)
     {
         draws.back().instanceCount += count;
