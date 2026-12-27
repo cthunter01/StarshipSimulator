@@ -49,9 +49,9 @@ constexpr std::array<Rib, 14> kRibs{{{.y = 0.78, .half = 1.31, .nose = 1.62},
                                      {.y = 3.53, .half = 0.0, .nose = 0.0}}};
 constexpr double              kNoseRound = 2.0 / 2.9;  // how square the nose is, seen from above
 
-const Vec3d kX(1.0, 0.0, 0.0);
-const Vec3d kY(0.0, 1.0, 0.0);
-const Vec3d kZ(0.0, 0.0, 1.0);
+constexpr Vec3d kX(1.0, 0.0, 0.0);
+constexpr Vec3d kY(0.0, 1.0, 0.0);
+constexpr Vec3d kZ(0.0, 0.0, 1.0);
 
 void put(MeshWriter& mesh, const Vec3d& middle, const Vec3d& half, std::uint32_t material)
 {
@@ -340,18 +340,18 @@ void addLeaf(MeshWriter& mesh, const Opening& door, double side, double way)
               kNoUv, kRubber);
 
     // Its lining, round the pane.
-    const double pane0 = door.z + (way * kPaneMiddleM) - kPaneHalfM;
-    const double pane1 = pane0 + (2.0 * kPaneHalfM);
-    const auto   panel = [&](double a, double b, double y0, double y1) {
+    const double paneFrom = door.z + (way * kPaneMiddleM) - kPaneHalfM;
+    const double paneTo   = paneFrom + (2.0 * kPaneHalfM);
+    const auto   panel    = [&](double a, double b, double y0, double y1) {
         mesh.quad({lining(y0, a), lining(y0, b), lining(y1, b), lining(y1, a)}, kX * -side,
                   {Vec2d(a, y0), Vec2d(b, y0), Vec2d(b, y1), Vec2d(a, y1)}, kInsideWall);
     };
-    panel(z0, pane0, foot, head);
-    panel(pane1, z1, foot, head);
-    panel(pane0, pane1, foot, kDoorPaneM);
-    panel(pane0, pane1, car_layout::kHeadM, head);
-    addReveal(mesh, side, kLeafInM, kDoorDeepM, {.z = 0.5 * (pane0 + pane1), .half = kPaneHalfM},
-              kDoorPaneM, car_layout::kHeadM);
+    panel(z0, paneFrom, foot, head);
+    panel(paneTo, z1, foot, head);
+    panel(paneFrom, paneTo, foot, kDoorPaneM);
+    panel(paneFrom, paneTo, car_layout::kHeadM, head);
+    addReveal(mesh, side, kLeafInM, kDoorDeepM,
+              {.z = 0.5 * (paneFrom + paneTo), .half = kPaneHalfM}, kDoorPaneM, car_layout::kHeadM);
 }
 
 /// The straight part of a body, from one z to another, with holes for its doors and the rubber
@@ -553,17 +553,76 @@ void addNose(MeshWriter& mesh)
     }
 }
 
+/// A case of equipment under a car.
+struct Case
+{
+    static constexpr double kTopM = 0.60;
+    double                  z;
+    double                  half;    // along the car
+    double                  bottom;  // above the rail head
+    double                  out;     // how far from the middle its face is
+
+    [[nodiscard]] constexpr double halfHeight() const { return 0.5 * (kTopM - bottom); }
+    [[nodiscard]] constexpr double middle() const { return bottom + halfHeight(); }
+};
+
+/// The slats of a lid that breathes, about `at` along the car.
+void addLouvres(MeshWriter& mesh, const Case& box, double way, double at)
+{
+    const double half = box.halfHeight();
+    for (int slat = 0; slat < 6; ++slat)
+    {
+        const double y = box.middle() - (0.42 * half) + (slat * 0.24 * half);
+        mesh.quad({Vec3d(way * (box.out + 0.009), y + 0.014, at - (0.36 * box.half)),
+                   Vec3d(way * (box.out + 0.009), y + 0.014, at + (0.36 * box.half)),
+                   Vec3d(way * (box.out + 0.023), y - 0.004, at + (0.36 * box.half)),
+                   Vec3d(way * (box.out + 0.023), y - 0.004, at - (0.36 * box.half))},
+                  glm::normalize(Vec3d(way, 0.8, 0.0)),
+                  {Vec2d(0.0), Vec2d(0.0), Vec2d(0.0), Vec2d(0.0)}, kCarCase);
+        mesh.quad({Vec3d(way * (box.out + 0.009), y - 0.004, at - (0.36 * box.half)),
+                   Vec3d(way * (box.out + 0.009), y - 0.004, at + (0.36 * box.half)),
+                   Vec3d(way * (box.out + 0.023), y - 0.004, at + (0.36 * box.half)),
+                   Vec3d(way * (box.out + 0.023), y - 0.004, at - (0.36 * box.half))},
+                  -kY, {Vec2d(0.0), Vec2d(0.0), Vec2d(0.0), Vec2d(0.0)}, kCarUnder);
+    }
+}
+
+/// A case on its brackets, with its lids. `way` is the side of the car it hangs at.
+void addEquipment(MeshWriter& mesh, const Case& box, double way)
+{
+    const double half = box.halfHeight();
+    const double deep = 0.36;
+    addCase(mesh, Vec3d(way * (box.out - deep), box.middle(), box.z), Vec3d(deep, half, box.half),
+            0.022, kCarCase);
+    // Its two lids stand a little proud, box with a pair of latches; some breathe.
+    const double middle = box.middle();
+    for (const double lid : {-0.49, 0.49})
+    {
+        const double at = box.z + (lid * box.half);
+        put(mesh, Vec3d(way * box.out, middle, at),
+            Vec3d(0.009, half - 0.030, (0.47 * box.half) - 0.006), kCarCase);
+        for (const double latch : {-0.24, 0.24})
+        {
+            put(mesh,
+                Vec3d(way * (box.out + 0.011), middle - half + 0.055, at + (latch * box.half)),
+                Vec3d(0.006, 0.016, 0.010), kBogie);
+        }
+        if ((lid > 0.0) == (box.half > 0.7))
+        {
+            addLouvres(mesh, box, way, at);
+        }
+    }
+    for (const double end : {-0.72, 0.72})
+    {
+        put(mesh, Vec3d(way * (box.out - 0.10), 0.62, box.z + (end * box.half)),
+            Vec3d(0.06, 0.035, 0.03), kBogie);
+    }
+}
+
 /// What hangs under a car between its bogies: the solebar, cases of equipment with their brackets,
 /// air reservoirs, pipes and cables along it all, and a step at each door.
 void addUnderframe(MeshWriter& mesh, std::span<const Opening> doors, bool driving)
 {
-    struct Case
-    {
-        double z;
-        double half;    // along the car
-        double bottom;  // above the rail head
-        double out;     // how far from the middle its face is
-    };
     // Not the same on both sides, nor on both kinds of car.
     constexpr std::array<Case, 4> kLeft{{{.z = -3.05, .half = 0.62, .bottom = 0.34, .out = 1.23},
                                          {.z = -1.35, .half = 0.90, .bottom = 0.30, .out = 1.26},
@@ -588,51 +647,7 @@ void addUnderframe(MeshWriter& mesh, std::span<const Opening> doors, bool drivin
         }
         for (const Case& each : (way > 0.0) == driving ? kLeft : kRight)
         {
-            constexpr double kTopM = 0.60;
-            const double     half  = 0.5 * (kTopM - each.bottom);
-            const double     deep  = 0.36;
-            addCase(mesh, Vec3d(way * (each.out - deep), each.bottom + half, each.z),
-                    Vec3d(deep, half, each.half), 0.022, kCarCase);
-            // Its two lids stand a little proud, each with a pair of latches; some breathe.
-            const double middle = each.bottom + half;
-            for (const double lid : {-0.49, 0.49})
-            {
-                const double at = each.z + (lid * each.half);
-                put(mesh, Vec3d(way * each.out, middle, at),
-                    Vec3d(0.009, half - 0.030, (0.47 * each.half) - 0.006), kCarCase);
-                for (const double latch : {-0.24, 0.24})
-                {
-                    put(mesh,
-                        Vec3d(way * (each.out + 0.011), middle - half + 0.055,
-                              at + (latch * each.half)),
-                        Vec3d(0.006, 0.016, 0.010), kBogie);
-                }
-                if ((lid > 0.0) == (each.half > 0.7))
-                {
-                    for (int slat = 0; slat < 6; ++slat)
-                    {
-                        const double y = middle - (0.42 * half) + (slat * 0.24 * half);
-                        mesh.quad(
-                            {Vec3d(way * (each.out + 0.009), y + 0.014, at - (0.36 * each.half)),
-                             Vec3d(way * (each.out + 0.009), y + 0.014, at + (0.36 * each.half)),
-                             Vec3d(way * (each.out + 0.023), y - 0.004, at + (0.36 * each.half)),
-                             Vec3d(way * (each.out + 0.023), y - 0.004, at - (0.36 * each.half))},
-                            glm::normalize(Vec3d(way, 0.8, 0.0)),
-                            {Vec2d(0.0), Vec2d(0.0), Vec2d(0.0), Vec2d(0.0)}, kCarCase);
-                        mesh.quad(
-                            {Vec3d(way * (each.out + 0.009), y - 0.004, at - (0.36 * each.half)),
-                             Vec3d(way * (each.out + 0.009), y - 0.004, at + (0.36 * each.half)),
-                             Vec3d(way * (each.out + 0.023), y - 0.004, at + (0.36 * each.half)),
-                             Vec3d(way * (each.out + 0.023), y - 0.004, at - (0.36 * each.half))},
-                            -kY, {Vec2d(0.0), Vec2d(0.0), Vec2d(0.0), Vec2d(0.0)}, kCarUnder);
-                    }
-                }
-            }
-            for (const double end : {-0.72, 0.72})
-            {
-                put(mesh, Vec3d(way * (each.out - 0.10), 0.62, each.z + (end * each.half)),
-                    Vec3d(0.06, 0.035, 0.03), kBogie);
-            }
+            addEquipment(mesh, each, way);
         }
         // Two reservoirs in their straps, where the cases leave room.
         const double tank = (way > 0.0) == driving ? 0.28 : 1.52;

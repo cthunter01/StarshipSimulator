@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -24,9 +25,9 @@ namespace
 
 using namespace transit_material;  // NOLINT(google-build-using-namespace): the names, just here
 
-const Vec3d kX(1.0, 0.0, 0.0);
-const Vec3d kY(0.0, 1.0, 0.0);
-const Vec3d kZ(0.0, 0.0, 1.0);
+constexpr Vec3d kX(1.0, 0.0, 0.0);
+constexpr Vec3d kY(0.0, 1.0, 0.0);
+constexpr Vec3d kZ(0.0, 0.0, 1.0);
 
 /// One face of a stone.
 struct Facet
@@ -34,6 +35,36 @@ struct Facet
     std::array<Vec3d, 3> corners;
     Vec3d                normal{0.0, 0.0, 1.0};
 };
+
+/// The triangle through three of the points as a face of their hull, if it is one: all the others
+/// lie to one side of it.
+std::optional<Facet> hullFace(const std::vector<Vec3d>& points, std::size_t a, std::size_t b,
+                              std::size_t c)
+{
+    Vec3d        normal = glm::cross(points[b] - points[a], points[c] - points[a]);
+    const double size   = glm::length(normal);
+    if (size < 1e-12)
+    {
+        return std::nullopt;
+    }
+    normal /= size;
+    bool above = false;
+    bool below = false;
+    for (std::size_t other = 0; other < points.size(); ++other)
+    {
+        if (other != a && other != b && other != c)
+        {
+            const bool up = glm::dot(points[other] - points[a], normal) > 0.0;
+            above         = above || up;
+            below         = below || !up;
+        }
+    }
+    if (above && below)
+    {
+        return std::nullopt;
+    }
+    return Facet{.corners = {points[a], points[b], points[c]}, .normal = above ? -normal : normal};
+}
 
 /// A broken stone about its own middle: the hull of a block whose corners have been knocked about,
 /// flat faces and sharp edges as a crusher leaves them. `half` is about half its size.
@@ -52,9 +83,9 @@ std::vector<Facet> breakStone(SplitMix64& rng, double half)
         const Mat3d  all   = spin * tilt * tilt2;
         axes               = {all[0], all[1], all[2]};
     }
-    std::vector<Vec3d> points;
-    constexpr int      kCorners = 10;
-    for (int k = 0; k < kCorners; ++k)
+    std::vector<Vec3d>      points;
+    constexpr std::uint32_t kCorners = 10;
+    for (std::uint32_t k = 0; k < kCorners; ++k)
     {
         // The corners of a block, each cut or pulled its own way; the last two are anywhere.
         const double jx = rng.uniform(0.45, 1.05);
@@ -62,7 +93,7 @@ std::vector<Facet> breakStone(SplitMix64& rng, double half)
         const double jz = rng.uniform(0.50, 1.05);
         const double ax = rng.uniform(-1.0, 1.0);
         const double ay = rng.uniform(-1.0, 1.0);
-        Vec3d        p((k & 1) != 0 ? jx : -jx, (k & 2) != 0 ? jy : -jy, (k & 4) != 0 ? jz : -jz);
+        Vec3d p((k & 1U) != 0U ? jx : -jx, (k & 2U) != 0U ? jy : -jy, (k & 4U) != 0U ? jz : -jz);
         if (k >= 8)
         {
             p = Vec3d(ax, ay, k == 8 ? 1.05 : -1.05);
@@ -77,26 +108,9 @@ std::vector<Facet> breakStone(SplitMix64& rng, double half)
         {
             for (std::size_t c = b + 1; c < points.size(); ++c)
             {
-                Vec3d        normal = glm::cross(points[b] - points[a], points[c] - points[a]);
-                const double size   = glm::length(normal);
-                if (size < 1e-12)
+                if (const auto face = hullFace(points, a, b, c))
                 {
-                    continue;
-                }
-                normal /= size;
-                int above = 0;
-                int below = 0;
-                for (std::size_t other = 0; other < points.size(); ++other)
-                {
-                    if (other != a && other != b && other != c)
-                    {
-                        (glm::dot(points[other] - points[a], normal) > 0.0 ? above : below) += 1;
-                    }
-                }
-                if (above == 0 || below == 0)
-                {
-                    facets.push_back({.corners = {points[a], points[b], points[c]},
-                                      .normal  = above == 0 ? normal : -normal});
+                    facets.push_back(*face);
                 }
             }
         }
@@ -134,7 +148,7 @@ struct Heap
             return;
         }
         const double         perM = size / kStoneTileM;
-        std::array<Vec2d, 3> p;
+        std::array<Vec2d, 3> p{};
         for (std::size_t i = 0; i < 3; ++i)
         {
             p.at(i) = Vec2d(facet.corners.at(i) + middle) * perM;
@@ -224,11 +238,60 @@ void addStud(MeshWriter& mesh, const Vec3d& foot, const Vec3d& up, double radius
     }
 }
 
+/// How high above its middle a stone comes.
+double topOf(const std::vector<Facet>& stone)
+{
+    double top = 0.0;
+    for (const Facet& facet : stone)
+    {
+        for (const Vec3d& corner : facet.corners)
+        {
+            top = std::max(top, corner.z);
+        }
+    }
+    return top;
+}
+
+/// The heap as a picture: which way it leans, how high it is and which stone it is.
+StoneRelief reliefOf(const Heap& heap)
+{
+    StoneRelief relief{.size = heap.size, .pixels = {}};
+    relief.pixels.resize(heap.height.size() * 4);
+    for (std::uint32_t y = 0; y < heap.size; ++y)
+    {
+        for (std::uint32_t x = 0; x < heap.size; ++x)
+        {
+            const std::size_t here = heap.at(x, y);
+            // Its edges are chipped, not knife-sharp: they lean both ways for a pixel or so.
+            Vec3f lean = heap.normal[here] * 2.0F;
+            for (const auto& [dx, dy] :
+                 {std::pair{-1, 0}, std::pair{1, 0}, std::pair{0, -1}, std::pair{0, 1}})
+            {
+                const std::size_t beside =
+                    heap.at(static_cast<std::int64_t>(x) + dx, static_cast<std::int64_t>(y) + dy);
+                if (heap.stone[beside] == heap.stone[here])
+                {
+                    lean += heap.normal[beside];
+                }
+            }
+            lean                 = glm::normalize(lean);
+            const std::size_t p  = here * 4;
+            relief.pixels[p]     = toByte(0.5 + (0.5 * static_cast<double>(lean.x)));
+            relief.pixels[p + 1] = toByte(0.5 + (0.5 * static_cast<double>(lean.y)));
+            relief.pixels[p + 2] =
+                toByte(1.0 + (static_cast<double>(heap.height[here]) / kStoneReliefM));
+            relief.pixels[p + 3] =
+                static_cast<std::uint8_t>(hashSeed(17, heap.stone[here]) & 0xFFU);
+        }
+    }
+    return relief;
+}
+
 }  // namespace
 
 TrackReach trackReach(QualityLevel level)
 {
-    constexpr TrackReach kStandard;
+    constexpr TrackReach kStandard{};
     const auto           scaled = [&](double by) {
         return TrackReach{.sleeperShapeM = kStandard.sleeperShapeM * by,
                           .fasteningsM   = kStandard.fasteningsM * by,
@@ -279,16 +342,8 @@ StoneRelief makeStoneRelief(std::uint32_t size)
                 const double half = rng.uniform(layer.least, layer.most);
                 const double low  = rng.uniform(0.0, layer.spread);
                 const auto   mine = breakStone(rng, half);
-                double       top  = 0.0;
-                for (const Facet& facet : mine)
-                {
-                    for (const Vec3d& corner : facet.corners)
-                    {
-                        top = std::max(top, corner.z);
-                    }
-                }
-                const Vec3d middle((column + 0.5 + jx) * step, (row + 0.5 + jy) * step,
-                                   layer.top - low - top);
+                const Vec3d  middle((column + 0.5 + jx) * step, (row + 0.5 + jy) * step,
+                                    layer.top - low - topOf(mine));
                 for (const Facet& facet : mine)
                 {
                     heap.lay(facet, middle, number);
@@ -297,36 +352,7 @@ StoneRelief makeStoneRelief(std::uint32_t size)
             }
         }
     }
-    StoneRelief relief{.size = size, .pixels = {}};
-    relief.pixels.resize(heap.height.size() * 4);
-    for (std::uint32_t y = 0; y < size; ++y)
-    {
-        for (std::uint32_t x = 0; x < size; ++x)
-        {
-            const std::size_t here = heap.at(x, y);
-            // Its edges are chipped, not knife-sharp: they lean both ways for a pixel or so.
-            Vec3f lean = heap.normal[here] * 2.0F;
-            for (const auto& [dx, dy] :
-                 {std::pair{-1, 0}, std::pair{1, 0}, std::pair{0, -1}, std::pair{0, 1}})
-            {
-                const std::size_t beside =
-                    heap.at(static_cast<std::int64_t>(x) + dx, static_cast<std::int64_t>(y) + dy);
-                if (heap.stone[beside] == heap.stone[here])
-                {
-                    lean += heap.normal[beside];
-                }
-            }
-            lean                 = glm::normalize(lean);
-            const std::size_t p  = here * 4;
-            relief.pixels[p]     = toByte(0.5 + (0.5 * static_cast<double>(lean.x)));
-            relief.pixels[p + 1] = toByte(0.5 + (0.5 * static_cast<double>(lean.y)));
-            relief.pixels[p + 2] =
-                toByte(1.0 + (static_cast<double>(heap.height[here]) / kStoneReliefM));
-            relief.pixels[p + 3] =
-                static_cast<std::uint8_t>(hashSeed(17, heap.stone[here]) & 0xFFU);
-        }
-    }
-    return relief;
+    return reliefOf(heap);
 }
 
 const StoneRelief& stoneRelief()

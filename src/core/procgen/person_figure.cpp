@@ -92,7 +92,7 @@ Vec3f faded(const Vec3f& colour, SplitMix64& rng)
 constexpr double kThighM = kPersonHipM - kPersonKneeM;
 constexpr double kShankM = kPersonKneeM - kPersonAnkleM;
 constexpr double kLegM   = kThighM + kShankM - 0.002;  // nobody's knee goes quite straight
-const Vec3d      kPelvis(0.0, 0.95, 0.0);              // what the hips turn about
+constexpr Vec3d  kPelvis(0.0, 0.95, 0.0);              // what the hips turn about
 
 Vec3d aboutX(const Vec3d& v, double angle)
 {

@@ -295,81 +295,102 @@ std::optional<Woodland::Growth> Woodland::byWater(const Site& site, SplitMix64& 
     return growth;
 }
 
+std::optional<Woodland::Growth> Woodland::onHedge(const Site& site, const FieldSpot& field,
+                                                  const Lot& lot) const
+{
+    // Every hedge has its own ways: some are gone, some clipped, some grown up into trees.
+    SplitMix64   own(hashSeed(0x4ED6E, static_cast<std::uint64_t>(field.edgeKey)));
+    const double fate = own.uniform();
+    const double gaps = noise(site.ground.position, 48.0, 83.0);
+    if (fate < 0.22 || gaps > 0.45)
+    {
+        return std::nullopt;
+    }
+    double trees = 0.05;
+    if (fate > 0.50)
+    {
+        trees = fate > 0.80 ? 0.55 : 0.16;
+    }
+    const bool tall = lot.kind < trees;
+    if (lot.pick > (tall ? 0.85 : 0.72))
+    {
+        return std::nullopt;
+    }
+    Growth growth{.species = TreeSpecies::BUSH, .position = beside(site, field.toEdge)};
+    if (tall)
+    {
+        growth.species = choose(std::array{Share{.species = TreeSpecies::BROADLEAF, .weight = 0.62},
+                                           Share{.species = TreeSpecies::BIRCH, .weight = 0.20},
+                                           Share{.species = TreeSpecies::POPLAR, .weight = 0.18}},
+                                own.uniform());
+    }
+    const Vec2d range = kGrown.at(static_cast<std::size_t>(growth.species));
+    growth.heightM    = glm::mix(range.x, range.y, lot.size) * (tall ? 0.80 : 0.95);
+    return growth;
+}
+
+std::optional<Woodland::Growth> Woodland::inOrchard(const Site& site, const FieldSpot& field,
+                                                    const Lot& lot) const
+{
+    // Fruit trees in rows, a little closer along them than between.
+    constexpr double kRowM   = 7.6;
+    const Vec2d      nearest = glm::round(field.inField / kRowM) * kRowM;
+    const Vec2d      shift   = nearest - field.inField;
+    // Several candidates lie near some places in the rows and none near others: only one that is
+    // already close plants its tree.
+    if (std::abs(shift.x) > 0.5 * kSpacingM || std::abs(shift.y) > 0.5 * kSpacingM ||
+        lot.pick > 0.93)
+    {
+        return std::nullopt;
+    }
+    return Growth{.species  = TreeSpecies::BROADLEAF,
+                  .heightM  = glm::mix(4.0, 5.6, lot.size),
+                  .position = beside(site, shift)};
+}
+
+Vec3d Woodland::beside(const Site& site, const Vec2d& metres) const
+{
+    const TerrainGridLayout& layout = grid_->layout;
+    return groundSpot(*grid_, site.column + (metres.x / layout.cellArcM),
+                      site.row + (metres.y / layout.cellU))
+        .position;
+}
+
 std::optional<Woodland::Growth> Woodland::onFields(const Site& site, SplitMix64& random) const
 {
-    const double pick = random.uniform();
-    const double kind = random.uniform();
-    const double size = random.uniform();
-    Growth       growth{.position = site.ground.position};
+    Lot lot;
+    lot.pick = random.uniform();
+    lot.kind = random.uniform();
+    lot.size = random.uniform();
 
     const TerrainGridLayout& layout = grid_->layout;
     const double             round  = 2.0 * kPi * layout.radiusM;
     const Vec2d              uv(site.ground.theta * layout.radiusM, site.row * layout.cellU);
-    const FieldSpot          field   = fieldAt(uv, site.ground.position, round);
-    const bool               meadow  = site.wet > 0.42;  // unploughed: no fields are painted there
-    const double             toEdge  = glm::length(field.toEdge);
-    const auto               shifted = [&](const Vec2d& metres) {
-        // Onto the line of the hedge, or into the orchard's rows.
-        return groundSpot(*grid_, site.column + (metres.x / layout.cellArcM),
-                          site.row + (metres.y / layout.cellU));
-    };
+    const FieldSpot          field  = fieldAt(uv, site.ground.position, round);
+    const bool               meadow = site.wet > 0.42;  // unploughed: no fields are painted there
+    const double             toEdge = glm::length(field.toEdge);
     if (!meadow && toEdge < 0.5 * kSpacingM)
     {
-        // Every hedge has its own ways: some are gone, some clipped, some grown up into trees.
-        SplitMix64   own(hashSeed(0x4ED6E, static_cast<std::uint64_t>(field.edgeKey)));
-        const double fate = own.uniform();
-        const double gaps = noise(site.ground.position, 48.0, 83.0);
-        if (fate < 0.22 || gaps > 0.45)
-        {
-            return std::nullopt;
-        }
-        const double trees = fate > 0.80 ? 0.55 : (fate > 0.50 ? 0.16 : 0.05);
-        const bool   tall  = kind < trees;
-        if (pick > (tall ? 0.85 : 0.72))
-        {
-            return std::nullopt;
-        }
-        growth.position    = shifted(field.toEdge).position;
-        const double which = own.uniform();
-        growth.species     = !tall          ? TreeSpecies::BUSH
-                             : which < 0.62 ? TreeSpecies::BROADLEAF
-                             : which < 0.82 ? TreeSpecies::BIRCH
-                                            : TreeSpecies::POPLAR;
-        const Vec2d range  = kGrown.at(static_cast<std::size_t>(growth.species));
-        growth.heightM     = glm::mix(range.x, range.y, size) * (tall ? 0.80 : 0.95);
-        return growth;
+        return onHedge(site, field, lot);
     }
     if (!meadow && isOrchard(field.pick) && toEdge > 9.0 && site.ground.slope < 0.35)
     {
-        // Fruit trees in rows, a little closer along them than between.
-        constexpr double kRowM   = 7.6;
-        const Vec2d      nearest = glm::round(field.inField / kRowM) * kRowM;
-        const Vec2d      shift   = nearest - field.inField;
-        // Several candidates lie near some places in the rows and none near others: only one that
-        // is already close plants its tree.
-        if (std::abs(shift.x) > 0.5 * kSpacingM || std::abs(shift.y) > 0.5 * kSpacingM ||
-            pick > 0.93)
-        {
-            return std::nullopt;
-        }
-        growth.position = shifted(shift).position;
-        growth.species  = TreeSpecies::BROADLEAF;
-        growth.heightM  = glm::mix(4.0, 5.6, size);
-        return growth;
+        return inOrchard(site, field, lot);
     }
     // An old tree left standing alone, more of them in the meadows than on ploughed land.
-    if (pick < (meadow ? 0.0055 : 0.0016))
+    if (lot.pick < (meadow ? 0.0055 : 0.0016))
     {
-        growth.species    = kind < 0.80 ? TreeSpecies::BROADLEAF : TreeSpecies::BIRCH;
-        const Vec2d range = kGrown.at(static_cast<std::size_t>(growth.species));
-        growth.heightM    = glm::mix(range.x, range.y, size);
-        return growth;
+        const TreeSpecies species = lot.kind < 0.80 ? TreeSpecies::BROADLEAF : TreeSpecies::BIRCH;
+        const Vec2d       range   = kGrown.at(static_cast<std::size_t>(species));
+        return Growth{.species  = species,
+                      .heightM  = glm::mix(range.x, range.y, lot.size),
+                      .position = site.ground.position};
     }
-    if (pick > (meadow ? 0.988 : 0.998))
+    if (lot.pick > (meadow ? 0.988 : 0.998))
     {
-        growth.species = TreeSpecies::BUSH;
-        growth.heightM = glm::mix(1.2, 3.0, size);
-        return growth;
+        return Growth{.species  = TreeSpecies::BUSH,
+                      .heightM  = glm::mix(1.2, 3.0, lot.size),
+                      .position = site.ground.position};
     }
     return std::nullopt;
 }

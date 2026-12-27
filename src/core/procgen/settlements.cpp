@@ -1451,6 +1451,41 @@ bool keepsFarmsOut(const HabitatGeometry& geometry, const SurfaceSpot& spot)
             nearLiftFoot(geometry, spot, kFarmRadiusM));
 }
 
+/// What lies about on a farm: hay bales by the barn, and two trees by the house, which faces `dir`.
+void addFarmyard(const GroundCheck& check, const Building& barn, const Vec2d& dir,
+                 std::size_t index, SplitMix64& random, std::vector<PropPlacement>& props,
+                 std::vector<StandingTree>& trees)
+{
+    const Vec2d barnX(std::cos(barn.angle), std::sin(barn.angle));
+    const Vec2d yard  = barn.centre - (rotate90(barnX) * (barn.halfSize.y + 3.5));
+    const int   bales = 3 + static_cast<int>(random.uniform(0.0, 4.0));
+    for (int b = 0; b < bales; ++b)
+    {
+        const Vec2d p = yard + (barnX * (1.3 * (b - (0.5 * bales)))) +
+                        (rotate90(barnX) * random.uniform(-0.3, 0.3));
+        if (check.dry(p, 2.0))
+        {
+            const Vec3d ground = check.plane.point(p, check.height(p));
+            props.push_back(
+                {.kind        = PropKind::HAY_BALE,
+                 .position    = ground,
+                 .orientation = floorOrientation(ground, 0.0, check.plane.alongDirection(p)),
+                 .tint        = static_cast<float>(random.uniform())});
+        }
+    }
+    for (const double side : {-1.0, 1.0})
+    {
+        const Vec2d p = (dir * -9.0) + (rotate90(dir) * (side * 7.0));
+        if (check.dry(p, 2.0))
+        {
+            trees.push_back({.settlement = index,
+                             .position   = check.plane.point(p, check.height(p)),
+                             .species    = TreeSpecies::BROADLEAF,
+                             .heightM    = random.uniform(9.0, 13.0)});
+        }
+    }
+}
+
 std::optional<Settlement> planFarm(const Site& site, int valley, std::size_t index,
                                    const std::vector<Settlement>& others, SplitMix64& random,
                                    std::vector<Building>&      buildings,
@@ -1544,35 +1579,7 @@ std::optional<Settlement> planFarm(const Site& site, int valley, std::size_t ind
         buildings.push_back(house);
         buildings.push_back(barn);
 
-        // Hay bales by the barn, two trees by the house.
-        const Vec2d barnX(std::cos(barn.angle), std::sin(barn.angle));
-        const Vec2d yard  = barn.centre - (rotate90(barnX) * (barn.halfSize.y + 3.5));
-        const int   bales = 3 + static_cast<int>(random.uniform(0.0, 4.0));
-        for (int b = 0; b < bales; ++b)
-        {
-            const Vec2d p = yard + (barnX * (1.3 * (b - (0.5 * bales)))) +
-                            (rotate90(barnX) * random.uniform(-0.3, 0.3));
-            if (check.dry(p, 2.0))
-            {
-                const Vec3d ground = plane.point(p, check.height(p));
-                props.push_back(
-                    {.kind        = PropKind::HAY_BALE,
-                     .position    = ground,
-                     .orientation = floorOrientation(ground, 0.0, plane.alongDirection(p)),
-                     .tint        = static_cast<float>(random.uniform())});
-            }
-        }
-        for (const double side : {-1.0, 1.0})
-        {
-            const Vec2d p = (dir * -9.0) + (rotate90(dir) * (side * 7.0));
-            if (check.dry(p, 2.0))
-            {
-                trees.push_back({.settlement = index,
-                                 .position   = plane.point(p, check.height(p)),
-                                 .species    = TreeSpecies::BROADLEAF,
-                                 .heightM    = random.uniform(9.0, 13.0)});
-            }
-        }
+        addFarmyard(check, barn, dir, index, random, props, trees);
         return farm;
     }
     return std::nullopt;
@@ -1716,6 +1723,23 @@ std::optional<HillTownSite> findVillage(const Site& site, int valley, const Vec2
     return found;
 }
 
+/// The points of the terrain that are not where they were.
+std::vector<GroundChange> groundMoved(const TerrainGrid& before, const TerrainGrid& after)
+{
+    std::vector<GroundChange> moved;
+    const auto                columns = static_cast<std::size_t>(after.layout.columns);
+    for (std::size_t i = 0; i < after.heights.size(); ++i)
+    {
+        if (after.heights[i] != before.heights[i])
+        {
+            moved.push_back({.column = static_cast<std::uint32_t>(i % columns),
+                             .row    = static_cast<std::uint32_t>(i / columns),
+                             .value  = after.heights[i]});
+        }
+    }
+    return moved;
+}
+
 /// The settlements of a habitat that draws its own towns: those first, then villages wherever
 /// there is a good place for one, then farms. The ground they are built on is moved to suit them.
 Settlements planDrawnWorld(const Site& site, const KeepClear& keepClear)
@@ -1810,16 +1834,7 @@ Settlements planDrawnWorld(const Site& site, const KeepClear& keepClear)
         }
     }
 
-    const auto columns = static_cast<std::size_t>(ground.layout.columns);
-    for (std::size_t i = 0; i < ground.heights.size(); ++i)
-    {
-        if (ground.heights[i] != site.grid->heights[i])
-        {
-            out.earthworks.push_back({.column = static_cast<std::uint32_t>(i % columns),
-                                      .row    = static_cast<std::uint32_t>(i / columns),
-                                      .value  = ground.heights[i]});
-        }
-    }
+    out.earthworks = groundMoved(*site.grid, ground);
     return out;
 }
 

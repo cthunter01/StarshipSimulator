@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "StarshipSimulator/core/SplitMix64.h"
+#include "StarshipSimulator/core/even_steps.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/colliders.h"
 #include "StarshipSimulator/core/procgen/buildings.h"
@@ -1226,6 +1227,99 @@ void writeStairs(Levels& levels, const Stairs& s)
     }
 }
 
+/// The straight line of a hedge or a fence: places are `s` along it, `off` to its left and `lift`
+/// above the ground.
+struct FenceLine
+{
+    Vec2d  from{0.0};
+    Vec2d  dir{1.0, 0.0};
+    double lengthM    = 0.0;
+    double fromHeight = 0.0;
+    double toHeight   = 0.0;
+
+    [[nodiscard]] Vec2d side() const { return quarterTurn(dir); }
+    [[nodiscard]] Vec3d at(double s, double off, double lift) const
+    {
+        return raised(from + (dir * s) + (side() * off),
+                      std::lerp(fromHeight, toHeight, s / lengthM) + lift);
+    }
+};
+
+/// A clipped hedge, or a row of vines on their wires: a rounded bank of leaves, `outline` across.
+void writeBank(Levels& levels, const FenceLine& line, std::span<const Vec2d> outline,
+               std::uint32_t material)
+{
+    const double length = line.lengthM;
+    double       around = 0.0;
+    for (std::size_t i = 0; i + 1 < outline.size(); ++i)
+    {
+        const Vec2d  p    = outline[i];
+        const Vec2d  q    = outline[i + 1];
+        const double step = glm::distance(p, q);
+        const Vec2d  out  = Vec2d(-(q.y - p.y), q.x - p.x);
+        levels.mid.quad(line.at(0.0, p.x, p.y), line.at(length, p.x, p.y),
+                        line.at(length, q.x, q.y), line.at(0.0, q.x, q.y),
+                        {Vec2d(0.0, around), Vec2d(length, around), Vec2d(length, around + step),
+                         Vec2d(0.0, around + step)},
+                        material, raised(line.side() * out.x, out.y));
+        around += step;
+    }
+    std::array<Vec3d, 6> end{};
+    std::array<Vec2d, 6> uv{};
+    for (const double s : {0.0, length})
+    {
+        for (std::size_t i = 0; i < outline.size(); ++i)
+        {
+            end.at(i) = line.at(s, outline[i].x, outline[i].y);
+            uv.at(i)  = outline[i];
+        }
+        levels.mid.polygon(std::span(end).first(outline.size()),
+                           std::span(uv).first(outline.size()), material,
+                           raised(line.dir * (s > 0.0 ? 1.0 : -1.0), 0.0));
+    }
+}
+
+/// A picket fence `h` high: two rails with the pickets on them.
+void writePickets(Levels& levels, const FenceLine& line, double h, std::uint32_t wood)
+{
+    const double length = line.lengthM;
+    for (const double y : {0.28, 0.68})
+    {
+        levels.fine.bar(line.at(0.0, 0.03, y), line.at(length, 0.03, y), 0.02, 0.035, wood,
+                        kPlanUp);
+    }
+    const int pickets = std::max(1, static_cast<int>(length / 0.17));
+    for (int i = 0; i < pickets; ++i)
+    {
+        const double s = length * (i + 0.5) / pickets;
+        for (const double face : {-1.0, 1.0})
+        {
+            const double off = face * 0.012;
+            levels.fine.quad(line.at(s - 0.04, off, 0.05), line.at(s + 0.04, off, 0.05),
+                             line.at(s + 0.04, off, h), line.at(s - 0.04, off, h), wood,
+                             raised(line.side() * face, 0.0));
+        }
+    }
+}
+
+/// Posts with two rails along them, `h` high.
+void writeRails(Levels& levels, const FenceLine& line, double h)
+{
+    const double length = line.lengthM;
+    const auto   wood   = paint(kOldWood);
+    const int    posts  = std::max(1, static_cast<int>(length / 2.2));
+    for (int i = 0; i <= posts; ++i)
+    {
+        const double s = length * i / posts;
+        levels.fine.bar(line.at(s, 0.0, -0.2), line.at(s, 0.0, h + 0.06), 0.05, 0.05, wood,
+                        raised(line.dir, 0.0), true);
+    }
+    for (const double y : {0.45 * h, 0.92 * h})
+    {
+        levels.fine.bar(line.at(0.0, 0.0, y), line.at(length, 0.0, y), 0.03, 0.05, wood, kPlanUp);
+    }
+}
+
 void writeBoundary(Levels& levels, const Boundary& b, SplitMix64& random)
 {
     const double length = glm::distance(b.from, b.to);
@@ -1233,47 +1327,15 @@ void writeBoundary(Levels& levels, const Boundary& b, SplitMix64& random)
     {
         return;
     }
-    const Vec2d dir  = (b.to - b.from) / length;
-    const Vec2d side = quarterTurn(dir);
-    const Vec3d up3  = kPlanUp;
-    const auto  at   = [&](double s, double off, double lift) {
-        return raised(b.from + (dir * s) + (side * off),
-                      std::lerp(b.fromHeight, b.toHeight, s / length) + lift);
-    };
-    const double tone  = random.uniform(0.8, 1.2);
-    const auto   seed  = static_cast<std::uint32_t>(random.next() % 32);
-    const auto   leafy = [&](const Vec3f& colour) {
+    const FenceLine line{.from       = b.from,
+                         .dir        = (b.to - b.from) / length,
+                         .lengthM    = length,
+                         .fromHeight = b.fromHeight,
+                         .toHeight   = b.toHeight};
+    const double    tone  = random.uniform(0.8, 1.2);
+    const auto      seed  = static_cast<std::uint32_t>(random.next() % 32);
+    const auto      leafy = [&](const Vec3f& colour) {
         return paint(colour * static_cast<float>(tone), Pattern::FOLIAGE, 1, seed);
-    };
-    // A clipped hedge, or a row of vines on their wires: a rounded bank of leaves.
-    const auto bank = [&](std::span<const Vec2d> outline, std::uint32_t material) {
-        double around = 0.0;
-        for (std::size_t i = 0; i + 1 < outline.size(); ++i)
-        {
-            const Vec2d  p    = outline[i];
-            const Vec2d  q    = outline[i + 1];
-            const double step = glm::distance(p, q);
-            const Vec2d  out  = Vec2d(-(q.y - p.y), q.x - p.x);
-            levels.mid.quad(at(0.0, p.x, p.y), at(length, p.x, p.y), at(length, q.x, q.y),
-                            at(0.0, q.x, q.y),
-                            {Vec2d(0.0, around), Vec2d(length, around),
-                             Vec2d(length, around + step), Vec2d(0.0, around + step)},
-                            material, raised(side * out.x, out.y));
-            around += step;
-        }
-        std::array<Vec3d, 6> end{};
-        std::array<Vec2d, 6> uv{};
-        for (const double s : {0.0, length})
-        {
-            for (std::size_t i = 0; i < outline.size(); ++i)
-            {
-                end.at(i) = at(s, outline[i].x, outline[i].y);
-                uv.at(i)  = outline[i];
-            }
-            levels.mid.polygon(std::span(end).first(outline.size()),
-                               std::span(uv).first(outline.size()), material,
-                               raised(dir * (s > 0.0 ? 1.0 : -1.0), 0.0));
-        }
     };
     const double h = b.heightM;
     switch (b.kind)
@@ -1284,7 +1346,7 @@ void writeBoundary(Levels& levels, const Boundary& b, SplitMix64& random)
             const std::array<Vec2d, 6> hedge{Vec2d(-0.36, -0.4),       Vec2d(-0.42, 0.62 * high),
                                              Vec2d(-0.24, high),       Vec2d(0.24, high),
                                              Vec2d(0.42, 0.62 * high), Vec2d(0.36, -0.4)};
-            bank(hedge, leafy(kLeaf));
+            writeBank(levels, line, hedge, leafy(kLeaf));
             break;
         }
         case BoundaryKind::VINES:
@@ -1293,52 +1355,24 @@ void writeBoundary(Levels& levels, const Boundary& b, SplitMix64& random)
             const std::array<Vec2d, 6> vines{Vec2d(-0.16, low),    Vec2d(-0.30, 0.6 * h),
                                              Vec2d(-0.18, h),      Vec2d(0.18, h),
                                              Vec2d(0.30, 0.6 * h), Vec2d(0.16, low)};
-            bank(vines, leafy(kVine));
-            for (double s = 0.0; s < length; s += 2.75)
+            writeBank(levels, line, vines, leafy(kVine));
+            for (const double s : evenSteps(0.0, length, 2.75))
             {
-                levels.fine.bar(at(s, 0.0, -0.2), at(s, 0.0, h + 0.15), 0.04, 0.04, paint(kOldWood),
-                                raised(dir, 0.0));
+                levels.fine.bar(line.at(s, 0.0, -0.2), line.at(s, 0.0, h + 0.15), 0.04, 0.04,
+                                paint(kOldWood), raised(line.dir, 0.0));
             }
             break;
         }
         case BoundaryKind::PICKETS:
         {
-            const auto wood =
-                paint(random.uniform() < 0.12 ? Vec3f(0.30F, 0.29F, 0.26F) : kOldWood * 1.2F);
-            for (const double y : {0.28, 0.68})
-            {
-                levels.fine.bar(at(0.0, 0.03, y), at(length, 0.03, y), 0.02, 0.035, wood, up3);
-            }
-            const int pickets = std::max(1, static_cast<int>(length / 0.17));
-            for (int i = 0; i < pickets; ++i)
-            {
-                const double s = length * (i + 0.5) / pickets;
-                for (const double face : {-1.0, 1.0})
-                {
-                    const double off = face * 0.012;
-                    levels.fine.quad(at(s - 0.04, off, 0.05), at(s + 0.04, off, 0.05),
-                                     at(s + 0.04, off, h), at(s - 0.04, off, h), wood,
-                                     raised(side * face, 0.0));
-                }
-            }
+            const bool grey = random.uniform() < 0.12;
+            writePickets(levels, line, h,
+                         paint(grey ? Vec3f(0.30F, 0.29F, 0.26F) : kOldWood * 1.2F));
             break;
         }
         case BoundaryKind::RAILS:
-        {
-            const auto wood  = paint(kOldWood);
-            const int  posts = std::max(1, static_cast<int>(length / 2.2));
-            for (int i = 0; i <= posts; ++i)
-            {
-                const double s = length * i / posts;
-                levels.fine.bar(at(s, 0.0, -0.2), at(s, 0.0, h + 0.06), 0.05, 0.05, wood,
-                                raised(dir, 0.0), true);
-            }
-            for (const double y : {0.45 * h, 0.92 * h})
-            {
-                levels.fine.bar(at(0.0, 0.0, y), at(length, 0.0, y), 0.03, 0.05, wood, up3);
-            }
+            writeRails(levels, line, h);
             break;
-        }
     }
 }
 
@@ -1360,7 +1394,7 @@ void writeJetty(Levels& levels, const Jetty& j)
     {
         levels.mid.quad(at(0.0, across, -0.2), at(length, across, -0.2), at(length, across, 0.0),
                         at(0.0, across, 0.0), edge, raised(side * across, 0.0));
-        for (double s = 1.6; s < length; s += 2.9)
+        for (const double s : evenSteps(1.6, length, 2.9))
         {
             levels.mid.bar(at(s, across, -2.4), at(s, across, across > 0.0 ? 0.75 : 0.3), 0.075,
                            0.075, edge, raised(dir, 0.0), true);
@@ -1398,7 +1432,7 @@ public:
         for (const Building* b : buildings)
         {
             const Frame frame  = frameOf(*place_, b->centre, b->floorHeight, b->angle);
-            Levels      levels = levelsAt(b->centre, [this, frame](const Vec3d& local) {
+            Levels      levels = levelsAt(b->centre, [this, &frame](const Vec3d& local) {
                 return frame.toHabitat(local) - origin_;
             });
             HouseWriter(levels, *b, blindSides(*b, buildings)).write();
@@ -1412,7 +1446,7 @@ public:
             }
             SplitMix64  random(hashSeed(0xF0421, i));
             const Frame frame  = frameOf(*place_, item.position, item.height, item.angle);
-            Levels      levels = levelsAt(item.position, [this, frame](const Vec3d& local) {
+            Levels      levels = levelsAt(item.position, [this, &frame](const Vec3d& local) {
                 return frame.toHabitat(local) - origin_;
             });
             writeFurniture(levels, item, random);
@@ -1634,6 +1668,27 @@ void addTownCollider(const Settlements& settlements, const Building& b, StaticCo
     out.hulls.push_back(std::move(hull));
 }
 
+namespace
+{
+
+/// Half the thickness of a boundary, to bump into (m).
+double halfThickness(BoundaryKind kind)
+{
+    switch (kind)
+    {
+        case BoundaryKind::HEDGE:
+            return 0.38;
+        case BoundaryKind::VINES:
+            return 0.2;
+        case BoundaryKind::PICKETS:
+        case BoundaryKind::RAILS:
+            break;
+    }
+    return 0.05;
+}
+
+}  // namespace
+
 void addTownColliders(const Settlements& settlements, StaticColliders& out)
 {
     // A box standing on a run between two points of the plan, tilted with it.
@@ -1681,8 +1736,7 @@ void addTownColliders(const Settlements& settlements, StaticColliders& out)
     }
     for (const Boundary& b : settlements.boundaries)
     {
-        run(b.settlement, b.from, b.to, b.fromHeight, b.toHeight, b.heightM,
-            b.kind == BoundaryKind::HEDGE ? 0.38 : (b.kind == BoundaryKind::VINES ? 0.2 : 0.05));
+        run(b.settlement, b.from, b.to, b.fromHeight, b.toHeight, b.heightM, halfThickness(b.kind));
     }
 }
 

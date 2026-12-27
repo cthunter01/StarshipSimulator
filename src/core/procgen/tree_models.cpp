@@ -414,54 +414,77 @@ private:
                (5.0 * std::max(0.0, clear - from.y));
     }
 
+    /// How far growing toward some targets has come: the joint nearest to each, how reluctantly a
+    /// bough would grow on from there, and whether it is there (or given up).
+    struct Reaching
+    {
+        explicit Reaching(std::size_t targets)
+          : nearest(targets, 0), cost(targets, std::numeric_limits<double>::max()), done(targets)
+        {
+        }
+        std::vector<std::size_t> nearest;
+        std::vector<double>      cost;
+        std::vector<bool>        done;
+    };
+
+    /// Takes the joints from `first` on into account.
+    void consider(const std::vector<Vec3d>& targets, Reaching& reaching, std::size_t first,
+                  double reachedM) const
+    {
+        for (std::size_t t = 0; t < targets.size(); ++t)
+        {
+            if (reaching.done[t])
+            {
+                continue;
+            }
+            for (std::size_t j = first; j < joints_.size(); ++j)
+            {
+                const double c = reluctance(joints_[j].at, targets[t]);
+                if (c < reaching.cost[t])
+                {
+                    reaching.cost[t]    = c;
+                    reaching.nearest[t] = j;
+                }
+            }
+            reaching.done[t] =
+                glm::distance(joints_[reaching.nearest[t]].at, targets[t]) < reachedM;
+        }
+    }
+
+    /// What pulls on each joint, in the order the joints were first pulled on.
+    [[nodiscard]] std::vector<std::pair<std::size_t, Vec3d>> pullsOf(
+        const std::vector<Vec3d>& targets, const Reaching& reaching) const
+    {
+        std::vector<std::pair<std::size_t, Vec3d>> pulls;
+        std::vector<std::size_t>                   slot(joints_.size(), pulls.max_size());
+        for (std::size_t t = 0; t < targets.size(); ++t)
+        {
+            if (reaching.done[t])
+            {
+                continue;
+            }
+            const std::size_t j = reaching.nearest[t];
+            if (slot[j] == pulls.max_size())
+            {
+                slot[j] = pulls.size();
+                pulls.emplace_back(j, Vec3d(0.0));
+            }
+            pulls[slot[j]].second += unit(targets[t] - joints_[j].at);
+        }
+        return pulls;
+    }
+
     /// Grows boughs until each target is reached; returns the joint that reached each. (The space
     /// colonisation of Runions and others: every target pulls on the bough nearest to it, and a
     /// bough grows the way it is pulled.)
     std::vector<std::size_t> reachFor(const std::vector<Vec3d>& targets)
     {
-        const double             step    = std::min(kStepM, 0.10 * habit_.heightM);
-        const double             reached = 1.6 * step;
-        std::vector<std::size_t> nearest(targets.size(), 0);
-        std::vector<double>      cost(targets.size(), std::numeric_limits<double>::max());
-        std::vector<bool>        done(targets.size(), false);
-        const auto               consider = [&](std::size_t first) {
-            for (std::size_t t = 0; t < targets.size(); ++t)
-            {
-                for (std::size_t j = first; !done[t] && j < joints_.size(); ++j)
-                {
-                    const double c = reluctance(joints_[j].at, targets[t]);
-                    if (c < cost[t])
-                    {
-                        cost[t]    = c;
-                        nearest[t] = j;
-                    }
-                }
-                if (!done[t] && glm::distance(joints_[nearest[t]].at, targets[t]) < reached)
-                {
-                    done[t] = true;
-                }
-            }
-        };
-        consider(0);
+        const double step = std::min(kStepM, 0.10 * habit_.heightM);
+        Reaching     reaching(targets.size());
+        consider(targets, reaching, 0, 1.6 * step);
         for (int round = 0; round < 90; ++round)
         {
-            // What pulls on each joint, in the order the joints were grown.
-            std::vector<std::pair<std::size_t, Vec3d>> pulls;
-            std::vector<std::size_t>                   slot(joints_.size(), pulls.max_size());
-            for (std::size_t t = 0; t < targets.size(); ++t)
-            {
-                if (done[t])
-                {
-                    continue;
-                }
-                const std::size_t j = nearest[t];
-                if (slot[j] == pulls.max_size())
-                {
-                    slot[j] = pulls.size();
-                    pulls.emplace_back(j, Vec3d(0.0));
-                }
-                pulls[slot[j]].second += unit(targets[t] - joints_[j].at);
-            }
+            const auto pulls = pullsOf(targets, reaching);
             if (pulls.empty())
             {
                 break;
@@ -476,18 +499,18 @@ private:
                                           Vec3d(0.0, 0.35 * habit_.rise, 0.0) + (0.28 * jitter));
                 addJoint(from + (way * step * random_.uniform(0.8, 1.15)), j);
             }
-            consider(first);
+            consider(targets, reaching, first, 1.6 * step);
             // A joint between two equal pulls would grow the same bough for ever: let go of what
             // did not come any nearer.
             for (std::size_t t = 0; t < targets.size(); ++t)
             {
-                if (!done[t] && nearest[t] < first && round > 60)
+                if (reaching.nearest[t] < first && round > 60)
                 {
-                    done[t] = true;
+                    reaching.done[t] = true;
                 }
             }
         }
-        return nearest;
+        return reaching.nearest;
     }
 
     /// Hangs cards of leaves where a bough has reached its target.
@@ -598,9 +621,9 @@ private:
         // lower it is; then the tip itself.
         const Vec3d side(-way.z, 0.0, way.x);
         const auto  along = [&](double s) {
-            const double at_ = std::clamp(s, 0.0, 1.0) * kPieces;
-            const auto   k   = std::min(static_cast<std::size_t>(at_), std::size_t{kPieces - 1});
-            return glm::mix(line.at(k), line.at(k + 1), at_ - static_cast<double>(k));
+            const double piece = std::clamp(s, 0.0, 1.0) * kPieces;
+            const auto   k = std::min(static_cast<std::size_t>(piece), std::size_t{kPieces - 1});
+            return glm::mix(line.at(k), line.at(k + 1), piece - static_cast<double>(k));
         };
         const int    pairs = std::clamp(static_cast<int>(std::lround(length / 0.95)), 1, 4);
         const double hang  = glm::clamp(0.55 - (0.9 * lift), 0.15, 0.85);
@@ -756,6 +779,55 @@ private:
         }
     }
 
+    /// How many sides a bough's tube has.
+    [[nodiscard]] static int sidesOf(double thick)
+    {
+        if (thick > 0.12)
+        {
+            return 11;
+        }
+        if (thick > 0.05)
+        {
+            return 6;
+        }
+        return thick > 0.02 ? 4 : 3;
+    }
+
+    /// The thickest of some joints; the first of them, if two are alike.
+    [[nodiscard]] std::size_t thickestOf(const std::vector<std::size_t>& some) const
+    {
+        return *std::ranges::max_element(some, [&](std::size_t a, std::size_t b) {
+            return joints_[a].radius < joints_[b].radius ||
+                   (joints_[a].radius == joints_[b].radius && a > b);
+        });
+    }
+
+    /// The rings of a whole bough, from those at its joints: which way each faces, and how far
+    /// along.
+    [[nodiscard]] static std::vector<Ring> asBough(const std::vector<Ring>& rings)
+    {
+        // Thin twigs need fewer rings than they have joints.
+        std::vector<Ring> kept;
+        for (std::size_t i = 0; i < rings.size(); ++i)
+        {
+            const bool every = rings[i].radius > 0.05 || i % 2 == 0 || i + 1 == rings.size();
+            if (every)
+            {
+                kept.push_back(rings[i]);
+            }
+        }
+        for (std::size_t i = 0; i < kept.size(); ++i)
+        {
+            const Vec3d a = kept[i == 0 ? 0 : i - 1].at;
+            const Vec3d b = kept[std::min(i + 1, kept.size() - 1)].at;
+            kept[i].along = unit(b - a);
+            kept[i].run =
+                i == 0 ? 0.0 : kept[i - 1].run + glm::distance(kept[i].at, kept[i - 1].at);
+        }
+        kept.back().radius *= 0.35;
+        return kept;
+    }
+
     void follow(const std::vector<std::vector<std::size_t>>& children, std::size_t start,
                 std::vector<std::vector<Ring>>& boughs)
     {
@@ -784,11 +856,7 @@ private:
                 {
                     break;
                 }
-                const std::size_t main =
-                    *std::ranges::max_element(next, [&](std::size_t a, std::size_t b) {
-                        return joints_[a].radius < joints_[b].radius ||
-                               (joints_[a].radius == joints_[b].radius && a > b);
-                    });
+                const std::size_t main = thickestOf(next);
                 for (const std::size_t child : next)
                 {
                     if (child != main)
@@ -802,33 +870,14 @@ private:
             {
                 continue;
             }
-            // Thin twigs need fewer rings than they have joints.
-            std::vector<Ring> kept;
-            for (std::size_t i = 0; i < rings.size(); ++i)
-            {
-                const bool every = rings[i].radius > 0.05 || i % 2 == 0 || i + 1 == rings.size();
-                if (every)
-                {
-                    kept.push_back(rings[i]);
-                }
-            }
-            for (std::size_t i = 0; i < kept.size(); ++i)
-            {
-                const Vec3d a = kept[i == 0 ? 0 : i - 1].at;
-                const Vec3d b = kept[std::min(i + 1, kept.size() - 1)].at;
-                kept[i].along = unit(b - a);
-                kept[i].run =
-                    i == 0 ? 0.0 : kept[i - 1].run + glm::distance(kept[i].at, kept[i - 1].at);
-            }
-            kept.back().radius *= 0.35;
-            boughs.push_back(std::move(kept));
+            boughs.push_back(asBough(rings));
         }
     }
 
     void addTube(TreeModel& model, const std::vector<Ring>& rings, double rank)
     {
         const double thick  = rings.front().radius;
-        const int    sides  = thick > 0.12 ? 11 : (thick > 0.05 ? 6 : (thick > 0.02 ? 4 : 3));
+        const int    sides  = sidesOf(thick);
         const auto   base   = static_cast<std::uint32_t>(model.vertices.size());
         const auto   ring   = static_cast<std::uint32_t>(sides);
         Vec3d        across = unit(glm::cross(rings.front().along, Vec3d(0.31, 0.17, 0.93)));

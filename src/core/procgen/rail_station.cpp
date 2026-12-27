@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "StarshipSimulator/core/even_steps.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/colliders.h"
 #include "StarshipSimulator/core/procgen/MeshWriter.h"
@@ -79,13 +80,13 @@ double advanceOf(char letter)
 /// its edge and `y` above its paving, following the track's curve.
 struct Stand
 {
-    const TramLine&     line;
-    const RailPlatform& platform;
+    const TramLine*     line;
+    const RailPlatform* platform;
 
     [[nodiscard]] Vec3d at(double a, double d, double y) const
     {
-        return railFrameAt(line, platform.alongM + a)
-            .at(platform.side * (kPlatformEdgeM + d), kPlatformRiseM + y);
+        return railFrameAt(*line, platform->alongM + a)
+            .at(platform->side * (kPlatformEdgeM + d), kPlatformRiseM + y);
     }
 };
 
@@ -106,11 +107,11 @@ struct Plot
 
 Plot plotAt(const Stand& stand, double a, double d)
 {
-    const RailFrame frame = railFrameAt(stand.line, stand.platform.alongM + a);
+    const RailFrame frame = railFrameAt(*stand.line, stand.platform->alongM + a);
     return {.origin = stand.at(a, d, 0.0),
             .x      = frame.ahead,
             .y      = frame.up,
-            .z      = frame.side * stand.platform.side};
+            .z      = frame.side * stand.platform->side};
 }
 
 /// A box in a plot, by its middle and half sizes.
@@ -442,7 +443,7 @@ double addLettering(MeshWriter& mesh, const std::string& text, const Vec3d& cent
 
 void addPlatform(MeshWriter& mesh, const TramLine& line, const RailPlatform& platform)
 {
-    const Stand  stand{.line = line, .platform = platform};
+    const Stand  stand{.line = &line, .platform = &platform};
     const double half  = 0.5 * platform.lengthM;
     const int    steps = static_cast<int>(std::ceil(platform.lengthM / 4.0));
 
@@ -499,7 +500,7 @@ void addPlatform(MeshWriter& mesh, const TramLine& line, const RailPlatform& pla
     }
 
     // Lamps along the back of it, name boards near its ends.
-    for (double a = -half + (0.5 * kPlatformLampM); a < half; a += kPlatformLampM)
+    for (const double a : evenSteps(-half + (0.5 * kPlatformLampM), half, kPlatformLampM))
     {
         if (!platform.building || std::abs(a) > (0.5 * kHouseLengthM) + 1.5)
         {
@@ -544,7 +545,7 @@ void addPlatform(MeshWriter& mesh, const TramLine& line, const RailPlatform& pla
 void addPlatformColliders(StaticColliders& colliders, const TramLine& line,
                           const RailPlatform& platform)
 {
-    const Stand  stand{.line = line, .platform = platform};
+    const Stand  stand{.line = &line, .platform = &platform};
     const double half  = 0.5 * platform.lengthM;
     const int    steps = static_cast<int>(std::ceil(platform.lengthM / 8.0));
     const auto   solid = [&](const Plot& plot, const Vec3d& middle, const Vec3d& size) {

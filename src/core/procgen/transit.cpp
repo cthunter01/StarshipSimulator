@@ -582,56 +582,82 @@ TramLine spokeLift(const HabitatGeometry& geometry, const TerrainGrid& grid,
 
 }  // namespace
 
+namespace
+{
+
+/// The line along a band of land: the railway drawn on it in the habitat's file, a loop once round
+/// it, or a tramway down the valley. Without a track if there is no way for one.
+TramLine lineAlong(const HabitatGeometry& geometry, const TerrainGrid& grid, int valley)
+{
+    const LandBand& band = geometry.band(valley);
+    if (const RailwaySpec* drawn = railwayOn(geometry.spec(), valley))
+    {
+        return planRailway(geometry, grid, band, *drawn);
+    }
+    TramLine line;
+    line.valley = valley;
+    if (band.axis == BandAxis::AROUND)
+    {
+        // To one side of the river (a torus's: down its main streets).
+        const double      across = geometry.kind() == HabitatKind::STANFORD_TORUS
+                                       ? kTubeLoopAcrossM
+                                       : kLoopAcross * band.halfWidthM;
+        const SurfaceSpot start  = band.toSurface(Vec2d(across, 0.0));
+        line.kind                = LineKind::LOOP;
+        line.theta               = start.theta;
+        line.z                   = start.z;
+        line.radiusM             = geometry.profile().radiusAt(start.z).value_or(geometry.radius());
+        layTrack(line, geometry, grid, 0.0, 0.0, kRailHeadM);
+        return line;
+    }
+    // The tramway runs the length of the valley floor (the endcaps' ramps are for the lifts).
+    line.kind    = LineKind::VALLEY;
+    line.theta   = lineAngle(geometry, valley);
+    line.radiusM = geometry.radius();
+    layTrack(line, geometry, grid, geometry.floorZMin() + 150.0, geometry.floorZMax() - 150.0,
+             kRailHeadM);
+    return line;
+}
+
+/// The funicular up a valley's end of the antisunward ramp, to the hub at the axis. Without a track
+/// where there is no such climb.
+TramLine funicularUp(const HabitatGeometry& geometry, const TerrainGrid& grid, int valley)
+{
+    if (geometry.kind() == HabitatKind::BERNAL_SPHERE)
+    {
+        return sphereFunicular(geometry, grid, geometry.band(valley));
+    }
+    if (geometry.band(valley).axis != BandAxis::ALONG_Z)
+    {
+        return {};
+    }
+    TramLine line;
+    line.kind         = LineKind::ENDCAP;
+    line.valley       = valley;
+    line.theta        = geometry.landCenter(valley);
+    line.radiusM      = geometry.radius();
+    line.topSpeed     = 26.0;  // it has a long climb
+    line.trams        = 2;
+    const double foot = geometry.floorZMin() + 40.0;
+    layTrack(line, geometry, grid, foot, rampFoot(geometry, line.theta, foot), kRailHeadM);
+    return line.lengthM > 100.0 ? line : TramLine{};
+}
+
+}  // namespace
+
 std::vector<TramLine> planTramLines(const HabitatGeometry& geometry, const TerrainGrid& grid)
 {
     std::vector<TramLine> lines;
-    for (int valley = 0; valley < geometry.bandCount(); ++valley)
-    {
-        const LandBand& band = geometry.band(valley);
-        if (const RailwaySpec* drawn = railwayOn(geometry.spec(), valley))
-        {
-            // The railway drawn in the habitat's file.
-            TramLine line = planRailway(geometry, grid, band, *drawn);
-            if (line.track.size() >= 2)
-            {
-                lines.push_back(std::move(line));
-            }
-            continue;
-        }
-        if (band.axis == BandAxis::AROUND)
-        {
-            // Once round the band, to one side of the river (a torus's: down its main streets).
-            const double      across = geometry.kind() == HabitatKind::STANFORD_TORUS
-                                           ? kTubeLoopAcrossM
-                                           : kLoopAcross * band.halfWidthM;
-            const SurfaceSpot start  = band.toSurface(Vec2d(across, 0.0));
-            TramLine          line;
-            line.kind    = LineKind::LOOP;
-            line.valley  = valley;
-            line.theta   = start.theta;
-            line.z       = start.z;
-            line.radiusM = geometry.profile().radiusAt(start.z).value_or(geometry.radius());
-            layTrack(line, geometry, grid, 0.0, 0.0, kRailHeadM);
-            if (line.track.size() >= 2)
-            {
-                lines.push_back(std::move(line));
-            }
-            continue;
-        }
-        // The tramway runs the length of the valley floor (the endcaps' ramps are for the lifts).
-        TramLine line;
-        line.kind    = LineKind::VALLEY;
-        line.valley  = valley;
-        line.theta   = lineAngle(geometry, valley);
-        line.radiusM = geometry.radius();
-        layTrack(line, geometry, grid, geometry.floorZMin() + 150.0, geometry.floorZMax() - 150.0,
-                 kRailHeadM);
+    const auto            keep = [&lines](TramLine line) {
         if (line.track.size() >= 2)
         {
             lines.push_back(std::move(line));
         }
+    };
+    for (int valley = 0; valley < geometry.bandCount(); ++valley)
+    {
+        keep(lineAlong(geometry, grid, valley));
     }
-
     // A torus's lifts, one up each spoke to the hub.
     if (const auto& torus = geometry.enclosure().torus())
     {
@@ -640,36 +666,9 @@ std::vector<TramLine> planTramLines(const HabitatGeometry& geometry, const Terra
             lines.push_back(spokeLift(geometry, grid, *torus, k));
         }
     }
-
-    // The funicular up each valley's end of the antisunward ramp, to the hub at the axis.
     for (int valley = 0; valley < geometry.bandCount(); ++valley)
     {
-        if (geometry.kind() == HabitatKind::BERNAL_SPHERE)
-        {
-            TramLine line = sphereFunicular(geometry, grid, geometry.band(valley));
-            if (line.track.size() >= 2)
-            {
-                lines.push_back(std::move(line));
-            }
-            continue;
-        }
-        if (geometry.band(valley).axis != BandAxis::ALONG_Z)
-        {
-            continue;
-        }
-        TramLine line;
-        line.kind         = LineKind::ENDCAP;
-        line.valley       = valley;
-        line.theta        = geometry.landCenter(valley);
-        line.radiusM      = geometry.radius();
-        line.topSpeed     = 26.0;  // it has a long climb
-        line.trams        = 2;
-        const double foot = geometry.floorZMin() + 40.0;
-        layTrack(line, geometry, grid, foot, rampFoot(geometry, line.theta, foot), kRailHeadM);
-        if (line.track.size() >= 2 && line.lengthM > 100.0)
-        {
-            lines.push_back(std::move(line));
-        }
+        keep(funicularUp(geometry, grid, valley));
     }
     return lines;
 }

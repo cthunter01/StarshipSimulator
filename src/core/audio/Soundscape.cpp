@@ -33,17 +33,17 @@ double fromDecibels(double decibels)
     return std::pow(10.0, decibels / 20.0);
 }
 
-// The levels. Every bed's file has been brought to -26 dB (A-weighted, as the ear hears it) and
-// every bird's to -20, so these say how loud each is at its fullest, compared with the others. The
-// birds are to stand well clear of the wind and the water: those are a background.
-const double kBreezeGain  = fromDecibels(-1.0);
-const double kLeafGain    = fromDecibels(-7.0);
-const double kStreamGain  = fromDecibels(-10.0);
-const double kShoreGain   = fromDecibels(-9.0);
-const double kRainGain    = fromDecibels(-2.0);
-const double kCricketGain = fromDecibels(-15.0);
-const double kTownGain    = fromDecibels(-11.0);
-const double kSongGain    = fromDecibels(-1.0);  // of a bird as near as they come
+// The levels, in decibels. Every bed's file has been brought to -26 dB (A-weighted, as the ear
+// hears it) and every bird's to -20, so these say how loud each is at its fullest, compared with
+// the others. The birds are to stand well clear of the wind and the water: those are a background.
+constexpr double kBreezeDb  = -1.0;
+constexpr double kLeafDb    = -7.0;
+constexpr double kStreamDb  = -10.0;
+constexpr double kShoreDb   = -9.0;
+constexpr double kRainDb    = -2.0;
+constexpr double kCricketDb = -15.0;
+constexpr double kTownDb    = -11.0;
+constexpr double kSongDb    = -1.0;  // of a bird as near as they come
 
 constexpr double kStepGain = 0.3;
 
@@ -217,14 +217,14 @@ Soundscape::Frame Soundscape::beds()
     const double blow = gust_ * now_.windLevel;
     // Wind: a stronger one is not only louder but brighter.
     const double air    = coefficient(700.0 + (220.0 * std::clamp(now_.windSpeedMS, 0.0, 20.0)));
-    const Frame  breeze = bed(Bed::BREEZE, kBreezeGain * now_.wind * blow);
+    const Frame  breeze = bed(Bed::BREEZE, fromDecibels(kBreezeDb) * now_.wind * blow);
     add({windAir_[0].low(breeze[0], air), windAir_[1].low(breeze[1], air)});
-    add(bed(Bed::LEAVES, kLeafGain * now_.leaves * blow));
-    add(bed(Bed::STREAM, kStreamGain * now_.stream));
-    add(bed(Bed::SHORE, kShoreGain * now_.shore));
-    add(bed(Bed::RAIN, kRainGain * now_.rain));
-    add(bed(Bed::CRICKETS, kCricketGain * now_.birds * now_.night * now_.birdLevel));
-    add(bed(Bed::TOWN, kTownGain * now_.town * (1.0 - (0.7 * now_.night))));
+    add(bed(Bed::LEAVES, fromDecibels(kLeafDb) * now_.leaves * blow));
+    add(bed(Bed::STREAM, fromDecibels(kStreamDb) * now_.stream));
+    add(bed(Bed::SHORE, fromDecibels(kShoreDb) * now_.shore));
+    add(bed(Bed::RAIN, fromDecibels(kRainDb) * now_.rain));
+    add(bed(Bed::CRICKETS, fromDecibels(kCricketDb) * now_.birds * now_.night * now_.birdLevel));
+    add(bed(Bed::TOWN, fromDecibels(kTownDb) * now_.town * (1.0 - (0.7 * now_.night))));
     return sum;
 }
 
@@ -267,17 +267,22 @@ void Soundscape::sing(Frame& out, double dt)
         return;
     }
     // More of them where there are more; a song that has begun is sung to its end.
-    const double day   = 1.0 - now_.night;
-    const double many  = now_.birds * day * static_cast<double>(singers_.size());
-    const double level = kSongGain * now_.birdLevel * std::min(1.0, now_.birds * day * 5.0);
+    const double day  = 1.0 - now_.night;
+    const double many = now_.birds * day * static_cast<double>(singers_.size());
+    const double level =
+        fromDecibels(kSongDb) * now_.birdLevel * std::min(1.0, now_.birds * day * 5.0);
     for (std::size_t i = 0; i < singers_.size(); ++i)
     {
         Singer& singer = singers_.at(i);
         if (singer.song == nullptr)
         {
-            if (static_cast<double>(i) + 0.2 < many && (singer.rest -= dt) <= 0.0)
+            if (static_cast<double>(i) + 0.2 < many)
             {
-                beginSong(singer);
+                singer.rest -= dt;
+                if (singer.rest <= 0.0)
+                {
+                    beginSong(singer);
+                }
             }
             continue;
         }

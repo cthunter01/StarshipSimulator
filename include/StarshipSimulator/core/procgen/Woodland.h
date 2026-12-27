@@ -7,6 +7,7 @@
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/SimplexNoise.h"
+#include "StarshipSimulator/core/procgen/field_pattern.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/trees.h"
 
@@ -59,8 +60,21 @@ private:
     [[nodiscard]] std::optional<Growth> inWoods(const Site& site, SplitMix64& random) const;
     [[nodiscard]] std::optional<Growth> byWater(const Site& site, SplitMix64& random) const;
     [[nodiscard]] std::optional<Growth> onFields(const Site& site, SplitMix64& random) const;
-    [[nodiscard]] double                noise(const Vec3d& p, double sizeM, double offset) const;
-    [[nodiscard]] bool                  inGlade(const Vec3d& p) const;
+    /// What was drawn for a spot on the fields, each 0 to 1.
+    struct Lot
+    {
+        double pick = 0.0;  // whether anything grows
+        double kind = 0.0;
+        double size = 0.0;
+    };
+    [[nodiscard]] std::optional<Growth> onHedge(const Site& site, const FieldSpot& field,
+                                                const Lot& lot) const;
+    [[nodiscard]] std::optional<Growth> inOrchard(const Site& site, const FieldSpot& field,
+                                                  const Lot& lot) const;
+    /// The ground this far round and along from a spot: on a hedge's line, or in an orchard's rows.
+    [[nodiscard]] Vec3d  beside(const Site& site, const Vec2d& metres) const;
+    [[nodiscard]] double noise(const Vec3d& p, double sizeM, double offset) const;
+    [[nodiscard]] bool   inGlade(const Vec3d& p) const;
 
     const HabitatGeometry* geometry_;
     const TerrainGrid*     grid_;

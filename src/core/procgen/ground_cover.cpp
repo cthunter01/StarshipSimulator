@@ -198,10 +198,10 @@ float barredOn(const CoverTiling& tiling, const std::function<double(const Vec2d
     std::uint32_t                     bits   = 0;
     for (std::size_t k = 0; k < edge.size(); ++k)
     {
-        edge[k] = edgeAt(middleOf(k));
-        bits |= edge[k] < 0.0 ? 1U << k : 0U;
+        edge.at(k) = edgeAt(middleOf(k));
+        bits |= edge.at(k) < 0.0 ? 1U << k : 0U;
         const double off = glm::length(middleOf(k) - 0.5);
-        if (edge[k] > 0.4 - GroundCover::kTrackBedM && off < middle)
+        if (edge.at(k) > 0.4 - GroundCover::kTrackBedM && off < middle)
         {
             middle = off;
             from   = k;
@@ -212,14 +212,14 @@ float barredOn(const CoverTiling& tiling, const std::function<double(const Vec2d
     constexpr double kWellInside = -0.5;
     const Vec2d      size(tiling.roundM, tiling.alongM);
     const Vec2d      at = middleOf(from);
-    const Vec2d      falls(edgeAt(at + (Vec2d(kStep, 0.0) / size)) - edge[from],
-                           edgeAt(at + (Vec2d(0.0, kStep) / size)) - edge[from]);
+    const Vec2d      falls(edgeAt(at + (Vec2d(kStep, 0.0) / size)) - edge.at(from),
+                           edgeAt(at + (Vec2d(0.0, kStep) / size)) - edge.at(from));
     const double     angle = std::atan2(falls.y, falls.x);
     const Vec2d      away(std::cos(angle), std::sin(angle));
     // A step on the tile's own plan may be less than one on the ground (railbedDistance).
     const double scale = std::max(glm::length(falls) / kStep, 0.5);
     const double offset =
-        glm::dot((at - 0.5) * size, away) - ((edge[from] / scale) + GroundCover::kTrackBedM);
+        glm::dot((at - 0.5) * size, away) - ((edge.at(from) / scale) + GroundCover::kTrackBedM);
     const float       packed   = packTrack({.angle = angle, .offsetM = offset}, tiling);
     const TrackAcross track    = unpackTrack(packed, tiling);
     const Vec2d       square   = Vec2d(std::cos(track.angle), std::sin(track.angle));
@@ -229,7 +229,7 @@ float barredOn(const CoverTiling& tiling, const std::function<double(const Vec2d
         const double across = glm::dot((middleOf(k) - 0.5) * size, square) - track.offsetM;
         const double told   = (std::abs(across) - GroundCover::kTrackBedM) * scale;
         // (How far inside a place is makes no difference: so the edge of a platform is a line too.)
-        if (std::abs(std::max(told, kWellInside) - std::max(edge[k], kWellInside)) > mostOffM)
+        if (std::abs(std::max(told, kWellInside) - std::max(edge.at(k), kWellInside)) > mostOffM)
         {
             return static_cast<float>(bits);
         }
@@ -466,6 +466,28 @@ bool GroundCover::likes(CoverKind kind, const Facts& facts, bool shorePath)
     return false;
 }
 
+void GroundCover::fillBuckets(const Recipes& recipes, bool coarse, const Facts& facts,
+                              double nearest, double density, const Vec4f& tile)
+{
+    for (std::size_t k = 0; k < kCoverKindCount; ++k)
+    {
+        const CoverRecipe& recipe = recipes.at(k);
+        if (recipe.coarse != coarse || nearest >= recipe.reachM ||
+            !likes(static_cast<CoverKind>(k), facts, shorePath_))
+        {
+            continue;
+        }
+        const double share =
+            std::clamp(density, 0.0, 1.0) *
+            std::pow(std::min(recipe.fullOutToM / std::max(nearest, 0.01), 1.0), recipe.thinPower);
+        if (share <= 0.0)
+        {
+            continue;
+        }
+        buckets_.at(k).at(std::min(stepFor(share), kSteps - 1)).push_back(tile);
+    }
+}
+
 void GroundCover::selectFrom(bool coarse, const Vec3d& camera, const Frustum& frustum,
                              const CoverSettings& settings)
 {
@@ -524,24 +546,7 @@ void GroundCover::selectFrom(bool coarse, const Vec3d& camera, const Frustum& fr
             const double nearest = std::max(glm::length(centre) - size - 0.5, 0.0);
             const Vec4f  tile(Vec4d((static_cast<double>(i) * tiles.roundM) - arcM, wrapped,
                                     static_cast<double>(j), static_cast<double>(facts.barred)));
-            for (std::size_t k = 0; k < kCoverKindCount; ++k)
-            {
-                const CoverRecipe& recipe = recipes.at(k);
-                if (recipe.coarse != coarse || nearest >= recipe.reachM ||
-                    !likes(static_cast<CoverKind>(k), facts, shorePath_))
-                {
-                    continue;
-                }
-                const double share =
-                    std::clamp(settings.density, 0.0, 1.0) *
-                    std::pow(std::min(recipe.fullOutToM / std::max(nearest, 0.01), 1.0),
-                             recipe.thinPower);
-                if (share <= 0.0)
-                {
-                    continue;
-                }
-                buckets_.at(k).at(std::min(stepFor(share), kSteps - 1)).push_back(tile);
-            }
+            fillBuckets(recipes, coarse, facts, nearest, settings.density, tile);
         }
     }
 }

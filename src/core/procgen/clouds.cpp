@@ -297,6 +297,67 @@ CloudMap makeCloudMap(std::uint64_t seed, double aroundM, double alongM, double 
     return map;
 }
 
+namespace
+{
+
+/// Calls `visit(texel, du, dv)` for the texels of a map that wraps round both ways which are within
+/// `reach` of a dome's middle, or nearly: du and dv from there in its radii.
+template <typename Visit>
+void forEachWithin(const CloudMap& map, const Dome& dome, double reach, double stepU, double stepV,
+                   const Visit& visit)
+{
+    const auto wrap = [](std::int64_t i, std::uint32_t n) {
+        const auto size = static_cast<std::int64_t>(n);
+        return static_cast<std::size_t>(((i % size) + size) % size);
+    };
+    const auto fromY = static_cast<std::int64_t>(std::floor((dome.along - reach) / stepV));
+    const auto toY   = static_cast<std::int64_t>(std::ceil((dome.along + reach) / stepV));
+    const auto fromX = static_cast<std::int64_t>(std::floor((dome.around - reach) / stepU));
+    const auto toX   = static_cast<std::int64_t>(std::ceil((dome.around + reach) / stepU));
+    for (std::int64_t y = fromY; y <= toY; ++y)
+    {
+        const double dv = ((static_cast<double>(y) * stepV) - dome.along) / dome.radius;
+        for (std::int64_t x = fromX; x <= toX; ++x)
+        {
+            const double du = ((static_cast<double>(x) * stepU) - dome.around) / dome.radius;
+            visit((wrap(y, map.height) * map.width) + wrap(x, map.width), du, dv);
+        }
+    }
+}
+
+/// How many metres the map's first channel takes to rise by 1 just inside a typical outline.
+double metresPerUnitOf(const std::vector<double>& ready, const CloudMap& map, double stepU,
+                       double stepV, double otherwise)
+{
+    double      slope = 0.0;
+    std::size_t taken = 0;
+    for (std::uint32_t y = 0; y + 1 < map.height; ++y)
+    {
+        for (std::uint32_t x = 0; x + 1 < map.width; ++x)
+        {
+            const std::size_t at = (static_cast<std::size_t>(y) * map.width) + x;
+            if (ready[at] > 0.5 && ready[at] < 0.8)
+            {
+                const double du = (ready[at + 1] - ready[at]) / stepU;
+                const double dv = (ready[at + map.width] - ready[at]) / stepV;
+                slope += std::sqrt((du * du) + (dv * dv));
+                ++taken;
+            }
+        }
+    }
+    return slope > 0.0 ? static_cast<double>(taken) / slope : otherwise;
+}
+
+/// How much of a mark is felt `r` of its halves from its middle. A heap rises to its middle like
+/// any other; a clearing is clear all through.
+double gathering(const CloudMark& mark, double r)
+{
+    return mark.amount > 0.0 ? std::max(0.0, 1.35 - (0.75 * std::max(r * r, 0.0)))
+                             : 1.0 - glm::smoothstep(0.6, 1.25, r);
+}
+
+}  // namespace
+
 CloudMap makeCumulusMap(std::uint64_t seed, double aroundM, double alongM, double heapM,
                         std::span<const CloudMark> marks, std::uint32_t width, std::uint32_t height,
                         unsigned threads)
@@ -315,34 +376,18 @@ CloudMap makeCumulusMap(std::uint64_t seed, double aroundM, double alongM, doubl
     std::vector<double> tall(count, 0.45 * std::exp(kBlend * kFloor));
     const double        stepU = aroundM / map.width;
     const double        stepV = alongM / map.height;
-    const auto          wrap  = [](long long i, std::uint32_t n) {
-        const auto size = static_cast<long long>(n);
-        return static_cast<std::size_t>(((i % size) + size) % size);
-    };
     for (const Dome& dome : scatterDomes(hashSeed(seed, 0xC0), aroundM, alongM, heapM))
     {
         const double reach = dome.radius * std::sqrt(1.0 - (kFloor / dome.vigour));
-        const auto   fromY = static_cast<long long>(std::floor((dome.along - reach) / stepV));
-        const auto   toY   = static_cast<long long>(std::ceil((dome.along + reach) / stepV));
-        const auto   fromX = static_cast<long long>(std::floor((dome.around - reach) / stepU));
-        const auto   toX   = static_cast<long long>(std::ceil((dome.around + reach) / stepU));
-        for (long long y = fromY; y <= toY; ++y)
-        {
-            const double dv = ((static_cast<double>(y) * stepV) - dome.along) / dome.radius;
-            for (long long x = fromX; x <= toX; ++x)
+        forEachWithin(map, dome, reach, stepU, stepV, [&](std::size_t at, double du, double dv) {
+            const double here = dome.vigour * (1.0 - (du * du) - (dv * dv));
+            if (here > kFloor)
             {
-                const double du   = ((static_cast<double>(x) * stepU) - dome.around) / dome.radius;
-                const double here = dome.vigour * (1.0 - (du * du) - (dv * dv));
-                if (here <= kFloor)
-                {
-                    continue;
-                }
-                const std::size_t at = (wrap(y, map.height) * map.width) + wrap(x, map.width);
-                const double      w  = std::exp(kBlend * here);
+                const double w = std::exp(kBlend * here);
                 weight[at] += w;
                 tall[at] += w * dome.height;
             }
-        }
+        });
     }
 
     // Heaps gather in groups with clear lanes between them, and their outlines are ragged.
@@ -364,23 +409,7 @@ CloudMap makeCumulusMap(std::uint64_t seed, double aroundM, double alongM, doubl
 
     // How fast it rises just inside a typical outline, which the renderer needs to turn the
     // channel into metres.
-    double      slope = 0.0;
-    std::size_t taken = 0;
-    for (std::uint32_t y = 0; y + 1 < map.height; ++y)
-    {
-        for (std::uint32_t x = 0; x + 1 < map.width; ++x)
-        {
-            const std::size_t at = (static_cast<std::size_t>(y) * map.width) + x;
-            if (ready[at] > 0.5 && ready[at] < 0.8)
-            {
-                const double du = (ready[at + 1] - ready[at]) / stepU;
-                const double dv = (ready[at + map.width] - ready[at]) / stepV;
-                slope += std::sqrt((du * du) + (dv * dv));
-                ++taken;
-            }
-        }
-    }
-    map.metresPerUnit = slope > 0.0 ? static_cast<double>(taken) / slope : heapM;
+    map.metresPerUnit = metresPerUnitOf(ready, map, stepU, stepV, heapM);
 
     forEachRow(map.height, threads, [&](std::uint32_t y) {
         for (std::uint32_t x = 0; x < map.width; ++x)
@@ -396,9 +425,7 @@ CloudMap makeCumulusMap(std::uint64_t seed, double aroundM, double alongM, doubl
                 const double dv = wrappedGap(y * stepV, mark.alongM, alongM) / mark.halfAlongM;
                 const double r  = std::sqrt((du * du) + (dv * dv)) + (0.45 * rough);
                 // A heap rises to its middle like any other; a clearing is clear all through.
-                marked += mark.amount * (mark.amount > 0.0
-                                             ? std::max(0.0, 1.35 - (0.75 * std::max(r * r, 0.0)))
-                                             : 1.0 - glm::smoothstep(0.6, 1.25, r));
+                marked += mark.amount * gathering(mark, r);
             }
             map.texels[at * 2]       = toByte(marked);
             map.texels[(at * 2) + 1] = toByte(tall[at]);

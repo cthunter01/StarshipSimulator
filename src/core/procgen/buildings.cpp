@@ -708,108 +708,130 @@ std::vector<SettlementMesh> buildSettlementMeshes(const Settlements& settlements
     return meshes;
 }
 
+namespace
+{
+
+/// Walls to bump into, and a roof.
+void addBuildingCollider(const Settlements& settlements, const Building& b, StaticColliders& out)
+{
+    if (b.finish.detailed)
+    {
+        addTownCollider(settlements, b, out);
+        return;
+    }
+    const BuildingFrame frame =
+        frameOf(settlements.places.at(b.settlement), b.centre, b.floorHeight, b.angle);
+    const double top = b.wallHeight() + (b.roof == RoofKind::FLAT ? kParapetM : 0.0);
+    addBox(out, frame, Vec3d(0.0, 0.5 * (top - b.foundation), 0.0),
+           Vec3d(b.halfSize.x, 0.5 * (top + b.foundation), b.halfSize.y));
+    if (b.roof != RoofKind::FLAT)
+    {
+        const RoofShape roof = roofShape(b);
+        StaticHull      hull{.origin = frame.base, .orientation = frame.orientation, .points = {}};
+        for (const Vec3d& p : roof.points)
+        {
+            hull.points.emplace_back(p);
+        }
+        out.hulls.push_back(std::move(hull));
+    }
+}
+
+void addFurnitureCollider(const Settlements& settlements, const Furniture& item,
+                          StaticColliders& out)
+{
+    const BuildingFrame frame =
+        frameOf(settlements.places.at(item.settlement), item.position, item.height, item.angle);
+    switch (item.kind)
+    {
+        case FurnitureKind::LAMP:
+            addBox(out, frame, Vec3d(0.0, 2.1, 0.0), Vec3d(0.12, 2.1, 0.12));
+            break;
+        case FurnitureKind::BENCH:
+            addBox(out, frame, Vec3d(0.0, 0.4, -0.05), Vec3d(0.8, 0.4, 0.25));
+            break;
+        case FurnitureKind::PLANTER:
+            addBox(out, frame, Vec3d(0.0, 0.45, 0.0), Vec3d(0.6, 0.45, 0.3));
+            break;
+        case FurnitureKind::STALL:
+            addBox(out, frame, Vec3d(0.0, 0.45, 0.0), Vec3d(1.2, 0.45, 0.45));
+            break;
+        case FurnitureKind::FOUNTAIN:
+        {
+            StaticHull basin{.origin = frame.base, .orientation = frame.orientation, .points = {}};
+            for (int i = 0; i < 16; ++i)
+            {
+                const double a = 2.0 * kPi * i / 16.0;
+                for (const double y : {-0.3, 0.55})
+                {
+                    basin.points.emplace_back(Vec3d(3.0 * std::cos(a), y, 3.0 * std::sin(a)));
+                }
+            }
+            out.hulls.push_back(std::move(basin));
+            addBox(out, frame, Vec3d(0.0, 1.0, 0.0), Vec3d(0.3, 1.0, 0.3));
+            break;
+        }
+        case FurnitureKind::ROWING_BOAT:
+            addBox(out, frame, Vec3d(0.0, 0.25, 0.1), Vec3d(0.6, 0.25, 2.1));
+            break;
+        case FurnitureKind::WOODPILE:
+            addBox(out, frame, Vec3d(0.0, 0.65, 0.0), Vec3d(1.6, 0.65, 0.3));
+            break;
+        case FurnitureKind::BICYCLE:
+        case FurnitureKind::LAUNDRY:
+        case FurnitureKind::PARASOL:
+        case FurnitureKind::HANDCART:
+        case FurnitureKind::VEGETABLES:
+            break;  // nothing to bump into
+    }
+}
+
+/// A bridge's deck and its parapets, in straight pieces.
+void addBridgeCollider(const Settlements& settlements, const Bridge& bridge, StaticColliders& out)
+{
+    const Settlement& place    = settlements.places.at(bridge.settlement);
+    const Vec2d       dir      = glm::normalize(bridge.to - bridge.from);
+    const double      angle    = std::atan2(dir.y, dir.x) - (0.5 * kPi);  // local x across
+    const int         segments = bridgeSegments(bridge);
+    const double      length   = glm::distance(bridge.from, bridge.to) / segments;
+    for (int i = 0; i < segments; ++i)
+    {
+        const double  s0    = static_cast<double>(i) / segments;
+        const double  s1    = static_cast<double>(i + 1) / segments;
+        const double  h0    = deckHeight(bridge, s0);
+        const double  h1    = deckHeight(bridge, s1);
+        const Vec2d   mid   = glm::mix(bridge.from, bridge.to, 0.5 * (s0 + s1));
+        const double  pitch = std::atan2(h1 - h0, length);
+        BuildingFrame frame = frameOf(place, mid, 0.5 * (h0 + h1), angle);
+        // Tilt the deck up along its length (local +z).
+        frame.orientation =
+            glm::normalize(frame.orientation * glm::angleAxis(-pitch, Vec3d(1.0, 0.0, 0.0)));
+        const double half = 0.5 * length * 1.02;
+        addBox(out, frame, Vec3d(0.0, -0.35, 0.0), Vec3d(bridge.halfWidth + 0.3, 0.35, half));
+        for (const double side : {-1.0, 1.0})
+        {
+            addBox(out, frame, Vec3d(side * (bridge.halfWidth + 0.15), 0.5, 0.0),
+                   Vec3d(0.15, 0.5, half));
+        }
+    }
+}
+
+}  // namespace
+
 StaticColliders settlementColliders(const Settlements& settlements)
 {
     StaticColliders out;
     addTownColliders(settlements, out);
     for (const Building& b : settlements.buildings)
     {
-        if (b.finish.detailed)
-        {
-            addTownCollider(settlements, b, out);
-            continue;
-        }
-        const BuildingFrame frame =
-            frameOf(settlements.places.at(b.settlement), b.centre, b.floorHeight, b.angle);
-        const double top = b.wallHeight() + (b.roof == RoofKind::FLAT ? kParapetM : 0.0);
-        addBox(out, frame, Vec3d(0.0, 0.5 * (top - b.foundation), 0.0),
-               Vec3d(b.halfSize.x, 0.5 * (top + b.foundation), b.halfSize.y));
-        if (b.roof != RoofKind::FLAT)
-        {
-            const RoofShape roof = roofShape(b);
-            StaticHull hull{.origin = frame.base, .orientation = frame.orientation, .points = {}};
-            for (const Vec3d& p : roof.points)
-            {
-                hull.points.emplace_back(p);
-            }
-            out.hulls.push_back(std::move(hull));
-        }
+        addBuildingCollider(settlements, b, out);
     }
     for (const Furniture& item : settlements.furniture)
     {
-        const BuildingFrame frame =
-            frameOf(settlements.places.at(item.settlement), item.position, item.height, item.angle);
-        switch (item.kind)
-        {
-            case FurnitureKind::LAMP:
-                addBox(out, frame, Vec3d(0.0, 2.1, 0.0), Vec3d(0.12, 2.1, 0.12));
-                break;
-            case FurnitureKind::BENCH:
-                addBox(out, frame, Vec3d(0.0, 0.4, -0.05), Vec3d(0.8, 0.4, 0.25));
-                break;
-            case FurnitureKind::PLANTER:
-                addBox(out, frame, Vec3d(0.0, 0.45, 0.0), Vec3d(0.6, 0.45, 0.3));
-                break;
-            case FurnitureKind::STALL:
-                addBox(out, frame, Vec3d(0.0, 0.45, 0.0), Vec3d(1.2, 0.45, 0.45));
-                break;
-            case FurnitureKind::FOUNTAIN:
-            {
-                StaticHull basin{
-                    .origin = frame.base, .orientation = frame.orientation, .points = {}};
-                for (int i = 0; i < 16; ++i)
-                {
-                    const double a = 2.0 * kPi * i / 16.0;
-                    for (const double y : {-0.3, 0.55})
-                    {
-                        basin.points.emplace_back(Vec3d(3.0 * std::cos(a), y, 3.0 * std::sin(a)));
-                    }
-                }
-                out.hulls.push_back(std::move(basin));
-                addBox(out, frame, Vec3d(0.0, 1.0, 0.0), Vec3d(0.3, 1.0, 0.3));
-                break;
-            }
-            case FurnitureKind::ROWING_BOAT:
-                addBox(out, frame, Vec3d(0.0, 0.25, 0.1), Vec3d(0.6, 0.25, 2.1));
-                break;
-            case FurnitureKind::WOODPILE:
-                addBox(out, frame, Vec3d(0.0, 0.65, 0.0), Vec3d(1.6, 0.65, 0.3));
-                break;
-            case FurnitureKind::BICYCLE:
-            case FurnitureKind::LAUNDRY:
-            case FurnitureKind::PARASOL:
-            case FurnitureKind::HANDCART:
-            case FurnitureKind::VEGETABLES:
-                break;  // nothing to bump into
-        }
+        addFurnitureCollider(settlements, item, out);
     }
     for (const Bridge& bridge : settlements.bridges)
     {
-        const Settlement& place    = settlements.places.at(bridge.settlement);
-        const Vec2d       dir      = glm::normalize(bridge.to - bridge.from);
-        const double      angle    = std::atan2(dir.y, dir.x) - (0.5 * kPi);  // local x across
-        const int         segments = bridgeSegments(bridge);
-        const double      length   = glm::distance(bridge.from, bridge.to) / segments;
-        for (int i = 0; i < segments; ++i)
-        {
-            const double  s0    = static_cast<double>(i) / segments;
-            const double  s1    = static_cast<double>(i + 1) / segments;
-            const double  h0    = deckHeight(bridge, s0);
-            const double  h1    = deckHeight(bridge, s1);
-            const Vec2d   mid   = glm::mix(bridge.from, bridge.to, 0.5 * (s0 + s1));
-            const double  pitch = std::atan2(h1 - h0, length);
-            BuildingFrame frame = frameOf(place, mid, 0.5 * (h0 + h1), angle);
-            // Tilt the deck up along its length (local +z).
-            frame.orientation =
-                glm::normalize(frame.orientation * glm::angleAxis(-pitch, Vec3d(1.0, 0.0, 0.0)));
-            const double half = 0.5 * length * 1.02;
-            addBox(out, frame, Vec3d(0.0, -0.35, 0.0), Vec3d(bridge.halfWidth + 0.3, 0.35, half));
-            for (const double side : {-1.0, 1.0})
-            {
-                addBox(out, frame, Vec3d(side * (bridge.halfWidth + 0.15), 0.5, 0.0),
-                       Vec3d(0.15, 0.5, half));
-            }
-        }
+        addBridgeCollider(settlements, bridge, out);
     }
     return out;
 }

@@ -34,7 +34,7 @@ namespace
 using namespace StarshipSimulator;  // NOLINT(google-build-using-namespace): test brevity
 
 constexpr double kStep = 1.0 / 60.0;
-const Vec3d      kNorth(0.0, 0.0, 1.0);
+constexpr Vec3d  kNorth(0.0, 0.0, 1.0);
 
 /// A preset's land and railways, with the solid world built when a test walks in it.
 struct World

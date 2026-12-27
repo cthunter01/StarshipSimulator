@@ -171,6 +171,10 @@ private:
     void                       selectFrom(bool coarse, const Vec3d& camera, const Frustum& frustum,
                                           const CoverSettings& settings);
     static bool                likes(CoverKind kind, const Facts& facts, bool shorePath);
+    using Recipes = std::array<CoverRecipe, kCoverKindCount>;
+    /// Puts a tile whose nearest point is `nearest` metres off among those of each kind it has.
+    void fillBuckets(const Recipes& recipes, bool coarse, const Facts& facts, double nearest,
+                     double density, const Vec4f& tile);
 
     std::shared_ptr<const HabitatGeometry> geometry_;
     std::shared_ptr<const TerrainGrid>     terrain_;
