@@ -1,5 +1,6 @@
 #include "StarshipSimulator/render/upload.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -8,6 +9,7 @@
 #include <limits>
 #include <span>
 #include <stdexcept>
+#include <vector>
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>
@@ -74,6 +76,16 @@ GpuBuffer createBufferWithData(SDL_GPUDevice* device, SDL_GPUBufferUsageFlags us
     return createBufferFilledBy(
         device, usage, static_cast<std::uint32_t>(data.size()),
         [&](std::span<std::byte> target) { std::memcpy(target.data(), data.data(), data.size()); });
+}
+
+void appendIndices(std::vector<std::uint32_t>& all, std::span<const std::uint32_t> mesh,
+                   std::size_t firstVertex)
+{
+    const auto        first = static_cast<std::uint32_t>(firstVertex);
+    const std::size_t have  = all.size();
+    all.resize(have + mesh.size());
+    std::ranges::transform(mesh, std::span(all).subspan(have).begin(),
+                           [first](std::uint32_t index) { return first + index; });
 }
 
 GpuMesh uploadMesh(SDL_GPUDevice* device, const CpuMesh& mesh)

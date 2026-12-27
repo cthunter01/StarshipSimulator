@@ -23,9 +23,8 @@ struct SettlementDraw
     Vec3d         origin{0.0};
     Vec3f         boundsMin{0.0F};
     Vec3f         boundsMax{0.0F};
-    std::uint32_t firstIndex   = 0;
-    std::uint32_t indexCount   = 0;
-    std::int32_t  vertexOffset = 0;
+    std::uint32_t firstIndex = 0;
+    std::uint32_t indexCount = 0;
     // Its level of detail (SettlementMesh).
     double nearM = 0.0;
     double farM  = 1.0e9;

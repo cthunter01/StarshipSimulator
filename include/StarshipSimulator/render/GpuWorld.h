@@ -22,9 +22,8 @@ struct ChunkDraw
     Vec3d         origin{0.0};
     Vec3f         boundsMin{0.0F};
     Vec3f         boundsMax{0.0F};
-    std::uint32_t firstIndex   = 0;
-    std::uint32_t indexCount   = 0;
-    std::int32_t  vertexOffset = 0;
+    std::uint32_t firstIndex = 0;
+    std::uint32_t indexCount = 0;
 };
 
 /// The habitat's meshes on the GPU: all chunks packed into one vertex and one index buffer.

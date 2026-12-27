@@ -42,9 +42,8 @@ public:
 private:
     struct Range
     {
-        std::uint32_t firstIndex   = 0;
-        std::uint32_t indexCount   = 0;
-        std::int32_t  vertexOffset = 0;
+        std::uint32_t firstIndex = 0;
+        std::uint32_t indexCount = 0;
     };
 
     GpuGraphicsPipeline pipeline_;

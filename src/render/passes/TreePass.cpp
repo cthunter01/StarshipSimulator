@@ -206,8 +206,8 @@ DrawStats TreePass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass
                 {
                     continue;
                 }
-                SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex,
-                                             d.vertexOffset, d.firstInstance);
+                SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex, 0,
+                                             d.firstInstance);
                 stats.chunks += 1;
                 stats.triangles += static_cast<std::uint64_t>(d.indexCount / 3) * d.instanceCount;
             }
@@ -259,7 +259,7 @@ void TreePass::drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
                 if (d.leaves == leaves)
                 {
                     SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex,
-                                                 d.vertexOffset, d.firstInstance);
+                                                 0, d.firstInstance);
                 }
             }
         }

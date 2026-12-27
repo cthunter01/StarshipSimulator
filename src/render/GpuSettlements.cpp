@@ -40,15 +40,14 @@ GpuSettlements::GpuSettlements(SDL_GPUDevice* device, std::span<const Settlement
     {
         detailed_ = detailed_ || m.detailed;
         facades.insert(facades.end(), m.facades.begin(), m.facades.end());
-        draws_.push_back({.origin       = m.origin,
-                          .boundsMin    = m.boundsMin,
-                          .boundsMax    = m.boundsMax,
-                          .firstIndex   = static_cast<std::uint32_t>(indexCount),
-                          .indexCount   = static_cast<std::uint32_t>(m.mesh.indices.size()),
-                          .vertexOffset = static_cast<std::int32_t>(vertexCount),
-                          .nearM        = m.nearM,
-                          .farM         = m.farM,
-                          .lodCentre    = m.lodCentre});
+        draws_.push_back({.origin     = m.origin,
+                          .boundsMin  = m.boundsMin,
+                          .boundsMax  = m.boundsMax,
+                          .firstIndex = static_cast<std::uint32_t>(indexCount),
+                          .indexCount = static_cast<std::uint32_t>(m.mesh.indices.size()),
+                          .nearM      = m.nearM,
+                          .farM       = m.farM,
+                          .lodCentre  = m.lodCentre});
         vertexCount += m.mesh.vertices.size();
         indexCount += m.mesh.indices.size();
     }
@@ -87,12 +86,16 @@ GpuSettlements::GpuSettlements(SDL_GPUDevice* device, std::span<const Settlement
             device, SDL_GPU_BUFFERUSAGE_INDEX,
             static_cast<std::uint32_t>(indexCount * sizeof(std::uint32_t)),
             [&](std::span<std::byte> target) {
-                std::size_t offset = 0;
+                std::size_t offset      = 0;
+                std::size_t firstVertex = 0;
                 for (const SettlementMesh& m : meshes)
                 {
-                    const auto bytes = std::as_bytes(std::span(m.mesh.indices));
+                    std::vector<std::uint32_t> indices;
+                    appendIndices(indices, m.mesh.indices, firstVertex);
+                    const auto bytes = std::as_bytes(std::span(indices));
                     std::memcpy(target.subspan(offset).data(), bytes.data(), bytes.size());
                     offset += bytes.size();
+                    firstVertex += m.mesh.vertices.size();
                 }
             });
     }

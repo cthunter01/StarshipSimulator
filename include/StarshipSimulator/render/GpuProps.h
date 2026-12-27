@@ -31,7 +31,6 @@ struct PropDraw
     std::uint32_t instanceCount = 0;
     std::uint32_t firstIndex    = 0;
     std::uint32_t indexCount    = 0;
-    std::int32_t  vertexOffset  = 0;
 };
 
 /// The props' meshes, and every frame the props near the camera as instances.
@@ -53,9 +52,8 @@ public:
 private:
     struct MeshRange
     {
-        std::uint32_t firstIndex   = 0;
-        std::uint32_t indexCount   = 0;
-        std::int32_t  vertexOffset = 0;
+        std::uint32_t firstIndex = 0;
+        std::uint32_t indexCount = 0;
     };
 
     GpuBuffer                                             vertices_;

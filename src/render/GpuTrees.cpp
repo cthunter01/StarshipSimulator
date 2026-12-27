@@ -209,15 +209,14 @@ void GpuTrees::uploadModels(SDL_GPUDevice* device)
         {
             const TreeModel& model = kit.models.at(species).at(variant);
             ModelRange&      range = models_.at((species * kTreeVariants) + variant);
-            range.vertexStart      = static_cast<std::int32_t>(vertices.size());
             range.firstWood        = static_cast<std::uint32_t>(indices.size());
             range.woodCount        = static_cast<std::uint32_t>(model.wood.size());
             range.stemCount        = static_cast<std::uint32_t>(model.stem);
             range.firstLeaf        = range.firstWood + range.woodCount;
             range.leafCount        = static_cast<std::uint32_t>(model.leaves.size());
+            appendIndices(indices, model.wood, vertices.size());
+            appendIndices(indices, model.leaves, vertices.size());
             vertices.insert(vertices.end(), model.vertices.begin(), model.vertices.end());
-            indices.insert(indices.end(), model.wood.begin(), model.wood.end());
-            indices.insert(indices.end(), model.leaves.begin(), model.leaves.end());
             crowns_.at(species) += Vec4f(Vec4d(model.crown.middle, model.crown.halfHeight,
                                                model.crown.radius, model.crown.taper) /
                                          static_cast<double>(kTreeVariants));
@@ -384,7 +383,6 @@ void GpuTrees::addDraws(const Models& trees, double seenM, std::vector<TreeDraw>
             .indexCount =
                 std::max(range.stemCount,
                          wholeTriangles(kShareMargin * treeWoodShare(seenM), range.woodCount, 3)),
-            .vertexOffset = range.vertexStart,
         };
         draws.push_back(draw);
         draw.leaves     = true;

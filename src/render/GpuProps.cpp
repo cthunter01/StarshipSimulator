@@ -33,11 +33,10 @@ GpuProps::GpuProps(SDL_GPUDevice* device)
     for (std::size_t k = 0; k < kPropKindCount; ++k)
     {
         const CpuMesh mesh = makePropMesh(static_cast<PropKind>(k));
-        meshes_.at(k)      = {.firstIndex   = static_cast<std::uint32_t>(indices.size()),
-                              .indexCount   = static_cast<std::uint32_t>(mesh.indices.size()),
-                              .vertexOffset = static_cast<std::int32_t>(vertices.size())};
+        meshes_.at(k)      = {.firstIndex = static_cast<std::uint32_t>(indices.size()),
+                              .indexCount = static_cast<std::uint32_t>(mesh.indices.size())};
+        appendIndices(indices, mesh.indices, vertices.size());
         vertices.insert(vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
-        indices.insert(indices.end(), mesh.indices.begin(), mesh.indices.end());
     }
     vertices_ = createBufferWithData(device, SDL_GPU_BUFFERUSAGE_VERTEX,
                                      std::as_bytes(std::span(vertices)));
@@ -83,8 +82,7 @@ void GpuProps::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera,
         draws_.push_back({.firstInstance = first,
                           .instanceCount = count,
                           .firstIndex    = mesh.firstIndex,
-                          .indexCount    = mesh.indexCount,
-                          .vertexOffset  = mesh.vertexOffset});
+                          .indexCount    = mesh.indexCount});
     }
     instances_.upload(copy, std::as_bytes(std::span(upload_)));
 }

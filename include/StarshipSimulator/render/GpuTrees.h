@@ -27,7 +27,6 @@ struct TreeDraw
     std::uint32_t instanceCount = 0;
     std::uint32_t firstIndex    = 0;
     std::uint32_t indexCount    = 0;
-    std::int32_t  vertexOffset  = 0;
     bool          leaves        = false;
 };
 
@@ -96,12 +95,11 @@ public:
 private:
     struct ModelRange
     {
-        std::uint32_t firstWood   = 0;
-        std::uint32_t woodCount   = 0;
-        std::uint32_t stemCount   = 0;  // of the wood: always drawn
-        std::uint32_t firstLeaf   = 0;
-        std::uint32_t leafCount   = 0;
-        std::int32_t  vertexStart = 0;
+        std::uint32_t firstWood = 0;
+        std::uint32_t woodCount = 0;
+        std::uint32_t stemCount = 0;  // of the wood: always drawn
+        std::uint32_t firstLeaf = 0;
+        std::uint32_t leafCount = 0;
     };
     static constexpr std::size_t kModels = kTreeSpeciesCount * kTreeVariants;
     static constexpr std::size_t kRings  = 6;

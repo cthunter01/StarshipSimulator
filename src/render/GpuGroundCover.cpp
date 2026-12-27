@@ -74,10 +74,8 @@ GpuGroundCover::GpuGroundCover(SDL_GPUDevice* device, GroundCover cover)
     std::vector<Vertex>        stones;
     std::vector<std::uint32_t> indices;
     const auto                 append = [&](auto& all, const auto& mesh) {
-        const auto base = static_cast<std::int32_t>(all.size());
+        appendIndices(indices, mesh.indices, all.size());
         all.insert(all.end(), mesh.vertices.begin(), mesh.vertices.end());
-        indices.insert(indices.end(), mesh.indices.begin(), mesh.indices.end());
-        return base;
     };
     for (std::size_t k = 0; k < kCoverKindCount; ++k)
     {
@@ -96,15 +94,15 @@ GpuGroundCover::GpuGroundCover(SDL_GPUDevice* device, GroundCover cover)
                 }
                 else if (kind == CoverKind::DRIFTWOOD)
                 {
-                    draw.vertex_offset = append(stones, makeDriftwoodMesh(variant, detail));
+                    append(stones, makeDriftwoodMesh(variant, detail));
                 }
                 else if (isStone(kind))
                 {
-                    draw.vertex_offset = append(stones, makeStoneMesh(kind, variant, detail));
+                    append(stones, makeStoneMesh(kind, variant, detail));
                 }
                 else
                 {
-                    draw.vertex_offset = append(plants, makePlantMesh(kind, variant, detail));
+                    append(plants, makePlantMesh(kind, variant, detail));
                 }
                 draw.num_indices = static_cast<std::uint32_t>(indices.size()) - draw.first_index;
             }

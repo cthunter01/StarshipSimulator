@@ -58,8 +58,7 @@ DrawStats drawChunks(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass, co
         const gpu::DrawUniforms draw{.modelViewProjection = Mat4f(view.viewProjection * model),
                                      .model               = Mat4f(model)};
         SDL_PushGPUVertexUniformData(commands, 0, &draw, sizeof(draw));
-        SDL_DrawGPUIndexedPrimitives(pass, chunk.indexCount, 1, chunk.firstIndex,
-                                     chunk.vertexOffset, 0);
+        SDL_DrawGPUIndexedPrimitives(pass, chunk.indexCount, 1, chunk.firstIndex, 0, 0);
         ++stats.chunks;
         stats.triangles += chunk.indexCount / 3;
     });

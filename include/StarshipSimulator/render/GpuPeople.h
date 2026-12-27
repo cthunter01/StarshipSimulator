@@ -43,7 +43,6 @@ public:
     {
         std::uint32_t firstIndex    = 0;
         std::uint32_t indexCount    = 0;
-        std::int32_t  vertexOffset  = 0;
         std::uint32_t firstInstance = 0;
         std::uint32_t instanceCount = 0;
     };

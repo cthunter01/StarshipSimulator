@@ -146,11 +146,10 @@ GpuTransit::GpuTransit(SDL_GPUDevice* device, const std::vector<TrackChunk>& tra
     std::vector<Vertex>        vertices;
     std::vector<std::uint32_t> indices;
     const auto                 append = [&](const CpuMesh& mesh) {
-        const Chunk range{.firstIndex   = static_cast<std::uint32_t>(indices.size()),
-                          .indexCount   = static_cast<std::uint32_t>(mesh.indices.size()),
-                          .vertexOffset = static_cast<std::int32_t>(vertices.size())};
+        const Chunk range{.firstIndex = static_cast<std::uint32_t>(indices.size()),
+                          .indexCount = static_cast<std::uint32_t>(mesh.indices.size())};
+        appendIndices(indices, mesh.indices, vertices.size());
         vertices.insert(vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
-        indices.insert(indices.end(), mesh.indices.begin(), mesh.indices.end());
         return range;
     };
     chunks_.reserve(track.size());
@@ -213,8 +212,7 @@ void GpuTransit::draw(std::vector<TransitDraw>& into, const Chunk& mesh, std::ui
     into.push_back({.firstInstance = first,
                     .instanceCount = count,
                     .firstIndex    = mesh.firstIndex,
-                    .indexCount    = mesh.indexCount,
-                    .vertexOffset  = mesh.vertexOffset});
+                    .indexCount    = mesh.indexCount});
 }
 
 void GpuTransit::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frustum& frustum,

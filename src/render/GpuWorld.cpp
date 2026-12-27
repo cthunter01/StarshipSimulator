@@ -7,6 +7,7 @@
 #include <limits>
 #include <span>
 #include <stdexcept>
+#include <vector>
 
 #include <SDL3/SDL_gpu.h>
 
@@ -39,13 +40,12 @@ GpuWorld::GpuWorld(SDL_GPUDevice* device, const HabitatMeshes& meshes)
     std::size_t indexCount  = 0;
     for (const MeshChunk& chunk : meshes.chunks)
     {
-        chunks_.push_back({.kind         = chunk.kind,
-                           .origin       = chunk.origin,
-                           .boundsMin    = chunk.boundsMin,
-                           .boundsMax    = chunk.boundsMax,
-                           .firstIndex   = static_cast<std::uint32_t>(indexCount),
-                           .indexCount   = static_cast<std::uint32_t>(chunk.mesh.indices.size()),
-                           .vertexOffset = static_cast<std::int32_t>(vertexCount)});
+        chunks_.push_back({.kind       = chunk.kind,
+                           .origin     = chunk.origin,
+                           .boundsMin  = chunk.boundsMin,
+                           .boundsMax  = chunk.boundsMax,
+                           .firstIndex = static_cast<std::uint32_t>(indexCount),
+                           .indexCount = static_cast<std::uint32_t>(chunk.mesh.indices.size())});
         vertexCount += chunk.mesh.vertices.size();
         indexCount += chunk.mesh.indices.size();
     }
@@ -65,12 +65,16 @@ GpuWorld::GpuWorld(SDL_GPUDevice* device, const HabitatMeshes& meshes)
     indices_ = createBufferFilledBy(
         device, SDL_GPU_BUFFERUSAGE_INDEX, checkedSize(indexCount * sizeof(std::uint32_t)),
         [&](std::span<std::byte> target) {
-            std::size_t offset = 0;
+            std::size_t offset      = 0;
+            std::size_t firstVertex = 0;
             for (const MeshChunk& chunk : meshes.chunks)
             {
-                const auto bytes = std::as_bytes(std::span(chunk.mesh.indices));
+                std::vector<std::uint32_t> indices;
+                appendIndices(indices, chunk.mesh.indices, firstVertex);
+                const auto bytes = std::as_bytes(std::span(indices));
                 std::memcpy(target.subspan(offset).data(), bytes.data(), bytes.size());
                 offset += bytes.size();
+                firstVertex += chunk.mesh.vertices.size();
             }
         });
 }

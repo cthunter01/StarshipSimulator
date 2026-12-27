@@ -82,11 +82,10 @@ GpuPeople::GpuPeople(SDL_GPUDevice* device)
     for (std::size_t i = 0; i < draws_.size(); ++i)
     {
         const CpuMesh mesh = buildPersonMesh(static_cast<int>(i));
-        draws_.at(i)       = {.firstIndex   = static_cast<std::uint32_t>(all.indices.size()),
-                              .indexCount   = static_cast<std::uint32_t>(mesh.indices.size()),
-                              .vertexOffset = static_cast<std::int32_t>(all.vertices.size())};
+        draws_.at(i)       = {.firstIndex = static_cast<std::uint32_t>(all.indices.size()),
+                              .indexCount = static_cast<std::uint32_t>(mesh.indices.size())};
+        appendIndices(all.indices, mesh.indices, all.vertices.size());
         all.vertices.insert(all.vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
-        all.indices.insert(all.indices.end(), mesh.indices.begin(), mesh.indices.end());
     }
     vertices_ = createBufferWithData(device, SDL_GPU_BUFFERUSAGE_VERTEX,
                                      std::as_bytes(std::span(all.vertices)));

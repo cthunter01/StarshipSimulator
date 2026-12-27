@@ -36,14 +36,11 @@ MarkerPass::MarkerPass(SDL_GPUDevice* device, const ShaderLibrary& shaders,
     const CpuMesh              sphere = makeSphere(1.0F, 24);
     std::vector<Vertex>        vertices(box.vertices);
     std::vector<std::uint32_t> indices(box.indices);
+    appendIndices(indices, sphere.indices, vertices.size());
     vertices.insert(vertices.end(), sphere.vertices.begin(), sphere.vertices.end());
-    indices.insert(indices.end(), sphere.indices.begin(), sphere.indices.end());
-    box_      = {.firstIndex   = 0,
-                 .indexCount   = static_cast<std::uint32_t>(box.indices.size()),
-                 .vertexOffset = 0};
-    sphere_   = {.firstIndex   = static_cast<std::uint32_t>(box.indices.size()),
-                 .indexCount   = static_cast<std::uint32_t>(sphere.indices.size()),
-                 .vertexOffset = static_cast<std::int32_t>(box.vertices.size())};
+    box_      = {.firstIndex = 0, .indexCount = static_cast<std::uint32_t>(box.indices.size())};
+    sphere_   = {.firstIndex = static_cast<std::uint32_t>(box.indices.size()),
+                 .indexCount = static_cast<std::uint32_t>(sphere.indices.size())};
     vertices_ = createBufferWithData(device, SDL_GPU_BUFFERUSAGE_VERTEX,
                                      std::as_bytes(std::span(vertices)));
     indices_ =
@@ -80,8 +77,7 @@ void MarkerPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
         const Range& range = marker.shape == MarkerShape::SPHERE ? sphere_ : box_;
         SDL_PushGPUVertexUniformData(commands, 0, &draw, sizeof(draw));
         SDL_PushGPUFragmentUniformData(commands, 0, &material, sizeof(material));
-        SDL_DrawGPUIndexedPrimitives(pass, range.indexCount, 1, range.firstIndex,
-                                     range.vertexOffset, 0);
+        SDL_DrawGPUIndexedPrimitives(pass, range.indexCount, 1, range.firstIndex, 0, 0);
     }
 }
 

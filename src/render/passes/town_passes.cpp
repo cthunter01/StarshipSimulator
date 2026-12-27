@@ -126,8 +126,7 @@ DrawStats BuildingPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
             const gpu::DrawUniforms uniforms{
                 .modelViewProjection = Mat4f(view.viewProjection * model), .model = Mat4f(model)};
             SDL_PushGPUVertexUniformData(commands, 0, &uniforms, sizeof(uniforms));
-            SDL_DrawGPUIndexedPrimitives(pass, draw.indexCount, 1, draw.firstIndex,
-                                         draw.vertexOffset, 0);
+            SDL_DrawGPUIndexedPrimitives(pass, draw.indexCount, 1, draw.firstIndex, 0, 0);
             ++stats.chunks;
             stats.triangles += draw.indexCount / 3;
         });
@@ -153,8 +152,7 @@ void BuildingPass::drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass*
         const gpu::DrawUniforms uniforms{
             .modelViewProjection = Mat4f(lightFromCameraRelative * model), .model = Mat4f(model)};
         SDL_PushGPUVertexUniformData(commands, 0, &uniforms, sizeof(uniforms));
-        SDL_DrawGPUIndexedPrimitives(pass, draw.indexCount, 1, draw.firstIndex, draw.vertexOffset,
-                                     0);
+        SDL_DrawGPUIndexedPrimitives(pass, draw.indexCount, 1, draw.firstIndex, 0, 0);
     });
 }
 
@@ -284,8 +282,8 @@ DrawStats TransitPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* p
     SDL_BindGPUFragmentStorageBuffers(pass, 0, &shades, 1);
     for (const TransitDraw& d : transit.draws())
     {
-        SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex,
-                                     d.vertexOffset, d.firstInstance);
+        SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex, 0,
+                                     d.firstInstance);
         ++stats.chunks;
         stats.triangles += static_cast<std::uint64_t>(d.indexCount / 3) * d.instanceCount;
     }
@@ -311,8 +309,8 @@ void TransitPass::drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
     SDL_PushGPUVertexUniformData(commands, 0, &light, sizeof(light));
     for (const TransitDraw& d : transit.shadowDraws())
     {
-        SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex,
-                                     d.vertexOffset, d.firstInstance);
+        SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex, 0,
+                                     d.firstInstance);
     }
 }
 
@@ -337,8 +335,8 @@ void TransitPass::drawWires(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* p
     SDL_PushGPUFragmentUniformData(commands, 1, view.habitat, sizeof(gpu::HabitatUniforms));
     for (const TransitDraw& d : transit.wireDraws())
     {
-        SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex,
-                                     d.vertexOffset, d.firstInstance);
+        SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex, 0,
+                                     d.firstInstance);
     }
 }
 
@@ -421,8 +419,8 @@ DrawStats PeoplePass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pa
         {
             continue;
         }
-        SDL_DrawGPUIndexedPrimitives(pass, draw.indexCount, draw.instanceCount, draw.firstIndex,
-                                     draw.vertexOffset, draw.firstInstance);
+        SDL_DrawGPUIndexedPrimitives(pass, draw.indexCount, draw.instanceCount, draw.firstIndex, 0,
+                                     draw.firstInstance);
         ++stats.chunks;
         stats.triangles += static_cast<std::uint64_t>(draw.indexCount / 3) * draw.instanceCount;
     }
@@ -457,7 +455,7 @@ void PeoplePass::drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* p
         if (who.instanceCount > 0)
         {
             SDL_DrawGPUIndexedPrimitives(pass, mesh.indexCount, who.instanceCount, mesh.firstIndex,
-                                         mesh.vertexOffset, who.firstInstance);
+                                         0, who.firstInstance);
         }
     }
 }
@@ -534,8 +532,8 @@ DrawStats PropPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass
     bindLighting(commands, pass, landscape, view);
     for (const PropDraw& d : props.draws())
     {
-        SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex,
-                                     d.vertexOffset, d.firstInstance);
+        SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex, 0,
+                                     d.firstInstance);
         ++stats.chunks;
         stats.triangles += static_cast<std::uint64_t>(d.indexCount / 3) * d.instanceCount;
     }
@@ -561,8 +559,8 @@ void PropPass::drawShadow(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pas
     SDL_PushGPUVertexUniformData(commands, 0, &light, sizeof(light));
     for (const PropDraw& d : props.draws())
     {
-        SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex,
-                                     d.vertexOffset, d.firstInstance);
+        SDL_DrawGPUIndexedPrimitives(pass, d.indexCount, d.instanceCount, d.firstIndex, 0,
+                                     d.firstInstance);
     }
 }
 

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <vector>
 
 #include <SDL3/SDL_gpu.h>
 
@@ -24,6 +25,13 @@ namespace StarshipSimulator
 [[nodiscard]] GpuBuffer createBufferFilledBy(SDL_GPUDevice* device, SDL_GPUBufferUsageFlags usage,
                                              std::uint32_t                                    size,
                                              const std::function<void(std::span<std::byte>)>& fill);
+
+/// Adds a mesh's indices to those of others it shares its buffers with, where its vertices start at
+/// `firstVertex`. Meshes are put together so, and never drawn with a vertex offset: the Metal
+/// device of GitHub's Macs keeps only the lower 16 bits of one, and draws the wrong mesh from the
+/// 65,536th vertex on.
+void appendIndices(std::vector<std::uint32_t>& all, std::span<const std::uint32_t> mesh,
+                   std::size_t firstVertex);
 
 /// A mesh in its own vertex and index buffers.
 struct GpuMesh

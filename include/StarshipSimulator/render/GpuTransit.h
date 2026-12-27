@@ -48,7 +48,6 @@ struct TransitDraw
     std::uint32_t instanceCount = 0;
     std::uint32_t firstIndex    = 0;
     std::uint32_t indexCount    = 0;
-    std::int32_t  vertexOffset  = 0;
 };
 
 /// The tramway: the track's chunks and the meshes of the cars that run on it, uploaded once, with
@@ -86,15 +85,14 @@ private:
     {
         Vec3d         origin{0.0};
         Vec3d         centre{0.0};  // of its bounding sphere, in the habitat frame
-        double        radius       = 0.0;
-        double        nearM        = 0.0;
-        double        farM         = 0.0;
-        bool          wires        = false;
-        bool          scatter      = false;
-        std::uint32_t firstIndex   = 0;
-        std::uint32_t indexCount   = 0;
-        std::int32_t  vertexOffset = 0;
-        std::uint32_t repeats      = 0;  // TrackChunk::repeats
+        double        radius     = 0.0;
+        double        nearM      = 0.0;
+        double        farM       = 0.0;
+        bool          wires      = false;
+        bool          scatter    = false;
+        std::uint32_t firstIndex = 0;
+        std::uint32_t indexCount = 0;
+        std::uint32_t repeats    = 0;  // TrackChunk::repeats
 
         std::vector<TrackSpot> sleepers;  // relative to the origin
     };
