@@ -450,7 +450,7 @@ void GpuTransit::addTrainCar(const Tram& car, const Vec3d& camera, const Frustum
     const Quatd         turn    = onRails(car.position, car.forward);
     const bool          driving = car.kind == CarKind::DRIVING;
     const std::uint32_t tint = (driving ? kDrivingCar | (car.last ? kRedLamps : kWhiteLamps) : 0U) |
-                               (static_cast<std::uint32_t>((car.train * 16) + car.car + 1) << 8U);
+                               (((car.train * 16) + car.car + 1) << 8U);
     const auto          first = static_cast<std::uint32_t>(staging_.size());
     staging_.push_back({.position = Vec3f(relative), .tint = tint, .rotation = packed(turn)});
     const Chunk& nearBody = driving ? drivingCar_ : coach_;
