@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include "StarshipSimulator/core/even_steps.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/railway.h"
 #include "StarshipSimulator/core/procgen/transit.h"
@@ -69,7 +70,7 @@ TEST(ViaductImage, HoldsTheTrackOverEveryArch)
     EXPECT_NEAR(image.texels.at(2).w, 140.0, 1e-4);
 
     // As the shader reads it: between two samples, a straight line.
-    for (double alongM = 300.0; alongM <= 440.0; alongM += 3.7)
+    for (const double alongM : evenSteps(300.0, 440.0, 3.7))
     {
         const Vec3d  rail = railFrameAt(lines.front(), alongM).position - origin;
         const double at   = (glm::dot(rail, x) + half) / (2.0 * half) * (gpu::kViaductSamples - 1);

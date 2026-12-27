@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include "StarshipSimulator/core/camera.h"
+#include "StarshipSimulator/core/even_steps.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/Passenger.h"
@@ -68,13 +69,19 @@ struct World
 
 const World& world(const char* name = "kalpana_one")
 {
-    static std::map<std::string, std::unique_ptr<World>> built;
-    auto&                                                it = built[name];
+    static std::map<std::string, std::unique_ptr<World>> s_built;
+    auto&                                                it = s_built[name];
     if (!it)
     {
         it = std::make_unique<World>(name);
     }
     return *it;
+}
+
+/// How many steps of the simulation a while takes.
+int stepsIn(double seconds)
+{
+    return static_cast<int>(std::ceil(seconds / kStep));
 }
 
 /// A car standing somewhere level, its doors open on one side.
@@ -114,7 +121,7 @@ TEST(Boarding, DoorsOpenOnlyAtAPlatformAndOnItsSide)
         const TramLine&   line = w.lines.at(w.railway());
         std::vector<bool> opened(line.stops.size(), false);
         double            last = 0.0;
-        for (double t = 0.0; t < line.journeyS; t += 0.1)
+        for (const double t : evenSteps(0.0, line.journeyS, 0.1))
         {
             std::vector<Tram> cars;
             addTrains(cars, line, w.railway(), t);
@@ -284,7 +291,7 @@ TEST(Boarding, NothingOfTheInsideStandsOutThroughTheSide)
 
 TEST(Boarding, NobodyWalksThroughASeatOrAWall)
 {
-    std::mt19937                           random(7);
+    std::mt19937 random(7);  // NOLINT(bugprone-random-generator-seed): the same walk every time
     std::uniform_real_distribution<double> any(-1.0, 1.0);
     const PlayerSettings                   settings;
     for (const bool last : {false, true})
@@ -364,13 +371,13 @@ TEST(Boarding, EverySeatCanBeSatInAndLeftAgain)
         const auto look    = facing(car, 0.0);
         Passenger  someone = Passenger::inSeat({});
         const auto wait    = [&](const MoveIntent& intent, double seconds) {
-            for (double t = 0.0; t < seconds; t += kStep)
+            for (int i = 0; i < stepsIn(seconds); ++i)
             {
                 someone.step(intent, look, car, settings, kStep);
             }
         };
         int sat = 0;
-        for (double z = -7.9; z < 7.9; z += 0.25)
+        for (const double z : evenSteps(-7.9, 7.9, 0.25))
         {
             someone = Passenger::inSeat({.x = 0.0, .z = z});
             ASSERT_TRUE(someone.sitOrStand(car, look, settings));  // up, into the aisle
@@ -408,7 +415,7 @@ TEST(Boarding, ClosingDoorsLeaveNobodyBetweenThem)
             const Vec3d    left = glm::cross(view.up, view.forward);
             const auto     in   = facing(car, -side * 0.5 * kPi);
             // Walk in from the platform, and stop at every depth as the doors begin to shut.
-            for (double until = 0.0; until < 0.9; until += 0.06)
+            for (const double until : evenSteps(0.0, 0.87, 0.06))
             {
                 car.doorsOpen    = 1.0;
                 const Vec3d feet = view.eye + (left * (side * 1.70)) + (view.forward * 5.2) -
@@ -416,12 +423,12 @@ TEST(Boarding, ClosingDoorsLeaveNobodyBetweenThem)
                 auto        someone =
                     Passenger::steppingIn(std::span(&car, 1), feet, in.horizontalForward(), 1.7);
                 ASSERT_TRUE(someone.has_value());
-                for (double t = 0.0; t < until; t += kStep)
+                for (int i = 0; i < stepsIn(until); ++i)
                 {
                     someone->step({.forward = 1.0}, in, car, settings, kStep);
                 }
                 car.doorsOpen = 0.5;
-                for (double t = 0.0; t < 0.6; t += kStep)
+                for (int i = 0; i < stepsIn(0.6); ++i)
                 {
                     someone->step({}, in, car, settings, kStep);
                 }
@@ -513,7 +520,80 @@ struct Traveller
         const Vec3d west = glm::cross(up, kNorth);
         look.setAngles(std::atan2(glm::dot(direction, west), glm::dot(direction, kNorth)), 0.0);
     }
+
+    /// Stands still.
+    void wait(int forSeconds)
+    {
+        for (int i = 0; i < 60 * forSeconds; ++i)
+        {
+            step({});
+        }
+    }
+
+    /// Walks up to a place on the level, or as far as twelve seconds take them, or onto a train.
+    void walkTo(const Vec3d& place)
+    {
+        const auto level = [&] {
+            const Vec3d up = HabitatGeometry::localUp(eye());
+            const Vec3d by = place - eye();
+            return by - (up * glm::dot(by, up));
+        };
+        for (int i = 0; i < 60 * 12 && glm::length(level()) > 0.25 && !aboard; ++i)
+        {
+            face(level());
+            step({.forward = 1.0});
+        }
+    }
+
+    /// Stands in the train until it has been under way and stands with its doors open again: their
+    /// car, there. Nothing when that has not come by `until`, or they are no longer aboard.
+    std::optional<Tram> rideToAPlatform(double until)
+    {
+        double fastest = 0.0;
+        while (seconds < until)
+        {
+            step({});
+            const auto        trams = tramsAt(w.lines, seconds);
+            const Tram* const car   = aboard ? carOf(trams, aboard->place()) : nullptr;
+            if (car == nullptr)
+            {
+                return std::nullopt;
+            }
+            fastest = std::max(fastest, car->speedMS);
+            if (fastest > 3.0 && car->doorsOpen >= 1.0)
+            {
+                return *car;
+            }
+        }
+        return std::nullopt;
+    }
 };
+
+/// Just outside the open door nearest to `from`, at a hand's height.
+Vec3d nearestDoor(const World& w, double seconds, const Vec3d& from)
+{
+    Vec3d  nearest(0.0);
+    double away = 1e9;
+    for (const Tram& car : tramsAt(w.lines, seconds))
+    {
+        if (car.line != w.railway() || car.doorSide == 0.0)
+        {
+            continue;
+        }
+        for (const car_layout::Opening& door : car_layout::doors(car.kind == CarKind::DRIVING))
+        {
+            const double   turn = car.last ? -1.0 : 1.0;
+            const SeatView at =
+                seatIn(car, {.x = 1.75 * car.doorSide * turn, .z = door.z * turn, .eyeM = 1.1});
+            if (glm::distance(at.eye, from) < away)
+            {
+                away    = glm::distance(at.eye, from);
+                nearest = at.eye;
+            }
+        }
+    }
+    return nearest;
+}
 
 class WalkAboard : public testing::TestWithParam<const char*>
 { };
@@ -535,50 +615,14 @@ TEST_P(WalkAboard, FromThePlatformToTheNextOneAndOff)
     // There a little before the train is.
     who.seconds   = secondsUntilTrain(line, stop, 30.0) + 30.0 - 6.0;
     who.eyeBefore = who.eye();
-    for (int i = 0; i < 60 * 6; ++i)
-    {
-        who.step({});
-    }
+    who.wait(6);
     ASSERT_FALSE(who.aboard.has_value());
     ASSERT_TRUE(who.player.grounded());
     ASSERT_EQ(platformUnder(w.lines, who.player.feetPosition()),
               (OnPlatform{.line = w.railway(), .stop = stop}));
 
     // Along to the nearest open door, then in at it.
-    const auto doorOf = [&](const Vec3d& from) {
-        Vec3d  nearest(0.0);
-        double away = 1e9;
-        for (const Tram& car : tramsAt(w.lines, who.seconds))
-        {
-            if (car.line != w.railway() || car.doorSide == 0.0)
-            {
-                continue;
-            }
-            for (const car_layout::Opening& door : car_layout::doors(car.kind == CarKind::DRIVING))
-            {
-                const double   turn = car.last ? -1.0 : 1.0;
-                const SeatView at =
-                    seatIn(car, {.x = 1.75 * car.doorSide * turn, .z = door.z * turn, .eyeM = 1.1});
-                if (glm::distance(at.eye, from) < away)
-                {
-                    away    = glm::distance(at.eye, from);
-                    nearest = at.eye;
-                }
-            }
-        }
-        return nearest;
-    };
-    const Vec3d door  = doorOf(who.eye());
-    const auto  level = [&](const Vec3d& to) {
-        const Vec3d up = HabitatGeometry::localUp(who.eye());
-        const Vec3d by = to - who.eye();
-        return by - (up * glm::dot(by, up));
-    };
-    for (int i = 0; i < 60 * 12 && glm::length(level(door)) > 0.25 && !who.aboard; ++i)
-    {
-        who.face(level(door));
-        who.step({.forward = 1.0});
-    }
+    who.walkTo(nearestDoor(w, who.seconds, who.eye()));
     who.farthestM  = 0.0;
     const Vec3d in = line.stops.at(stop).position - stand.position;
     who.face(in - (HabitatGeometry::localUp(who.eye()) *
@@ -595,27 +639,13 @@ TEST_P(WalkAboard, FromThePlatformToTheNextOneAndOff)
     EXPECT_LT(who.farthestM, 0.06);
 
     // It goes; they stand by the door until it has stopped again.
-    const double left    = who.seconds;
-    double       fastest = 0.0;
-    while (who.seconds < left + line.journeyS)
-    {
-        who.step({});
-        ASSERT_TRUE(who.aboard.has_value());
-        const auto        trams = tramsAt(w.lines, who.seconds);
-        const Tram* const car   = carOf(trams, who.aboard->place());
-        fastest                 = std::max(fastest, car->speedMS);
-        if (fastest > 3.0 && car->doorsOpen >= 1.0)
-        {
-            // A ring with one platform comes back to it.
-            ASSERT_EQ(car->stop != stop, line.stops.size() > 1);
-            const SeatView view = seatIn(*car, who.aboard->place());
-            const double   side = car->doorSide * (car->last ? -1.0 : 1.0);
-            // Out at the door on the platform's side, straight across the car.
-            who.face(glm::cross(view.up, view.forward) * side);
-            break;
-        }
-    }
-    ASSERT_GT(fastest, 3.0);
+    const std::optional<Tram> car = who.rideToAPlatform(who.seconds + line.journeyS);
+    ASSERT_TRUE(car.has_value());
+    // A ring with one platform comes back to it.
+    ASSERT_EQ(car->stop != stop, line.stops.size() > 1);
+    // Out at the door on the platform's side, straight across the car.
+    const SeatView view = seatIn(*car, who.aboard->place());
+    who.face(glm::cross(view.up, view.forward) * (car->doorSide * (car->last ? -1.0 : 1.0)));
     who.farthestM = 0.0;
     for (int i = 0; i < 60 * 4 && who.aboard; ++i)
     {
@@ -623,10 +653,7 @@ TEST_P(WalkAboard, FromThePlatformToTheNextOneAndOff)
     }
     ASSERT_FALSE(who.aboard.has_value());
     EXPECT_LT(who.farthestM, 0.06);
-    for (int i = 0; i < 60; ++i)
-    {
-        who.step({});
-    }
+    who.wait(1);
     EXPECT_TRUE(who.player.grounded());
     const auto off = platformUnder(w.lines, who.player.feetPosition());
     ASSERT_TRUE(off.has_value());

@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include "StarshipSimulator/core/even_steps.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
@@ -84,7 +85,7 @@ TEST(IslandThree, TheRiversRunIntoTheDrawnLakesAndNeverJump)
     {
         const LandBand& band = geometry().band(lake.band);
         double          last = 0.0;
-        for (double z = lake.alongM - 2500.0; z <= lake.alongM + 2500.0; z += 5.0)
+        for (const double z : evenSteps(lake.alongM - 2500.0, lake.alongM + 2502.0, 5.0))
         {
             const double x = band.toPlan(z, geometry().landscape().riverAngle(lake.band, z)).x;
             if (z > lake.alongM - 2500.0)
@@ -107,12 +108,12 @@ TEST(IslandThree, MountainsStandAlongTheGlassAndLeaveItsPromenadeLevel)
     {
         const double edge    = geometry().band(band).halfWidthM;
         double       highest = 0.0;
-        for (double z = -6000.0; z <= 14000.0; z += 170.0)
+        for (const double z : evenSteps(-6000.0, 14000.0, 170.0))
         {
             for (const double side : {-1.0, 1.0})
             {
                 EXPECT_NEAR(heightAt(band, side * (edge - 4.0), z), 0.0, 4.0);
-                for (double in = 200.0; in <= 700.0; in += 50.0)
+                for (const double in : evenSteps(200.0, 710.0, 50.0))
                 {
                     highest = std::max(highest, heightAt(band, side * (edge - in), z));
                 }
@@ -223,7 +224,7 @@ TEST(IslandThree, TheCrossingIsSmoothAtThisSizeAndPassesOverTheGlass)
     const double dt        = 1.0 / 60.0;
     JourneyPose  last      = journey.at(0.0);
     double       overGlass = 0.0;
-    for (double t = dt; t < journey.lengthS(); t += dt)
+    for (const double t : evenSteps(dt, journey.lengthS(), dt))
     {
         const JourneyPose here = journey.at(t);
         const double      turn =

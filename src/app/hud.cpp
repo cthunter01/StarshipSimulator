@@ -1138,6 +1138,7 @@ void drawTourCaption(const HudModel& model)
                             ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(width, 0.0F), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.72F * static_cast<float>(model.tourFade));
+    // NOLINTNEXTLINE(bugprone-signed-bitwise): ImGui's flags are ints
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
                                    ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav;
     if (ImGui::Begin("##tour", nullptr, flags))
@@ -1348,6 +1349,7 @@ void drawPhotoMode(const HudModel& model, HudSettings& settings, HudActions& act
     ImGui::SetNextWindowPos(ImVec2(12.0F * scale, 12.0F * scale), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(360.0F * scale, 0.0F), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.72F);
+    // NOLINTNEXTLINE(bugprone-signed-bitwise): ImGui's flags are ints
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
                                    // The keys go on moving the camera while the panel is open.
@@ -1417,7 +1419,7 @@ void drawCaption(std::string_view caption, std::string_view keys, double fade)
     const auto   line   = [&](std::string_view text, float size, float below, float strength) {
         ImFont*      font  = ImGui::GetFont();
         const char*  begin = text.data();
-        const char*  end   = begin + text.size();
+        const char*  end   = std::to_address(text.end());
         const ImVec2 area  = font->CalcTextSizeA(size, screen.x, 0.0F, begin, end);
         const ImVec2 at(std::round(0.5F * (screen.x - area.x)), std::round(screen.y - below));
         const float  alpha = strength * static_cast<float>(fade);
@@ -1452,6 +1454,7 @@ HudActions drawHud(const HudModel& model, HudSettings& settings, EditorState& ed
         drawTourCaption(model);
         ImGui::SetNextWindowPos(ImVec2(12.0F * scale, 12.0F * scale), ImGuiCond_Always);
         ImGui::SetNextWindowBgAlpha(0.5F);
+        // NOLINTNEXTLINE(bugprone-signed-bitwise): ImGui's flags are ints
         const ImGuiWindowFlags bare = ImGuiWindowFlags_NoDecoration |
                                       ImGuiWindowFlags_AlwaysAutoResize |
                                       ImGuiWindowFlags_NoSavedSettings;

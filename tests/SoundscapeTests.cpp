@@ -28,7 +28,8 @@ using StarshipSimulator::audio::Sound;
 using StarshipSimulator::audio::SoundMix;
 using StarshipSimulator::audio::Soundscape;
 
-constexpr int kRate = 48000;
+constexpr int         kRate   = 48000;
+constexpr std::size_t kSecond = std::size_t{2} * kRate;  // of samples, left and right
 
 /// Renders `seconds` of sound and returns it (interleaved stereo).
 std::vector<float> listen(Soundscape& soundscape, double seconds)
@@ -66,9 +67,9 @@ double peak(const std::vector<float>& samples)
 /// The recordings that come with the program, read once.
 const std::shared_ptr<const Recordings>& recordings()
 {
-    static const auto all = std::make_shared<const Recordings>(
+    static const auto kAll = std::make_shared<const Recordings>(
         loadRecordings(std::filesystem::path(STARSHIPSIMULATOR_DATA_DIR) / "sounds"));
-    return all;
+    return kAll;
 }
 
 /// A soundscape with its recordings, playing `mix`.
@@ -230,8 +231,8 @@ TEST(Soundscape, BirdsStandClearOfTheWindAndTheWater)
         Soundscape               soundscape = playing(mix);
         const std::vector<float> samples    = above(listen(soundscape, 20.0), 1000.0);
         std::vector<double>      levels;
-        constexpr std::size_t    kTenth = kRate / 10 * 2;
-        for (std::size_t at = kRate * 2; at + kTenth <= samples.size(); at += kTenth)
+        constexpr std::size_t    kTenth = kSecond / 10;
+        for (std::size_t at = kSecond; at + kTenth <= samples.size(); at += kTenth)
         {
             levels.push_back(rms(
                 std::vector<float>(samples.begin() + static_cast<std::ptrdiff_t>(at),
@@ -253,10 +254,10 @@ TEST(Soundscape, ABedGoesOnPastItsEndWithoutAGap)
     // no jump from one sample to the next.
     Soundscape               leaves  = playing({.leaves = 1.0});
     const std::vector<float> samples = listen(leaves, 75.0);
-    const double             usual   = rms(samples, kRate * 2);
-    constexpr std::size_t    kTenth  = kRate / 10 * 2;
+    const double             usual   = rms(samples, kSecond);
+    constexpr std::size_t    kTenth  = kSecond / 10;
     float                    jump    = 0.0F;
-    for (std::size_t at = kRate * 4; at + kTenth <= samples.size(); at += kTenth)
+    for (std::size_t at = 2 * kSecond; at + kTenth <= samples.size(); at += kTenth)
     {
         const std::vector<float> tenth(samples.begin() + static_cast<std::ptrdiff_t>(at),
                                        samples.begin() + static_cast<std::ptrdiff_t>(at + kTenth));
@@ -300,12 +301,12 @@ TEST(Soundscape, BirdsSingByDayAndCricketsAtNight)
     // Songs come and go; crickets keep on.
     const auto quietestSecond = [](const std::vector<float>& samples) {
         double least = 1.0;
-        for (std::size_t at = kRate * 2; at + (kRate / 2) <= samples.size(); at += kRate / 2)
+        for (std::size_t at = kSecond; at + (kSecond / 4) <= samples.size(); at += kSecond / 4)
         {
-            least = std::min(least,
-                             rms(std::vector<float>(
-                                 samples.begin() + static_cast<std::ptrdiff_t>(at),
-                                 samples.begin() + static_cast<std::ptrdiff_t>(at + (kRate / 2)))));
+            least = std::min(
+                least, rms(std::vector<float>(
+                           samples.begin() + static_cast<std::ptrdiff_t>(at),
+                           samples.begin() + static_cast<std::ptrdiff_t>(at + (kSecond / 4)))));
         }
         return least;
     };

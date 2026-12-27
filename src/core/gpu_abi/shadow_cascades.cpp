@@ -84,7 +84,8 @@ double beamsTurned(const HabitatUniforms& from, const HabitatUniforms& to)
         const bool   lit = from.beams.at(i).w > 0.0F || to.beams.at(i).w > 0.0F;
         if (lit && moved > 0.0)
         {
-            most = std::max(most, !points ? moved : off > 0.0 ? moved / off : kOtherwise);
+            const double turned = off > 0.0 ? moved / off : kOtherwise;
+            most                = std::max(most, points ? turned : moved);
         }
     }
     return most;

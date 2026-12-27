@@ -1,0 +1,4 @@
+# As everywhere else, except that the checker cannot see that ASSERT_TRUE(x.has_value()) ends the test
+# when there is no x, and so takes every use of x after it for an unchecked one.
+InheritParentConfig: true
+Checks: '-bugprone-unchecked-optional-access'

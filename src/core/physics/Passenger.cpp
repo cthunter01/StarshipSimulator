@@ -97,10 +97,17 @@ Vec2d clearOf(const Block& block, const Vec2d& at)
     const std::array<double, 4> through{at.x - block.low.x, block.high.x - at.x, at.y - block.low.y,
                                         block.high.y - at.y};
     const auto                  side = std::ranges::min_element(through) - through.begin();
-    return side == 0   ? Vec2d(block.low.x - kBodyM, at.y)
-           : side == 1 ? Vec2d(block.high.x + kBodyM, at.y)
-           : side == 2 ? Vec2d(at.x, block.low.y - kBodyM)
-                       : Vec2d(at.x, block.high.y + kBodyM);
+    switch (side)
+    {
+        case 0:
+            return {block.low.x - kBodyM, at.y};
+        case 1:
+            return {block.high.x + kBodyM, at.y};
+        case 2:
+            return {at.x, block.low.y - kBodyM};
+        default:
+            return {at.x, block.high.y + kBodyM};
+    }
 }
 
 /// The nearest place to `at` where there is room to stand between a car's walls, seats and poles,
@@ -217,11 +224,12 @@ void Passenger::step(const MoveIntent& intent, const LookRig& look, const Tram& 
     }
     if (move_)
     {
-        move_->sinceS += dt;
-        putEye(glm::mix(move_->from, move_->to, glm::smoothstep(0.0, kSitS, move_->sinceS)));
-        if (move_->sinceS >= kSitS)
+        Move& move = *move_;
+        move.sinceS += dt;
+        putEye(glm::mix(move.from, move.to, glm::smoothstep(0.0, kSitS, move.sinceS)));
+        if (move.sinceS >= kSitS)
         {
-            seated_ = move_->sits;
+            seated_ = move.sits;
             move_.reset();
         }
         return;

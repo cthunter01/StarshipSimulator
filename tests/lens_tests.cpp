@@ -38,14 +38,14 @@ TEST(Lens, ExposuresLookEvenlyThroughThePixel)
     EXPECT_EQ(subpixelOffsets(1), std::vector<Vec2d>{Vec2d(0.0)});
     const std::vector<Vec2d> offsets = subpixelOffsets(16);
     ASSERT_EQ(offsets.size(), 16U);
-    Vec2d sum(0.0);
-    int   quarters[4] = {};
+    Vec2d              sum(0.0);
+    std::array<int, 4> quarters{};
     for (const Vec2d& at : offsets)
     {
         EXPECT_LE(std::abs(at.x), 0.6);
         EXPECT_LE(std::abs(at.y), 0.6);
         sum += at;
-        ++quarters[(at.x > 0.0 ? 1 : 0) + (at.y > 0.0 ? 2 : 0)];
+        ++quarters.at((at.x > 0.0 ? 1U : 0U) + (at.y > 0.0 ? 2U : 0U));
     }
     EXPECT_NEAR(glm::length(sum), 0.0, 1e-12);
     for (const int count : quarters)

@@ -64,15 +64,13 @@ double refreshOf(SDL_Window* window)
 
 void Application::startRoute(const BenchmarkRoute& route)
 {
-    route_.emplace();
-    route_->route = &route;
+    route_.emplace().route = &route;
     std::println("Benchmark route {} in {}: {}", route.name, scenario_.title, route.about);
 }
 
 /// Goes to where a leg begins.
-void Application::arriveAtLeg(const RouteLeg& leg)
+void Application::arriveAtLeg(RouteRun& run, const RouteLeg& leg)
 {
-    RouteRun&       run    = *route_;
     RouteRun::Leg&  record = run.legs.emplace_back();
     const Bookmark* mark   = nullptr;
     for (const std::string& name : leg.bookmarks)
@@ -147,12 +145,11 @@ void Application::arriveAtLeg(const RouteLeg& leg)
 }
 
 /// Points the camera where the route looks at this moment.
-void Application::aimAlongRoute(const RouteLeg& leg, const RouteMoment& moment)
+void Application::aimAlongRoute(const RouteRun& run, const RouteLeg& leg, const RouteMoment& moment)
 {
-    const RouteRun& run = *route_;
-    const Vec3d     eye = player_.eyePosition();
-    const Vec3d     up  = HabitatGeometry::localUp(eye);
-    const auto      train =
+    const Vec3d eye = player_.eyePosition();
+    const Vec3d up  = HabitatGeometry::localUp(eye);
+    const auto  train =
         run.pass ? middleOfTrain(tramLines_, run.pass->line, run.pass->train, animationSeconds_)
                  : std::nullopt;
     if (train)
@@ -168,9 +165,8 @@ void Application::aimAlongRoute(const RouteLeg& leg, const RouteMoment& moment)
 }
 
 /// `wallSeconds` is how long the last frame took, by the clock on the wall.
-std::optional<int> Application::stepRoute(double wallSeconds)
+std::optional<int> Application::stepRoute(RouteRun& run, double wallSeconds)
 {
-    RouteRun& run = *route_;
     if (run.now && run.now->measured)
     {
         run.frameMs.push_back(wallSeconds * 1000.0);
@@ -184,21 +180,20 @@ std::optional<int> Application::stepRoute(double wallSeconds)
     run.now = routeAt(*run.route, run.frame++);
     if (!run.now)
     {
-        reportRoute();
+        reportRoute(run);
         return EXIT_SUCCESS;
     }
     const RouteLeg& leg = run.route->legs.at(run.now->leg);
     if (run.now->first)
     {
-        arriveAtLeg(leg);
+        arriveAtLeg(run, leg);
     }
-    aimAlongRoute(leg, *run.now);
+    aimAlongRoute(run, leg, *run.now);
     return std::nullopt;
 }
 
-void Application::reportRoute()
+void Application::reportRoute(const RouteRun& run)
 {
-    const RouteRun&         run   = *route_;
     const GraphicsCardState card  = graphicsCardState(device_.info().deviceName);  // still warm
     const FrameTimes        whole = summarizeFrameTimes(run.frameMs);
     for (const RouteRun::Leg& leg : run.legs)

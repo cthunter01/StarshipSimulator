@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "StarshipSimulator/core/even_steps.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/land_layout.h"
@@ -142,7 +143,7 @@ std::optional<WatersEdge> watersEdgeNear(const HabitatGeometry& geometry,
         const Vec2d  way(std::cos(angle), std::sin(angle));
         // From the water, should one begin in it, first out onto the land.
         bool dry = !wet(way, 0.0);
-        for (double metres = kStepM; metres < nearest.value_or(kFarthestM); metres += kStepM)
+        for (const double metres : evenSteps(kStepM, nearest.value_or(kFarthestM), kStepM))
         {
             const bool now = wet(way, metres);
             if (dry && now && wet(way, metres + (0.5 * kWideM)) && wet(way, metres + kWideM) &&
@@ -235,7 +236,7 @@ std::optional<TrainPass> nextTrainPast(const std::vector<TramLine>& lines, const
             }
         }
     };
-    for (double t = fromS; t < fromS + kLongestWaitS; t += kStepS)
+    for (const double t : evenSteps(fromS, fromS + kLongestWaitS, kStepS))
     {
         look(t);
         // Near enough to have passed, and now gone again: this is the next one, not the nearest
@@ -249,7 +250,8 @@ std::optional<TrainPass> nextTrainPast(const std::vector<TramLine>& lines, const
     {
         const double around = best->atS;
         before.clear();
-        for (double t = std::max(around - kStepS, fromS); t <= around + kStepS; t += kFineS)
+        for (const double t :
+             evenSteps(std::max(around - kStepS, fromS), around + kStepS + (0.5 * kFineS), kFineS))
         {
             look(t);
         }

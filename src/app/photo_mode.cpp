@@ -415,7 +415,8 @@ void Application::takePicture(const std::filesystem::path& path, bool byCapture)
 
 void Application::pictureTaken()
 {
-    if (++photo_->taking->next >= photo_->taking->offsets.size())
+    PictureTaking* const taking = pictureUnderWay();
+    if (taking != nullptr && ++taking->next >= taking->offsets.size())
     {
         photo_->taking.reset();
     }

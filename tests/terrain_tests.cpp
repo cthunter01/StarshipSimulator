@@ -11,6 +11,7 @@
 #include "StarshipSimulator/core/Frustum.h"
 #include "StarshipSimulator/core/SplitMix64.h"
 #include "StarshipSimulator/core/camera.h"
+#include "StarshipSimulator/core/even_steps.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
@@ -376,13 +377,15 @@ TEST(Trees, FewerStandForAllOfThemFarOff)
     }
     for (const int count : tenths)
     {
-        EXPECT_NEAR(count, kTrees / 10, kTrees / 50);
+        EXPECT_NEAR(count, 0.1 * kTrees, 0.02 * kTrees);
     }
     // Every tree as far as they are told apart, then steadily fewer, but never none.
     EXPECT_GE(treesKept(kAllToM, kAllToM), 1.2);
-    for (double seen = 100.0; seen < 60000.0; seen *= 1.3)
+    double seen = 100.0;
+    while (seen < 60000.0)
     {
         EXPECT_GE(treesKept(seen, kAllToM), treesKept(seen * 1.3, kAllToM));
+        seen *= 1.3;
     }
     EXPECT_NEAR(treesKept(2.0 * kAllToM, kAllToM), 1.25 / 4.0, 1e-9);
     EXPECT_GT(treesKept(1e6, kAllToM), 0.0);
@@ -424,7 +427,7 @@ TEST(Trees, ModelsStandOneUnitTallAndThinOutWithDistance)
         }
     }
     EXPECT_NEAR(treeCardShare(0.0), 1.0, 1e-9);
-    for (double distance = 0.0; distance < 2000.0; distance += 10.0)
+    for (const double distance : evenSteps(0.0, 2000.0, 10.0))
     {
         EXPECT_GE(treeCardShare(distance), treeCardShare(distance + 10.0));
         EXPECT_GE(treeWoodShare(distance), treeWoodShare(distance + 10.0));

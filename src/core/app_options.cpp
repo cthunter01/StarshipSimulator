@@ -157,7 +157,50 @@ std::expected<void, std::string> applySkyOption(AppOptions& options, std::string
     return {};
 }
 
-/// What to show when the program starts, and what to capture.
+/// How many pictures --capture takes, when, and how large.
+std::expected<void, std::string> applyCaptureOption(AppOptions& options, std::string_view name,
+                                                    std::string_view value)
+{
+    const auto number = parseInt(value);
+    if (name == "--capture-frames")
+    {
+        if (!number || *number < 1)
+        {
+            return std::unexpected(
+                std::format("--capture-frames expects a positive number, got '{}'", value));
+        }
+        options.captureFrames = *number;
+        return {};
+    }
+    const int most = name == "--capture-scale" ? 4 : 10000;
+    if (!number || *number < 1 || *number > most)
+    {
+        return std::unexpected(
+            std::format("{} expects a number of 1..{}, got '{}'", name, most, value));
+    }
+    if (name == "--capture-scale")
+    {
+        options.captureScale = number;
+    }
+    else
+    {
+        (name == "--capture-count" ? options.captureCount : options.captureEvery) = *number;
+    }
+    return {};
+}
+
+/// The benchmark's routes, by name.
+std::string knownRoutes()
+{
+    std::string known;
+    for (const BenchmarkRoute& route : benchmarkRoutes())
+    {
+        known += std::format("{}{}", known.empty() ? "" : ", ", route.name);
+    }
+    return known;
+}
+
+/// What to show when the program starts.
 std::expected<void, std::string> applyShowOption(AppOptions& options, std::string_view name,
                                                  std::string_view value)
 {
@@ -194,13 +237,9 @@ std::expected<void, std::string> applyShowOption(AppOptions& options, std::strin
     {
         if (benchmarkRouteNamed(value) == nullptr)
         {
-            std::string known;
-            for (const BenchmarkRoute& route : benchmarkRoutes())
-            {
-                known += std::format("{}{}", known.empty() ? "" : ", ", route.name);
-            }
-            return std::unexpected(std::format(
-                "--route expects one of the benchmark's routes ({}), got '{}'", known, value));
+            return std::unexpected(
+                std::format("--route expects one of the benchmark's routes ({}), got '{}'",
+                            knownRoutes(), value));
         }
         options.route = std::string(value);
     }
@@ -216,34 +255,6 @@ std::expected<void, std::string> applyShowOption(AppOptions& options, std::strin
                 std::format("--panel expects editor, gallery or almanac, got '{}'", value));
         }
         options.panels.emplace_back(value);
-    }
-    else if (name == "--capture-frames")
-    {
-        const auto frames = parseInt(value);
-        if (!frames || *frames < 1)
-        {
-            return std::unexpected(
-                std::format("--capture-frames expects a positive number, got '{}'", value));
-        }
-        options.captureFrames = *frames;
-    }
-    else if (name == "--capture-scale" || name == "--capture-count" || name == "--capture-every")
-    {
-        const int  most   = name == "--capture-scale" ? 4 : 10000;
-        const auto number = parseInt(value);
-        if (!number || *number < 1 || *number > most)
-        {
-            return std::unexpected(
-                std::format("{} expects a number of 1..{}, got '{}'", name, most, value));
-        }
-        if (name == "--capture-scale")
-        {
-            options.captureScale = number;
-        }
-        else
-        {
-            (name == "--capture-count" ? options.captureCount : options.captureEvery) = *number;
-        }
     }
     return {};
 }
@@ -305,6 +316,10 @@ std::expected<void, std::string> applyValueOption(AppOptions& options, std::stri
                             value));
         }
         options.weather = std::string(value);
+    }
+    else if (name.starts_with("--capture-"))
+    {
+        return applyCaptureOption(options, name, value);
     }
     else if (isSkyOption(name))
     {

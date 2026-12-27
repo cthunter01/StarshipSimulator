@@ -79,7 +79,7 @@ void PictureStack::add(std::span<const std::uint8_t> pixels, std::uint32_t width
     {
         for (std::size_t c = 0; c < kChannels; ++c)
         {
-            light_[(i * kChannels) + c] += light[pixels[(i * kBytesPerPixel) + c]];
+            light_[(i * kChannels) + c] += light.at(pixels[(i * kBytesPerPixel) + c]);
         }
     }
     ++count_;

@@ -865,7 +865,7 @@ std::expected<std::filesystem::path, std::string> Renderer::captureAndSubmit(
     {
         return std::unexpected(std::format("Cannot read the capture: {}", SDL_GetError()));
     }
-    const std::filesystem::path path = options.screenshot.value_or(std::filesystem::path());
+    std::filesystem::path path = options.screenshot.value_or(std::filesystem::path());
     if (options.stack == nullptr)
     {
         auto saved = savePng(path, *pixelFormat, pixels, width, height);

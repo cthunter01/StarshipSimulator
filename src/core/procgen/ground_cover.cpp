@@ -189,8 +189,9 @@ float barredOn(const CoverTiling& tiling, const std::function<double(const Vec2d
 {
     constexpr std::size_t kSide    = 4;
     const auto            middleOf = [](std::size_t k) {
+        const std::size_t row = k / kSide;
         return Vec2d((static_cast<double>(k % kSide) + 0.5) / kSide,
-                     (static_cast<double>(k / kSide) + 0.5) / kSide);
+                     (static_cast<double>(row) + 0.5) / kSide);
     };
     std::array<double, kSide * kSide> edge{};
     std::size_t                       from   = 0;    // the square nearest the middle that is

@@ -22,6 +22,7 @@
 
 #define STB_VORBIS_HEADER_ONLY
 #define STB_VORBIS_NO_STDIO
+// NOLINTNEXTLINE(bugprone-suspicious-include): the library is one file, and this is its header
 #include <stb_vorbis.c>
 
 #include "StarshipSimulator/core/assets/assets.h"
@@ -100,6 +101,7 @@ std::expected<Recording, std::string> decodeVorbis(std::span<const std::byte> by
     int       rate     = 0;
     short*    decoded  = nullptr;
     const int frames =
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): it takes unsigned chars
         stb_vorbis_decode_memory(reinterpret_cast<const unsigned char*>(bytes.data()),
                                  static_cast<int>(bytes.size()), &channels, &rate, &decoded);
     const std::unique_ptr<short, decltype(&std::free)> owner(decoded, &std::free);

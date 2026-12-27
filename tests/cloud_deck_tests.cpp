@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 
 #include "StarshipSimulator/core/app_options.h"
+#include "StarshipSimulator/core/even_steps.h"
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/day_schedule.h"
@@ -80,9 +81,9 @@ protected:
     {
         int found = 0;
         int all   = 0;
-        for (double a = -1.0; a <= 1.0; a += 0.2)
+        for (const double a : evenSteps(-1.0, 1.1, 0.2))
         {
-            for (double c = -1.0; c <= 1.0; c += 0.2)
+            for (const double c : evenSteps(-1.0, 1.1, 0.2))
             {
                 if ((a * a) + (c * c) > 1.0)
                 {
@@ -185,7 +186,7 @@ TEST_F(AfterRainSky, TheSunComesToTheTownAsTheTrainGoesOver)
 TEST_F(AfterRainSky, TheForkIsInSightWhileOneLooksUp)
 {
     const Bookmark& shore = scenario_.bookmarks.at(0);
-    for (double t = 8.0; t <= 45.0; t += 4.0)
+    for (const double t : evenSteps(8.0, 45.0, 4.0))
     {
         EXPECT_GT(seen(kFork, shore, t), 0.9) << "at " << t;
     }
@@ -206,7 +207,7 @@ TEST_F(AfterRainSky, TheHourglassIsInSightAndInTheSunWhenOneLooksBack)
 
 TEST_F(IslandThreeSky, TheNextValleysLakeIsInSightWhileOneLooksUp)
 {
-    for (double t = 6.0; t <= 40.0; t += 4.0)
+    for (const double t : evenSteps(6.0, 40.0, 4.0))
     {
         EXPECT_GT(seen(kFarLake, scenario_.bookmarks.at(0), t), 0.85) << "at " << t;
     }

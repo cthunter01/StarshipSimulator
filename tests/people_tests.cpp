@@ -325,7 +325,7 @@ TEST(People, DifferAndAreDressed)
             EXPECT_LT(std::max({colour.x, colour.y, colour.z}), 0.7F);
         }
     }
-    EXPECT_NEAR(women, kAsked / 2, kAsked / 10);
+    EXPECT_NEAR(women, 0.5 * kAsked, 0.1 * kAsked);
     EXPECT_GT(old, kAsked / 10);
     for (std::uint32_t piece = 0; piece < kPersonPieces; ++piece)
     {

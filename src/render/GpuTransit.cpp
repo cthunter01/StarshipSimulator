@@ -127,6 +127,12 @@ TransitInstance turnedAbout(const TransitInstance& bay)
     return back;
 }
 
+/// Whether it is a car of a train, not a tram or a lift.
+bool isOfTrain(const Tram& car)
+{
+    return car.kind == CarKind::DRIVING || car.kind == CarKind::COACH;
+}
+
 }  // namespace
 
 GpuTransit::GpuTransit(SDL_GPUDevice* device, const std::vector<TrackChunk>& track)
@@ -219,6 +225,40 @@ void GpuTransit::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frust
     draws_.clear();
     shadowDraws_.clear();
     wireDraws_.clear();
+    addTrack(camera, frustum, range);
+    addSleepers(camera, frustum, range);
+    // The trams, then a torus's lifts, then the trains.
+    addCars(CarKind::TRAM, tram_, trams, camera, range);
+    addCars(CarKind::LIFT, lift_, trams, camera, range);
+    for (const Tram& tram : trams)
+    {
+        if (isOfTrain(tram) && staging_.size() + 7 <= kMaxTransitInstances &&
+            glm::distance(tram.position, camera) < range)
+        {
+            addTrainCar(tram, camera, frustum);
+        }
+    }
+    if (!staging_.empty())
+    {
+        instances_.upload(copy, std::as_bytes(std::span(staging_)));
+    }
+    nearCars_.assign(1, TransitShade{});
+    for (const Tram& tram : trams)
+    {
+        if (isOfTrain(tram) && nearCars_.size() < kMaxShades &&
+            glm::distance(tram.position, camera) < kShadeReachM)
+        {
+            nearCars_.push_back({.position    = Vec3f(tram.position - camera),
+                                 .forward     = Vec3f(glm::normalize(tram.forward)),
+                                 .halfLengthM = static_cast<float>(0.5 * kCarBodyLengthM)});
+        }
+    }
+    nearCars_.front().count = static_cast<float>(nearCars_.size() - 1);
+    shades_.upload(copy, std::as_bytes(std::span(nearCars_)));
+}
+
+void GpuTransit::addTrack(const Vec3d& camera, const Frustum& frustum, double range)
+{
     for (const Chunk& chunk : chunks_)
     {
         if (staging_.size() >= kMaxTransitInstances)
@@ -252,65 +292,35 @@ void GpuTransit::prepare(SDL_GPUCopyPass* copy, const Vec3d& camera, const Frust
             {.position = Vec3f(chunk.origin - camera),
              .tint     = chunk.wires ? static_cast<std::uint32_t>(chunk.farM) : chunk.repeats});
     }
-
-    addSleepers(camera, frustum, range);
-
-    // The trams, then a torus's lifts: one instanced draw of each car's mesh.
-    for (const CarKind kind : {CarKind::TRAM, CarKind::LIFT})
-    {
-        const auto    first = static_cast<std::uint32_t>(staging_.size());
-        std::uint32_t drawn = 0;
-        for (const Tram& tram : trams)
-        {
-            if (tram.kind != kind || staging_.size() >= kMaxTransitInstances ||
-                glm::distance(tram.position, camera) > std::min(range, kTramRangeM))
-            {
-                continue;
-            }
-            staging_.push_back({.position = Vec3f(tram.position - camera),
-                                .tint     = static_cast<std::uint32_t>(tram.line % 4),
-                                .rotation = facing(tram.position, tram.forward)});
-            ++drawn;
-        }
-        if (drawn > 0)
-        {
-            draw(draws_, kind == CarKind::LIFT ? lift_ : tram_, first, drawn);
-            draw(shadowDraws_, kind == CarKind::LIFT ? lift_ : tram_, first, drawn);
-        }
-    }
-    for (const Tram& tram : trams)
-    {
-        if ((tram.kind == CarKind::DRIVING || tram.kind == CarKind::COACH) &&
-            staging_.size() + 7 <= kMaxTransitInstances &&
-            glm::distance(tram.position, camera) < range)
-        {
-            addTrainCar(tram, camera, frustum);
-        }
-    }
-    if (!staging_.empty())
-    {
-        instances_.upload(copy, std::as_bytes(std::span(staging_)));
-    }
-    nearCars_.assign(1, TransitShade{});
-    for (const Tram& tram : trams)
-    {
-        if ((tram.kind == CarKind::DRIVING || tram.kind == CarKind::COACH) &&
-            nearCars_.size() < kMaxShades && glm::distance(tram.position, camera) < kShadeReachM)
-        {
-            nearCars_.push_back({.position    = Vec3f(tram.position - camera),
-                                 .forward     = Vec3f(glm::normalize(tram.forward)),
-                                 .halfLengthM = static_cast<float>(0.5 * kCarBodyLengthM)});
-        }
-    }
-    nearCars_.front().count = static_cast<float>(nearCars_.size() - 1);
-    shades_.upload(copy, std::as_bytes(std::span(nearCars_)));
 }
 
-void GpuTransit::addSleepers(const Vec3d& camera, const Frustum& frustum, double range)
+void GpuTransit::addCars(CarKind kind, const Chunk& mesh, std::span<const Tram> trams,
+                         const Vec3d& camera, double range)
+{
+    const auto    first = static_cast<std::uint32_t>(staging_.size());
+    std::uint32_t drawn = 0;
+    for (const Tram& tram : trams)
+    {
+        if (tram.kind != kind || staging_.size() >= kMaxTransitInstances ||
+            glm::distance(tram.position, camera) > std::min(range, kTramRangeM))
+        {
+            continue;
+        }
+        staging_.push_back({.position = Vec3f(tram.position - camera),
+                            .tint     = static_cast<std::uint32_t>(tram.line % 4),
+                            .rotation = facing(tram.position, tram.forward)});
+        ++drawn;
+    }
+    if (drawn > 0)
+    {
+        draw(draws_, mesh, first, drawn);
+        draw(shadowDraws_, mesh, first, drawn);
+    }
+}
+
+void GpuTransit::findNearSleepers(const Vec3d& camera, const Frustum& frustum, double range)
 {
     constexpr double kReach = 2.6;  // of one sleeper's worth of track, stones and all
-    // Every sleeper near the camera, sorted by what is drawn of it: whatever is on the list of a
-    // mesh follows the last of the one before it, so each mesh takes one draw.
     nearSleepers_.clear();
     for (const Chunk& chunk : chunks_)
     {
@@ -338,6 +348,13 @@ void GpuTransit::addSleepers(const Vec3d& camera, const Frustum& frustum, double
             }
         }
     }
+}
+
+void GpuTransit::addSleepers(const Vec3d& camera, const Frustum& frustum, double range)
+{
+    // Every sleeper near the camera, sorted by what is drawn of it: whatever is on the list of a
+    // mesh follows the last of the one before it, so each mesh takes one draw.
+    findNearSleepers(camera, frustum, range);
     // `shownTo`: how far off the last of them is seen (m), for those that sink before they go.
     const auto list = [&](std::vector<TransitDraw>& into, const Chunk& mesh, bool turned,
                           double shownTo, const auto& wanted) {
@@ -433,10 +450,11 @@ void GpuTransit::addTrainCar(const Tram& car, const Vec3d& camera, const Frustum
     const Quatd         turn    = onRails(car.position, car.forward);
     const bool          driving = car.kind == CarKind::DRIVING;
     const std::uint32_t tint = (driving ? kDrivingCar | (car.last ? kRedLamps : kWhiteLamps) : 0U) |
-                               (((car.train * 16) + car.car + 1) << 8);
+                               (static_cast<std::uint32_t>((car.train * 16) + car.car + 1) << 8U);
     const auto          first = static_cast<std::uint32_t>(staging_.size());
     staging_.push_back({.position = Vec3f(relative), .tint = tint, .rotation = packed(turn)});
-    const Chunk& body = distance > kFarCarM ? farCar_ : driving ? drivingCar_ : coach_;
+    const Chunk& nearBody = driving ? drivingCar_ : coach_;
+    const Chunk& body     = distance > kFarCarM ? farCar_ : nearBody;
     if (inView)
     {
         draw(draws_, body, first);

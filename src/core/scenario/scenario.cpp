@@ -1160,9 +1160,9 @@ void writeTownsAndRailway(std::string& out, const HabitatSpec& spec)
         {
             out += std::format("tightest_curve_m = {}\n", number(railway.tightestCurveM));
         }
-        if (railway.showAcrossM)
+        if (const std::optional<double> across = railway.showAcrossM)
         {
-            out += std::format("show_across_m = {}\n", number(*railway.showAcrossM));
+            out += std::format("show_across_m = {}\n", number(*across));
         }
     }
 }

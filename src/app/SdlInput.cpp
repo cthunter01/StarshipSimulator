@@ -185,7 +185,8 @@ void SdlInput::playScript(double seconds, std::span<bool> held, InputFrame& fram
         }
         if (press.key == "WHEEL_UP" || press.key == "WHEEL_DOWN")
         {
-            frame.wheel += now ? (press.key == "WHEEL_UP" ? 1.0 : -1.0) : 0.0;
+            const double notch = press.key == "WHEEL_UP" ? 1.0 : -1.0;
+            frame.wheel += now ? notch : 0.0;
             continue;
         }
         if (now)

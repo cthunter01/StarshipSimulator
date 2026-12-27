@@ -110,6 +110,11 @@ private:
     /// Adds one draw of a mesh for `count` instances already staged from `first` on.
     static void draw(std::vector<TransitDraw>& into, const Chunk& mesh, std::uint32_t first,
                      std::uint32_t count = 1);
+    void        addTrack(const Vec3d& camera, const Frustum& frustum, double range);
+    /// The cars of one kind that all look alike: one instanced draw of their mesh.
+    void addCars(CarKind kind, const Chunk& mesh, std::span<const Tram> trams, const Vec3d& camera,
+                 double range);
+    void findNearSleepers(const Vec3d& camera, const Frustum& frustum, double range);
     /// The sleepers of the chunks near the camera, with the loose stones and the fastenings round
     /// the nearest.
     void addSleepers(const Vec3d& camera, const Frustum& frustum, double range);

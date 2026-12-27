@@ -44,6 +44,7 @@ ImGuiLayer::ImGuiLayer(SDL_Window* window, SDL_GPUDevice* device, SDL_GPUTexture
 {
     ImGuiIO& io    = ImGui::GetIO();
     io.IniFilename = iniPath_.c_str();
+    // NOLINTNEXTLINE(bugprone-signed-bitwise): ImGui's flags are ints
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
     ImGui::StyleColorsDark();
@@ -123,10 +124,12 @@ void ImGuiLayer::setMouseEnabled(bool enabled)
     ImGuiIO& io = ImGui::GetIO();
     if (enabled)
     {
+        // NOLINTNEXTLINE(bugprone-signed-bitwise): ImGui's flags are ints
         io.ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
     }
     else
     {
+        // NOLINTNEXTLINE(bugprone-signed-bitwise): ImGui's flags are ints
         io.ConfigFlags |= ImGuiConfigFlags_NoMouse;
     }
 }

@@ -27,7 +27,7 @@ constexpr double kNormalization = 76.883;
 /// scheme).
 double gradient(int hash, double x, double y, double z)
 {
-    const int    h = hash & 15;
+    const auto   h = static_cast<unsigned>(hash) & 15U;
     const double u = h < 8 ? x : y;
     double       v = z;
     if (h < 4)
@@ -38,7 +38,7 @@ double gradient(int hash, double x, double y, double z)
     {
         v = x;
     }
-    return ((h & 1) == 0 ? u : -u) + ((h & 2) == 0 ? v : -v);
+    return ((h & 1U) == 0U ? u : -u) + ((h & 2U) == 0U ? v : -v);
 }
 
 /// Contribution of one simplex corner at the given offset.
@@ -78,9 +78,11 @@ SimplexNoise::SimplexNoise(std::uint64_t seed) : permutation_(2 * std::size_t{kT
 
 int SimplexNoise::hash(int i, int j, int k) const
 {
-    const auto index = [](int value) { return static_cast<std::size_t>(value & (kTableSize - 1)); };
-    const int  a     = permutation_[index(k)];
-    const int  b     = permutation_[index(j) + static_cast<std::size_t>(a)];
+    const auto index = [](int value) {
+        return static_cast<std::size_t>(value) & std::size_t{kTableSize - 1};
+    };
+    const int a = permutation_[index(k)];
+    const int b = permutation_[index(j) + static_cast<std::size_t>(a)];
     return permutation_[index(i) + static_cast<std::size_t>(b)];
 }
 

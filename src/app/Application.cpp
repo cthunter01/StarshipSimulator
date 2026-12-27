@@ -558,13 +558,7 @@ Application::Application(AppOptions options)
     hudSettings_.followSchedule = scenario_.day.enabled && !options_.mirrorAngleDeg;
     if (!options_.mute && !options_.capturePath && !options_.benchmark)
     {
-        // Not from the habitat's seed: the same birds would greet you every time.
-        audio_ = std::make_unique<AudioDevice>(std::random_device{}());
-        if (audio_->isOpen())
-        {
-            pendingRecordings_ =
-                std::async(std::launch::async, audio::loadRecordings, dataDirectory() / "sounds");
-        }
+        startSound();
     }
     if (options_.weather)
     {
@@ -597,6 +591,33 @@ Application::Application(AppOptions options)
     }
     adoptWorld(std::move(world), true);
 
+    goWhereAsked();
+    input_.play(options_.keys);
+    // A place with views worth composing opens on one of them, not on the instruments.
+    showHud_ = scenario_.bookmarks.empty() || !options_.panels.empty();
+    if (options_.journeyAtS)
+    {
+        startJourney(*options_.journeyAtS);
+    }
+    if (postcard_)
+    {
+        applyPostcard(*postcard_);
+    }
+}
+
+void Application::startSound()
+{
+    // Not from the habitat's seed: the same birds would greet you every time.
+    audio_ = std::make_unique<AudioDevice>(std::random_device{}());
+    if (audio_->isOpen())
+    {
+        pendingRecordings_ =
+            std::async(std::launch::async, audio::loadRecordings, dataDirectory() / "sounds");
+    }
+}
+
+void Application::goWhereAsked()
+{
     if (options_.camera)
     {
         applyCameraPose(*options_.camera);
@@ -611,16 +632,7 @@ Application::Application(AppOptions options)
     }
     else if (options_.benchmark)
     {
-        benchmark_.emplace();
-        for (const Bookmark& mark : scenario_.bookmarks)
-        {
-            benchmark_->views.push_back(mark.name);
-        }
-        if (benchmark_->views.empty())
-        {
-            benchmark_->views.assign(kBenchmarkViews.begin(), kBenchmarkViews.end());
-        }
-        applyView(benchmark_->views.front());
+        startBenchmark();
     }
     startSkyLoad();
     updateSky();
@@ -628,27 +640,17 @@ Application::Application(AppOptions options)
     {
         lookAtName(*options_.lookAt);
     }
-    if (options_.tour)
+    if (!options_.tour)
     {
-        if (const auto which = findTour(tours_, *options_.tour))
-        {
-            startTour(*which);
-        }
-        else
-        {
-            log::warn("No tour is called '{}'", *options_.tour);
-        }
+        return;
     }
-    input_.play(options_.keys);
-    // A place with views worth composing opens on one of them, not on the instruments.
-    showHud_ = scenario_.bookmarks.empty() || !options_.panels.empty();
-    if (options_.journeyAtS)
+    if (const auto which = findTour(tours_, *options_.tour))
     {
-        startJourney(*options_.journeyAtS);
+        startTour(*which);
     }
-    if (postcard_)
+    else
     {
-        applyPostcard(*postcard_);
+        log::warn("No tour is called '{}'", *options_.tour);
     }
 }
 
@@ -981,36 +983,35 @@ double Application::startViewZ() const
                       geometry.floorZMax() - margin);
 }
 
+const TramLine* Application::lineToView(bool endcap) const
+{
+    const bool round  = geometry_->band(startValley()).axis == BandAxis::AROUND;
+    auto       wanted = round ? LineKind::LOOP : LineKind::VALLEY;
+    if (endcap)
+    {
+        wanted = LineKind::ENDCAP;
+    }
+    const auto found = std::ranges::find_if(tramLines_, [&](const TramLine& line) {
+        // A railway drawn in a valley takes the place of its straight line.
+        const bool kind = line.kind == wanted || (!endcap && line.drawn);
+        return kind && (endcap || line.valley == startValley()) && !line.stops.empty();
+    });
+    return found == tramLines_.end() ? nullptr : &*found;
+}
+
 /// The viewpoints on the tramway: a platform beside the valley line, the foot of the funicular up
 /// the endcap, or its top station at the axis where the gravity has gone.
 void Application::applyTransitView(std::string_view name)
 {
     const HabitatGeometry& geometry = *geometry_;
     const bool             endcap   = name != "tram";
-    const bool             round    = geometry.band(startValley()).axis == BandAxis::AROUND;
-    auto                   wanted   = round ? LineKind::LOOP : LineKind::VALLEY;
-    if (endcap)
-    {
-        wanted = LineKind::ENDCAP;
-    }
-    std::size_t found = tramLines_.size();
-    for (std::size_t i = 0; i < tramLines_.size(); ++i)
-    {
-        // A railway drawn in a valley takes the place of its straight line.
-        const bool kind = tramLines_[i].kind == wanted || (!endcap && tramLines_[i].drawn);
-        const bool mine = kind && (endcap || tramLines_[i].valley == startValley());
-        if (mine && !tramLines_[i].stops.empty())
-        {
-            found = i;
-            break;
-        }
-    }
-    if (found == tramLines_.size())
+    const TramLine* const  found    = lineToView(endcap);
+    if (found == nullptr)
     {
         walkTo(startViewZ(), geometry.landCenter(startValley()), 0.0, 0.0);
         return;
     }
-    const TramLine& line = tramLines_[found];
+    const TramLine& line = *found;
     if (name == "hub")
     {
         const TramStop& top = line.stops.back();
@@ -1036,38 +1037,27 @@ void Application::applyTransitView(std::string_view name)
         // The stop nearest the start, standing on the platform's side, looking along the line.
         const SurfaceSpot start   = startSpot(0.0, 0.0);
         const Vec3d       from    = geometry.surfacePoint(start.z, start.theta);
-        const TramStop*   nearest = &line.stops.front();
-        for (const TramStop& stop : line.stops)
-        {
-            if (glm::distance(stop.position, from) < glm::distance(nearest->position, from))
-            {
-                nearest = &stop;
-            }
-        }
+        const TramStop&   nearest = *std::ranges::min_element(
+            line.stops, {},
+            [&](const TramStop& stop) { return glm::distance(stop.position, from); });
         if (line.drawn)
         {
-            const StopStand stand  = standAt(line, *nearest);
+            const StopStand stand  = standAt(line, nearest);
             const double    theta  = HabitatGeometry::angleOf(stand.position);
             const Vec3d     around = Vec3d(-std::sin(theta), std::cos(theta), 0.0);
             const double    yaw    = std::atan2(glm::dot(stand.along, around), stand.along.z);
             walkTo(stand.position.z, theta, glm::degrees(yaw), 0.0);
             return;
         }
-        walkTo(nearest->position.z - 4.4, HabitatGeometry::angleOf(nearest->position), 90.0, 0.0);
+        walkTo(nearest.position.z - 4.4, HabitatGeometry::angleOf(nearest.position), 90.0, 0.0);
         return;
     }
     // The stop nearest the habitat's starting point, standing beside the track.
     const double    startZ  = startViewZ();
-    const TramStop* nearest = &line.stops.front();
-    for (const TramStop& stop : line.stops)
-    {
-        if (std::abs(stop.position.z - startZ) < std::abs(nearest->position.z - startZ))
-        {
-            nearest = &stop;
-        }
-    }
+    const TramStop& nearest = *std::ranges::min_element(
+        line.stops, {}, [&](const TramStop& stop) { return std::abs(stop.position.z - startZ); });
     // On the level ground beside the platform, looking down the line.
-    walkTo(nearest->position.z, line.theta + (4.4 / geometry.radius()), 0.0, 0.0);
+    walkTo(nearest.position.z, line.theta + (4.4 / geometry.radius()), 0.0, 0.0);
 }
 
 void Application::say(std::string_view caption)
@@ -1131,9 +1121,12 @@ double headingOf(const SeatView& view)
 std::string spokenWait(double seconds)
 {
     const int whole = std::max(5, static_cast<int>(std::ceil(seconds / 5.0)) * 5);
-    return whole < 60        ? std::format("{} s", whole)
-           : whole % 60 == 0 ? std::format("{} min", whole / 60)
-                             : std::format("{} min {} s", whole / 60, whole % 60);
+    if (whole < 60)
+    {
+        return std::format("{} s", whole);
+    }
+    return whole % 60 == 0 ? std::format("{} min", whole / 60)
+                           : std::format("{} min {} s", whole / 60, whole % 60);
 }
 
 }  // namespace
@@ -1621,6 +1614,57 @@ void Application::applyWaterView(std::string_view name)
     walkTo(z, theta, 15.0, -4.0);
 }
 
+namespace
+{
+
+/// The middle of a town's square, and its hall, on the town's plan.
+struct TownHeart
+{
+    Vec2d square{0.0};
+    Vec2d hall{0.0, 30.0};
+};
+
+TownHeart heartOf(const Settlements& plan, const Settlement& place)
+{
+    const auto town = static_cast<std::size_t>(&place - plan.places.data());
+    TownHeart  heart;
+    for (const Furniture& item : plan.furniture)
+    {
+        if (item.settlement == town && item.kind == FurnitureKind::FOUNTAIN)
+        {
+            heart.square = item.position;
+        }
+    }
+    for (const Building& b : plan.buildings)
+    {
+        if (b.settlement == town && b.use == BuildingUse::HALL)
+        {
+            heart.hall = b.centre;
+        }
+    }
+    return heart;
+}
+
+/// The widest street, where it comes nearest the square without being on it; null when none does.
+const Street* mainStreet(const Settlement& place, const Vec2d& square)
+{
+    const auto away = [&square](const Street& street) {
+        return glm::distance(0.5 * (street.from + street.to), square);
+    };
+    const Street* main = nullptr;
+    for (const Street& street : place.streets)
+    {
+        const double d = away(street);
+        if (street.halfWidth > 5.0 && d > 40.0 && (main == nullptr || d < away(*main)))
+        {
+            main = &street;
+        }
+    }
+    return main;
+}
+
+}  // namespace
+
 void Application::applyTownView(std::string_view name)
 {
     if (!settlements_ || settlements_->townCount() == 0)
@@ -1630,30 +1674,15 @@ void Application::applyTownView(std::string_view name)
     }
     // The start valley's first town (or any): on its square facing the hall, on its main street,
     // or above it.
-    const Settlements& plan = *settlements_;
-    std::size_t        town = 0;
-    for (std::size_t i = 0; i < plan.places.size(); ++i)
-    {
-        if (plan.places[i].kind == SettlementKind::TOWN && plan.places[i].valley == startValley())
-        {
-            town = i;
-            break;
-        }
-    }
-    const Settlement& place = plan.places[town];
-    Vec2d             square(0.0);
-    Vec2d             hall(0.0, 30.0);
-    for (const Furniture& item : plan.furniture)
-    {
-        square = item.settlement == town && item.kind == FurnitureKind::FOUNTAIN ? item.position
-                                                                                 : square;
-    }
-    for (const Building& b : plan.buildings)
-    {
-        hall = b.settlement == town && b.use == BuildingUse::HALL ? b.centre : hall;
-    }
-    const Vec2d away    = glm::normalize(square - hall);
-    const auto  yawFrom = [&place](const Vec2d& from, const Vec2d& to) {
+    const Settlements& plan    = *settlements_;
+    const auto         found   = std::ranges::find_if(plan.places, [this](const Settlement& place) {
+        return place.kind == SettlementKind::TOWN && place.valley == startValley();
+    });
+    const Settlement&  place   = found == plan.places.end() ? plan.places.front() : *found;
+    const TownHeart    heart   = heartOf(plan, place);
+    const Vec2d        square  = heart.square;
+    const Vec2d        away    = glm::normalize(square - heart.hall);
+    const auto         yawFrom = [&place](const Vec2d& from, const Vec2d& to) {
         return planYawDeg(place.plane, to - from);
     };
     if (name == "rooftops")
@@ -1662,17 +1691,7 @@ void Application::applyTownView(std::string_view name)
         flyTo(place.plane.point(over, 70.0), yawFrom(over, square), -18.0);
         return;
     }
-    // On the main street (the widest), a little way from the square, looking along it.
-    const Street* main = nullptr;
-    for (const Street& street : place.streets)
-    {
-        const double d = glm::distance(0.5 * (street.from + street.to), square);
-        if (street.halfWidth > 5.0 && d > 40.0 &&
-            (main == nullptr || d < glm::distance(0.5 * (main->from + main->to), square)))
-        {
-            main = &street;
-        }
-    }
+    const Street* const main = mainStreet(place, square);
     if (name == "street" && main != nullptr)
     {
         const Vec2d       dir   = glm::normalize(main->to - main->from);
@@ -1686,22 +1705,31 @@ void Application::applyTownView(std::string_view name)
     // square there is the most to see.
     const Vec2d       before = square + (away * 11.0);
     const SurfaceSpot across = place.plane.surface(before);
-    if (openAhead(across, yawFrom(before, hall)) > 14.0)
+    if (openAhead(across, yawFrom(before, heart.hall)) > 14.0)
     {
-        walkTo(across.z, across.theta, yawFrom(before, hall), 6.0);
+        walkTo(across.z, across.theta, yawFrom(before, heart.hall), 6.0);
         return;
     }
+    const Vec2d       stand = openestOnSquare(place, square, away);
+    const SurfaceSpot spot  = place.plane.surface(stand);
+    walkTo(spot.z, spot.theta, yawFrom(stand, square), 6.0);
+}
+
+Vec2d Application::openestOnSquare(const Settlement& place, const Vec2d& square, const Vec2d& away)
+{
     double best = -1.0;
     Vec2d  stand(0.0);
     for (const double out : {11.0, 8.0, 5.5})
     {
         for (int turn = 0; turn < 8 && best < kOpenViewM; ++turn)
         {
-            const double angle = kPi / 4.0 * ((turn + 1) / 2) * (turn % 2 == 0 ? 1.0 : -1.0);
+            const int    eighths = (turn + 1) / 2;  // to one side and the other by turns
+            const double angle   = kPi / 4.0 * eighths * (turn % 2 == 0 ? 1.0 : -1.0);
             const Vec2d  side((away.x * std::cos(angle)) - (away.y * std::sin(angle)),
                               (away.x * std::sin(angle)) + (away.y * std::cos(angle)));
             const Vec2d  from = square + (side * out);
-            const double open = openAhead(place.plane.surface(from), yawFrom(from, square));
+            const double open =
+                openAhead(place.plane.surface(from), planYawDeg(place.plane, square - from));
             if (open > best + 1.0)
             {
                 best  = open;
@@ -1709,11 +1737,9 @@ void Application::applyTownView(std::string_view name)
             }
         }
     }
-    const SurfaceSpot spot = place.plane.surface(stand);
-    walkTo(spot.z, spot.theta, yawFrom(stand, square), 6.0);
+    return stand;
 }
 
-/// How far one can see from a place on foot, a little up and over whatever stands in the middle.
 double Application::openAhead(const SurfaceSpot& spot, double yawDeg)
 {
     walkTo(spot.z, spot.theta, yawDeg, 12.0);
@@ -2357,7 +2383,8 @@ void Application::stepJourney(double realSeconds)
         return;
     }
     journeySeconds_ += realSeconds;
-    journeyPose_ = journey_->at(journeySeconds_);
+    const bool arrived = journeySeconds_ >= journey_->lengthS();
+    journeyPose_       = journey_->at(journeySeconds_);
     player_.setLocomotion(Locomotion::FLY);
     player_.teleport(journeyPose_.eye);
     if (!options_.fieldOfViewDeg)
@@ -2365,7 +2392,7 @@ void Application::stepJourney(double realSeconds)
         normalFovDeg_               = static_cast<float>(journeyPose_.fovDeg);
         hudSettings_.fieldOfViewDeg = normalFovDeg_;
     }
-    if (journeySeconds_ >= journey_->lengthS())
+    if (arrived)
     {
         stopJourney();
         player_.setLocomotion(Locomotion::WALK);  // arrived: standing there, free to look about
@@ -2603,10 +2630,10 @@ HudActions Application::drawUi()
     }
     if (!showHud_ && !photo_)
     {
-        constexpr std::string_view KEYS =
+        constexpr std::string_view kKeys =
             "J  cross to the other shore      1-5  views      F  fly      F2  photo mode      "
             "F1  instruments";
-        drawCaption(caption_, KEYS, std::min(1.0, captionSeconds_ / 1.5));
+        drawCaption(caption_, kKeys, std::min(1.0, captionSeconds_ / 1.5));
         return {};
     }
     const HudModel model{
@@ -2697,6 +2724,77 @@ void Application::applyMoveInput(const InputFrame& input, const HudActions& acti
     }
 }
 
+/// What is on the screen besides the view.
+void Application::applyPanelInput(const InputFrame& input, const HudActions& actions)
+{
+    if (input.toggleEditor)
+    {
+        hudSettings_.showEditor = !hudSettings_.showEditor;
+    }
+    if (input.toggleAlmanac || actions.toggleAlmanac)
+    {
+        hudSettings_.showAlmanac = !hudSettings_.showAlmanac;
+    }
+    if (input.toggleHud)
+    {
+        showHud_ = !showHud_;
+    }
+}
+
+/// The tours and the bookmarks.
+void Application::applyTourInput(const InputFrame& input, const HudActions& actions)
+{
+    if (actions.startTour)
+    {
+        startTour(*actions.startTour);
+    }
+    if (actions.stopTour || (touring_ && input.move.forward != 0.0))
+    {
+        touring_.reset();  // taking the controls ends the tour
+        tourCaption_.clear();
+        status_ = "Tour stopped";
+    }
+    if (input.bookmark && static_cast<std::size_t>(*input.bookmark) < scenario_.bookmarks.size())
+    {
+        touring_.reset();
+        applyBookmark(scenario_.bookmarks[static_cast<std::size_t>(*input.bookmark)]);
+    }
+}
+
+/// The editor's and the gallery's buttons.
+void Application::applyHabitatActions(const HudActions& actions)
+{
+    if (actions.regenerate)
+    {
+        buildDraft();
+    }
+    if (actions.save)
+    {
+        saveDraft();
+    }
+    if (actions.refreshGallery)
+    {
+        refreshScenarioList();
+    }
+    if (actions.load)
+    {
+        loadScenarioFile(*actions.load);
+    }
+    if (actions.editCopy)
+    {
+        editScenarioFile(*actions.editCopy);
+    }
+}
+
+void Application::sitOrStand(Passenger& passenger)
+{
+    const Tram* car = carOf(trams_, passenger.place());
+    if (car != nullptr && !passenger.sitOrStand(*car, look_, player_.settings))
+    {
+        status_ = "No seat within reach: walk up to one and press E";
+    }
+}
+
 void Application::applyInput(const InputFrame& input, const HudActions& actions)
 {
     if (photo_)
@@ -2727,33 +2825,8 @@ void Application::applyInput(const InputFrame& input, const HudActions& actions)
     look_.applyLook(-input.lookDelta.x * kLookSensitivity, -input.lookDelta.y * kLookSensitivity);
 
     applyMoveInput(input, actions);
-    if (input.toggleEditor)
-    {
-        hudSettings_.showEditor = !hudSettings_.showEditor;
-    }
-    if (input.toggleAlmanac || actions.toggleAlmanac)
-    {
-        hudSettings_.showAlmanac = !hudSettings_.showAlmanac;
-    }
-    if (actions.startTour)
-    {
-        startTour(*actions.startTour);
-    }
-    if (actions.stopTour || (touring_ && input.move.forward != 0.0))
-    {
-        touring_.reset();  // taking the controls ends the tour
-        tourCaption_.clear();
-        status_ = "Tour stopped";
-    }
-    if (input.toggleHud)
-    {
-        showHud_ = !showHud_;
-    }
-    if (input.bookmark && static_cast<std::size_t>(*input.bookmark) < scenario_.bookmarks.size())
-    {
-        touring_.reset();
-        applyBookmark(scenario_.bookmarks[static_cast<std::size_t>(*input.bookmark)]);
-    }
+    applyPanelInput(input, actions);
+    applyTourInput(input, actions);
     if (input.reloadShaders)
     {
         const auto reloaded = renderer_.reloadShaders();
@@ -2766,36 +2839,13 @@ void Application::applyInput(const InputFrame& input, const HudActions& actions)
     }
     if (input.kick && aboard_)
     {
-        const Tram* car = carOf(trams_, aboard_->place());
-        if (car != nullptr && !aboard_->sitOrStand(*car, look_, player_.settings))
-        {
-            status_ = "No seat within reach: walk up to one and press E";
-        }
+        sitOrStand(*aboard_);
     }
     else if (input.kick)
     {
         kick();
     }
-    if (actions.regenerate)
-    {
-        buildDraft();
-    }
-    if (actions.save)
-    {
-        saveDraft();
-    }
-    if (actions.refreshGallery)
-    {
-        refreshScenarioList();
-    }
-    if (actions.load)
-    {
-        loadScenarioFile(*actions.load);
-    }
-    if (actions.editCopy)
-    {
-        editScenarioFile(*actions.editCopy);
-    }
+    applyHabitatActions(actions);
     applySkyInput(input, actions);
 }
 
@@ -3006,78 +3056,88 @@ std::vector<Marker> Application::markers() const
     return result;
 }
 
-std::optional<int> Application::render(int frame, bool screenshotRequested, ImDrawData* ui)
+PictureTaking* Application::pictureUnderWay()
 {
-    FrameOptions frameOptions;
-    frameOptions.ui       = journey_ ? nullptr : ui;
-    const int  sinceFirst = frame + 1 - options_.captureFrames;
-    const bool captureNow = options_.capturePath && capturesTaken_ < options_.captureCount &&
-                            sinceFirst >= capturesTaken_ * options_.captureEvery &&
-                            !(photo_ && photo_->taking);
-    if (captureNow)
-    {
-        frameOptions.screenshot =
-            sequencePath(*options_.capturePath, capturesTaken_, options_.captureCount);
-        frameOptions.screenshotIncludesUi = options_.captureUi;
-    }
-    else if (screenshotRequested && !(photo_ && photo_->taking))
-    {
-        frameOptions.screenshot = nextScreenshotPath();
-    }
-    // In photo mode a picture is several exposures of the scene, a frame each.
-    if (frameOptions.screenshot && photo_ && !hudSettings_.trails && !options_.captureUi)
-    {
-        takePicture(*frameOptions.screenshot, captureNow);
-        frameOptions.screenshot.reset();
-    }
-    const bool ofTaking = photo_ && photo_->taking;
-    // Photo mode holds a long exposure and takes the picture larger than the window. Never both at
-    // once: exposures laid over each other must each be the scene, not the brightest it has been.
-    frameOptions.trails      = hudSettings_.photoMode && hudSettings_.trails && !ofTaking;
-    frameOptions.trailsReset = hudSettings_.trailsReset;
-    if (frameOptions.trails && photo_)
+    return photo_ && photo_->taking ? &*photo_->taking : nullptr;
+}
+
+/// Photo mode holds a long exposure and takes the picture larger than the window. Never both at
+/// once: exposures laid over each other must each be the scene, not the brightest it has been.
+void Application::planExposure(FrameOptions& options)
+{
+    options.trails      = hudSettings_.photoMode && hudSettings_.trails && !pictureUnderWay();
+    options.trailsReset = hudSettings_.trailsReset;
+    if (options.trails && photo_)
     {
         const ExposureView view{.position    = player_.eyePosition(),
                                 .orientation = photo_->orientation,
                                 .fovDeg      = hudSettings_.fieldOfViewDeg};
-        frameOptions.trailsReset |= view != photo_->exposedFrom;
+        options.trailsReset |= view != photo_->exposedFrom;
         photo_->exposedFrom = view;
     }
     // An exposure is held at the size it was started at, so an enlarged picture would throw it
     // away: while one is running, the picture comes out at the size of the window.
-    frameOptions.captureScale =
-        frameOptions.trails ? 1U : static_cast<std::uint32_t>(hudSettings_.captureScale);
+    options.captureScale =
+        options.trails ? 1U : static_cast<std::uint32_t>(hudSettings_.captureScale);
     hudSettings_.trailsReset = false;
+}
+
+Application::FramePlan Application::planFrame(int frame, bool screenshotRequested, ImDrawData* ui)
+{
+    FramePlan     plan;
+    FrameOptions& options    = plan.options;
+    options.ui               = journey_ ? nullptr : ui;
+    const int  sinceFirst    = frame + 1 - options_.captureFrames;
+    const bool shutterIsOpen = pictureUnderWay() != nullptr;
+    const bool captureNow = options_.capturePath && capturesTaken_ < options_.captureCount &&
+                            sinceFirst >= capturesTaken_ * options_.captureEvery && !shutterIsOpen;
+    if (captureNow)
+    {
+        options.screenshot =
+            sequencePath(*options_.capturePath, capturesTaken_, options_.captureCount);
+        options.screenshotIncludesUi = options_.captureUi;
+    }
+    else if (screenshotRequested && !shutterIsOpen)
+    {
+        options.screenshot = nextScreenshotPath();
+    }
+    // In photo mode a picture is several exposures of the scene, a frame each.
+    if (options.screenshot && photo_ && !hudSettings_.trails && !options_.captureUi)
+    {
+        takePicture(*options.screenshot, captureNow);
+        options.screenshot.reset();
+    }
+    planExposure(options);
     if (captureNow && options_.captureScale)
     {
-        frameOptions.captureScale = static_cast<std::uint32_t>(*options_.captureScale);
+        options.captureScale = static_cast<std::uint32_t>(*options_.captureScale);
     }
-    const bool       byCapture   = captureNow || (ofTaking && photo_->taking->byCapture);
-    const glm::uvec2 pictureSize = windowSize();
-    int              exposures   = 1;
-    if (ofTaking)
+    plan.byCapture              = captureNow;
+    PictureTaking* const taking = pictureUnderWay();
+    if (taking != nullptr)
     {
-        PictureTaking& taking     = *photo_->taking;
-        exposures                 = static_cast<int>(taking.offsets.size());
-        frameOptions.stack        = &taking.stack;
-        frameOptions.captureScale = static_cast<std::uint32_t>(taking.scale);
-        if (taking.next + 1 == taking.offsets.size())
+        plan.byCapture       = captureNow || taking->byCapture;
+        plan.exposures       = static_cast<int>(taking->offsets.size());
+        options.stack        = &taking->stack;
+        options.captureScale = static_cast<std::uint32_t>(taking->scale);
+        if (taking->next + 1 == taking->offsets.size())
         {
-            frameOptions.screenshot = taking.path;
+            options.screenshot = taking->path;
         }
     }
-    if (ofTaking || ((options_.capturePath || options_.benchmark) && options_.windowSize &&
-                     !options_.captureUi))
+    plan.pictureSize = windowSize();
+    if (taking != nullptr || ((options_.capturePath || options_.benchmark) && options_.windowSize &&
+                              !options_.captureUi))
     {
-        frameOptions.sceneWidth  = pictureSize.x;
-        frameOptions.sceneHeight = pictureSize.y;
+        options.sceneWidth  = plan.pictureSize.x;
+        options.sceneHeight = plan.pictureSize.y;
     }
+    return plan;
+}
 
-    gpu::LightingSettings lighting;
-    lighting.haze                      = static_cast<double>(hudSettings_.haze);
-    const std::vector<Marker>   shapes = markers();
-    const std::vector<BodyDraw> bodies = bodyDraws(lighting);
-    const HabitatSpec&          spec   = geometry_->spec();
+/// Works out where everything that moves is by now: props, birds, trains and people.
+void Application::placeWhatMoves()
+{
     propPoses_.clear();
     for (const PropState& prop : physics_->props())
     {
@@ -3105,6 +3165,18 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         peoplePoses_ = peopleNear(*settlements_, *terrain_, player_.eyePosition(),
                                   animationSeconds_, scenario_.habitat.terrain.seed, crowd);
     }
+}
+
+std::optional<int> Application::render(int frame, bool screenshotRequested, ImDrawData* ui)
+{
+    const FramePlan plan = planFrame(frame, screenshotRequested, ui);
+
+    gpu::LightingSettings lighting;
+    lighting.haze                      = static_cast<double>(hudSettings_.haze);
+    const std::vector<Marker>   shapes = markers();
+    const std::vector<BodyDraw> bodies = bodyDraws(lighting);
+    const HabitatSpec&          spec   = geometry_->spec();
+    placeWhatMoves();
 
     gpu::HabitatUniforms habitat =
         gpu::makeHabitatUniforms(*geometry_, mirrorAngle(), lighting, weather_, cloudSettings_);
@@ -3154,35 +3226,33 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
         .eyeAboveGroundM  = geometry_->ground(player_.eyePosition()).heightAboveGround,
         .quality          = hudSettings_.lightQuality,
     };
-    const FrameResult result = renderer_.renderFrame(scene, frameOptions);
+    const FrameResult result = renderer_.renderFrame(scene, plan.options);
     if (result.presented)
     {
         chunksDrawn_    = result.chunksDrawn;
         trianglesDrawn_ = result.trianglesDrawn;
+        pictureTaken();
     }
     else
     {
         SDL_Delay(16);  // minimized: don't spin
     }
-    if (ofTaking && result.presented)
-    {
-        pictureTaken();
-    }
-    if (!result.screenshot)
-    {
-        return std::nullopt;
-    }
-    const bool saved = result.screenshot->has_value();
-    status_          = saved ? std::format("Saved {}", utf8String(result.screenshot->value()))
-                             : result.screenshot->error();
+    return result.screenshot ? pictureSaved(plan, *result.screenshot) : std::nullopt;
+}
+
+std::optional<int> Application::pictureSaved(
+    const FramePlan& plan, const std::expected<std::filesystem::path, std::string>& picture)
+{
+    const bool saved = picture.has_value();
+    status_          = saved ? std::format("Saved {}", utf8String(*picture)) : picture.error();
     if (saved)
     {
         log::info("{}", status_);
         // Every photograph can be gone back to; a plain --capture is only a picture.
-        if (photo_ || !byCapture)
+        if (photo_ || !plan.byCapture)
         {
-            writePostcard(result.screenshot->value(), pictureSize,
-                          static_cast<int>(frameOptions.captureScale), exposures);
+            writePostcard(*picture, plan.pictureSize, static_cast<int>(plan.options.captureScale),
+                          plan.exposures);
         }
     }
     else
@@ -3193,7 +3263,7 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
             photo_->taking.reset();
         }
     }
-    if (byCapture && (!saved || ++capturesTaken_ >= options_.captureCount))
+    if (plan.byCapture && (!saved || ++capturesTaken_ >= options_.captureCount))
     {
         return saved ? EXIT_SUCCESS : EXIT_FAILURE;
     }
@@ -3202,13 +3272,12 @@ std::optional<int> Application::render(int frame, bool screenshotRequested, ImDr
 
 /// The guided crossing, ten seconds at a time: what it is like to be in motion, with everything
 /// near and far changing.
-std::optional<int> Application::stepCrossingBenchmark(double realSeconds)
+std::optional<int> Application::stepCrossingBenchmark(Benchmark& benchmark, double realSeconds)
 {
     constexpr double kPartSeconds = 10.0;
 
-    Benchmark& benchmark = *benchmark_;
-    const bool over      = !journey_;
-    const auto part      = static_cast<std::size_t>(journeySeconds_ / kPartSeconds);
+    const bool over = !journey_;
+    const auto part = static_cast<std::size_t>(journeySeconds_ / kPartSeconds);
     if ((over || part != benchmark.view) && !benchmark.viewMs.empty())
     {
         printBenchmarkPart(
@@ -3238,17 +3307,31 @@ std::optional<int> Application::stepCrossingBenchmark(double realSeconds)
     return std::nullopt;
 }
 
+void Application::startBenchmark()
+{
+    Benchmark& benchmark = benchmark_.emplace();
+    for (const Bookmark& mark : scenario_.bookmarks)
+    {
+        benchmark.views.push_back(mark.name);
+    }
+    if (benchmark.views.empty())
+    {
+        benchmark.views.assign(kBenchmarkViews.begin(), kBenchmarkViews.end());
+    }
+    applyView(benchmark.views.front());
+}
+
 std::optional<int> Application::stepBenchmark(double realSeconds)
 {
     if (!benchmark_)
     {
         return std::nullopt;
     }
+    Benchmark& benchmark = *benchmark_;
     if (options_.journeyAtS)
     {
-        return stepCrossingBenchmark(realSeconds);
+        return stepCrossingBenchmark(benchmark, realSeconds);
     }
-    Benchmark& benchmark = *benchmark_;
     benchmark.viewSeconds += realSeconds;
     if (benchmark.viewSeconds > kBenchmarkWarmup)
     {
@@ -3273,6 +3356,20 @@ std::optional<int> Application::stepBenchmark(double realSeconds)
     return std::nullopt;
 }
 
+/// What the pressed keys of --keys have come to.
+void Application::reportWhereabouts() const
+{
+    const Vec3d& eye   = player_.eyePosition();
+    const char*  train = "";
+    if (aboard_)
+    {
+        train = aboard_->seated() ? ", in a seat" : ", aboard";
+    }
+    log::info("--keys: at ({:.1f}, {:.1f}, {:.1f}), {}{}{}; {}", eye.x, eye.y, eye.z,
+              player_.locomotion() == Locomotion::WALK ? "on foot" : "flying", train,
+              journey_ ? ", crossing" : "", status_);
+}
+
 int Application::run()
 {
     std::uint64_t previous = SDL_GetTicksNS();
@@ -3283,64 +3380,63 @@ int Application::run()
         {
             return EXIT_SUCCESS;
         }
-        const std::uint64_t now = SDL_GetTicksNS();
-        // Captures step a fixed 1/60 s per frame, so they show the same moment every time.
-        const double wallSeconds = static_cast<double>(now - previous) * 1e-9;
-        double       realSeconds = options_.capturePath ? kCaptureStepSeconds : wallSeconds;
-        previous                 = now;
-        updateStats(realSeconds);
-        frameSeconds_   = realSeconds;
-        captionSeconds_ = std::max(captionSeconds_ - realSeconds, 0.0);
-        viewRoll_       = std::copysign(
-            std::max(std::abs(viewRoll_) - (rollBack(viewRoll_) * realSeconds), 0.0), viewRoll_);
-        pollGeneration();
-        pollSky();
-        if (const auto exitCode = route_ ? stepRoute(wallSeconds) : stepBenchmark(realSeconds))
-        {
-            return *exitCode;
-        }
-        if (route_)
-        {
-            // Not the time that has passed but the next step of the route, whatever this machine
-            // makes of it. The world waits while a place warms up; the eye settles all the same.
-            frameSeconds_ = route_->route->tickSeconds;
-            realSeconds   = route_->now && route_->now->measured ? frameSeconds_ : 0.0;
-        }
-
-        // The HUD is built before the simulation step so its button clicks apply this frame.
-        imgui_.beginFrame();
-        const HudActions actions = drawUi();
-        ImDrawData*      ui      = imgui_.endFrame();
-        // The press that stops a picture half way must not begin the next one.
-        const bool shutterWasOpen = photo_ && photo_->taking;
-        applyInput(input, actions);
-        simulate(benchmark_ || route_ ? MoveIntent{} : input.move, realSeconds);
-        advanceClock(realSeconds);
-        rideTrain(benchmark_ || route_ ? MoveIntent{} : input.move,
-                  worldHeld() ? 0.0 : realSeconds);
-        watchPlatform();
-        if (input.played)
-        {
-            const Vec3d& eye = player_.eyePosition();
-            log::info("--keys: at ({:.1f}, {:.1f}, {:.1f}), {}{}{}; {}", eye.x, eye.y, eye.z,
-                      player_.locomotion() == Locomotion::WALK ? "on foot" : "flying",
-                      !aboard_            ? ""
-                      : aboard_->seated() ? ", in a seat"
-                                          : ", aboard",
-                      journey_ ? ", crossing" : "", status_);
-        }
-        updateWeather(worldHeld() ? 0.0 : realSeconds);
-        updateSky();
-        updateSound(realSeconds);
-        stepTour(realSeconds);
-        stepJourney(realSeconds);
-
-        const bool wanted = (input.screenshot || actions.screenshot) && !shutterWasOpen;
-        if (const auto exitCode = render(frame, wanted, ui))
+        const std::uint64_t now         = SDL_GetTicksNS();
+        const double        wallSeconds = static_cast<double>(now - previous) * 1e-9;
+        previous                        = now;
+        if (const auto exitCode = runFrame(frame, input, wallSeconds))
         {
             return *exitCode;
         }
     }
+}
+
+std::optional<int> Application::runFrame(int frame, const InputFrame& input, double wallSeconds)
+{
+    // Captures step a fixed 1/60 s per frame, so they show the same moment every time.
+    double realSeconds = options_.capturePath ? kCaptureStepSeconds : wallSeconds;
+    updateStats(realSeconds);
+    frameSeconds_   = realSeconds;
+    captionSeconds_ = std::max(captionSeconds_ - realSeconds, 0.0);
+    viewRoll_       = std::copysign(
+        std::max(std::abs(viewRoll_) - (rollBack(viewRoll_) * realSeconds), 0.0), viewRoll_);
+    pollGeneration();
+    pollSky();
+    if (const auto exitCode = route_ ? stepRoute(*route_, wallSeconds) : stepBenchmark(realSeconds))
+    {
+        return exitCode;
+    }
+    if (route_)
+    {
+        // Not the time that has passed but the next step of the route, whatever this machine
+        // makes of it. The world waits while a place warms up; the eye settles all the same.
+        frameSeconds_ = route_->route->tickSeconds;
+        realSeconds   = route_->now && route_->now->measured ? frameSeconds_ : 0.0;
+    }
+
+    // The HUD is built before the simulation step so its button clicks apply this frame.
+    imgui_.beginFrame();
+    const HudActions actions = drawUi();
+    ImDrawData*      ui      = imgui_.endFrame();
+    // The press that stops a picture half way must not begin the next one.
+    const bool shutterWasOpen = pictureUnderWay() != nullptr;
+    applyInput(input, actions);
+    const MoveIntent move = benchmark_ || route_ ? MoveIntent{} : input.move;
+    simulate(move, realSeconds);
+    advanceClock(realSeconds);
+    rideTrain(move, worldHeld() ? 0.0 : realSeconds);
+    watchPlatform();
+    if (input.played)
+    {
+        reportWhereabouts();
+    }
+    updateWeather(worldHeld() ? 0.0 : realSeconds);
+    updateSky();
+    updateSound(realSeconds);
+    stepTour(realSeconds);
+    stepJourney(realSeconds);
+
+    const bool wanted = (input.screenshot || actions.screenshot) && !shutterWasOpen;
+    return render(frame, wanted, ui);
 }
 
 }  // namespace StarshipSimulator

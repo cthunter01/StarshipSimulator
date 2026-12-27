@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include "StarshipSimulator/core/app_options.h"
+#include "StarshipSimulator/core/even_steps.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/day_schedule.h"
@@ -75,7 +76,7 @@ TEST(AfterRain, TheHourglassIsDeepInItsBasinsAndNarrowBetweenThem)
     const LakeSpec     lake    = terrain.lakes.at(0);
     const auto         width   = [&](double y) {
         int wet = 0;
-        for (double x = -400.0; x <= 400.0; x += 4.0)
+        for (const double x : evenSteps(-400.0, 402.0, 4.0))
         {
             wet += heightAt(lake.acrossM + x, lake.alongM + y) < kWaterLevelM ? 4 : 0;
         }
@@ -100,9 +101,9 @@ TEST(AfterRain, TheVisitStartsOnDryLandByTheWater)
 TEST(AfterRain, TheLandStaysWithinTheHeightsTheTerrainModelCanHold)
 {
     double highest = 0.0;
-    for (double along = -6200.0; along < 6200.0; along += 97.0)
+    for (const double along : evenSteps(-6200.0, 6200.0, 97.0))
     {
-        for (double across = -2380.0; across <= 2380.0; across += 61.0)
+        for (const double across : evenSteps(-2380.0, 2380.0, 61.0))
         {
             const double h = heightAt(across, along);
             EXPECT_GE(h, kWaterLevelM - geometry().landscape().deepestM() - 1e-6);

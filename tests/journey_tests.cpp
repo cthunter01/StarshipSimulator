@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include "StarshipSimulator/core/camera.h"
+#include "StarshipSimulator/core/even_steps.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/math.h"
 
@@ -48,7 +49,7 @@ TEST(Journey, NeverJumpsSpinsOrLurches)
     const double  dt      = 1.0 / 60.0;
     JourneyPose   last    = journey.at(0.0);
     Vec3d         lastVelocity(0.0);
-    for (double t = dt; t < journey.lengthS(); t += dt)
+    for (const double t : evenSteps(dt, journey.lengthS(), dt))
     {
         const JourneyPose here     = journey.at(t);
         const Vec3d       velocity = (here.eye - last.eye) / dt;
@@ -68,7 +69,7 @@ TEST(Journey, StaysInsideAndPassesBesideTheAxis)
 {
     const Journey journey = crossing();
     double        nearest = kRadius;
-    for (double t = 0.0; t < journey.lengthS(); t += 0.1)
+    for (const double t : evenSteps(0.0, journey.lengthS(), 0.1))
     {
         const Vec3d  eye    = journey.at(t).eye;
         const double radius = std::hypot(eye.x, eye.y);

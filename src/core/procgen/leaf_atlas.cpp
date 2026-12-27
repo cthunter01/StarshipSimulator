@@ -440,7 +440,7 @@ std::vector<Texel> drawTile(LeafSpray spray, std::size_t drawing, std::uint32_t 
 
 std::uint8_t toByte(double value)
 {
-    return static_cast<std::uint8_t>((std::clamp(value, 0.0, 1.0) * 255.0) + 0.5);
+    return static_cast<std::uint8_t>(std::lround(std::clamp(value, 0.0, 1.0) * 255.0));
 }
 
 /// The next mip of a square RGBA image: colours averaged by coverage, so what shows through the
@@ -456,11 +456,12 @@ std::vector<std::uint8_t> halved(const std::vector<std::uint8_t>& from, std::uin
             Vec3d  colour(0.0);
             double weight = 0.0;
             double cover  = 0.0;
-            for (const std::uint32_t k : {0U, 1U, 2U, 3U})
+            for (const std::size_t k : {0U, 1U, 2U, 3U})
             {
-                const std::size_t i =
-                    ((static_cast<std::size_t>((2 * y) + (k / 2)) * size) + (2 * x) + (k % 2)) * 4;
-                const double a = from[i + 3] / 255.0;
+                const std::size_t row    = (std::size_t{2} * y) + (k / 2);
+                const std::size_t column = (std::size_t{2} * x) + (k % 2);
+                const std::size_t i      = ((row * size) + column) * 4;
+                const double      a      = from[i + 3] / 255.0;
                 colour += (a + 0.002) * Vec3d(from[i], from[i + 1], from[i + 2]) / 255.0;
                 weight += a + 0.002;
                 cover += 0.25 * a;
@@ -541,8 +542,9 @@ LeafTile leafTile(LeafSpray spray, std::size_t drawing)
 {
     const std::size_t index = (static_cast<std::size_t>(spray) * kSprayDrawings) + drawing;
     const double      side  = 1.0 / kLeafTilesAcross;
+    const std::size_t row   = index / kLeafTilesAcross;
     return {.corner = Vec2d(static_cast<double>(index % kLeafTilesAcross) * side,
-                            static_cast<double>(index / kLeafTilesAcross) * side),
+                            static_cast<double>(row) * side),
             .side   = side};
 }
 

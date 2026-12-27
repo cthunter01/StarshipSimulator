@@ -217,9 +217,11 @@ DrawStats CoverPass::drawKinds(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass
             continue;
         }
         const bool               stone    = isStone(kind);
-        SDL_GPUGraphicsPipeline* pipeline = kind == CoverKind::GRASS ? grass_.get()
-                                            : stone                  ? stones_.get()
-                                                                     : plants_.get();
+        SDL_GPUGraphicsPipeline* pipeline = stone ? stones_.get() : plants_.get();
+        if (kind == CoverKind::GRASS)
+        {
+            pipeline = grass_.get();
+        }
         if (pipeline != bound)
         {
             bindCommon(commands, pass, pipeline, cover, view);

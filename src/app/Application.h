@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <expected>
 #include <filesystem>
 #include <future>
 #include <memory>
@@ -129,6 +130,8 @@ struct Benchmark
 [[nodiscard]] std::optional<Postcard> openPostcard(AppOptions& options);
 
 /// The StarshipSimulator application: window, GPU, habitat, player, HUD.
+// There is one of these: its members go by what they are about and by what must outlive what, not
+// by size. NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding)
 class Application
 {
 public:
@@ -142,6 +145,19 @@ private:
     {
         void operator()(SDL_Window* window) const noexcept;
     };
+
+    /// How a frame is drawn, and what becomes of its picture if one is wanted.
+    struct FramePlan
+    {
+        FrameOptions options;
+        glm::uvec2   pictureSize{0U};    // before it is enlarged
+        int          exposures = 1;      // that make up the picture
+        bool         byCapture = false;  // asked for on the command line: then the program ends
+    };
+
+    // What the command line asks for
+    void startSound();
+    void goWhereAsked();
 
     // Habitats
     void adoptWorld(GeneratedWorld world, bool placeAtStart);
@@ -161,8 +177,14 @@ private:
     void                 applyWaterView(std::string_view name);
     void                 applyTownView(std::string_view name);
     [[nodiscard]] double openAhead(const SurfaceSpot& spot, double yawDeg);
-    void                 applyTransitView(std::string_view name);
-    void                 boardTrain();
+    /// Where round a town's square there is the most to see, beginning on the side `away` points
+    /// to.
+    [[nodiscard]] Vec2d openestOnSquare(const Settlement& place, const Vec2d& square,
+                                        const Vec2d& away);
+    void                applyTransitView(std::string_view name);
+    /// The line the views of the tramway are of, with stops; null when there is none.
+    [[nodiscard]] const TramLine* lineToView(bool endcap) const;
+    void                          boardTrain();
     /// Goes in at an open door, for whoever walks up to it from the platform.
     void stepAboard(const MoveIntent& intent);
     /// Out of the train where it is, beside its car; or, having walked out, onto the platform.
@@ -246,10 +268,12 @@ private:
     void applyPhotoInput(const InputFrame& input, const HudActions& actions, double realSeconds);
     void movePhotoCamera(const InputFrame& input, double realSeconds);
     /// Moves the held moment forward or back.
-    void                   shiftMoment(double seconds);
-    void                   takePicture(const std::filesystem::path& path, bool byCapture);
-    void                   pictureTaken();  // one of its exposures, that is
-    [[nodiscard]] Postcard postcard(const glm::uvec2& size, int scale, int exposures) const;
+    void shiftMoment(double seconds);
+    void takePicture(const std::filesystem::path& path, bool byCapture);
+    void pictureTaken();  // one of its exposures, if one is being taken
+    /// The picture being taken; null between pictures.
+    [[nodiscard]] PictureTaking* pictureUnderWay();
+    [[nodiscard]] Postcard       postcard(const glm::uvec2& size, int scale, int exposures) const;
     void writePostcard(const std::filesystem::path& picture, const glm::uvec2& size, int scale,
                        int exposures);
     void applyPostcard(const Postcard& card);
@@ -260,24 +284,39 @@ private:
     void                      updateStats(double realSeconds);
     [[nodiscard]] HudActions  drawUi();
     void                      applyInput(const InputFrame& input, const HudActions& actions);
+    void                      applyPanelInput(const InputFrame& input, const HudActions& actions);
+    void                      applyTourInput(const InputFrame& input, const HudActions& actions);
+    void                      applyHabitatActions(const HudActions& actions);
     void                      applyMoveInput(const InputFrame& input, const HudActions& actions);
     void                      applySkyInput(const InputFrame& input, const HudActions& actions);
     void                      simulate(const MoveIntent& intent, double realSeconds);
     void                      throwBall();
     void                      kick();
+    void                      sitOrStand(Passenger& passenger);
     [[nodiscard]] std::string placeName() const;
     [[nodiscard]] std::vector<Marker> markers() const;
     [[nodiscard]] Camera              camera() const;
-    [[nodiscard]] std::optional<int>  render(int frame, bool screenshotRequested, ImDrawData* ui);
-    [[nodiscard]] std::optional<int>  stepBenchmark(double realSeconds);
-    [[nodiscard]] std::optional<int>  stepCrossingBenchmark(double realSeconds);
+    /// One frame; an exit code when it was the last.
+    [[nodiscard]] std::optional<int> runFrame(int frame, const InputFrame& input,
+                                              double wallSeconds);
+    void                             reportWhereabouts() const;
+    [[nodiscard]] FramePlan          planFrame(int frame, bool screenshotRequested, ImDrawData* ui);
+    void                             planExposure(FrameOptions& options);
+    void                             placeWhatMoves();
+    [[nodiscard]] std::optional<int> render(int frame, bool screenshotRequested, ImDrawData* ui);
+    [[nodiscard]] std::optional<int> pictureSaved(
+        const FramePlan& plan, const std::expected<std::filesystem::path, std::string>& picture);
+    void                             startBenchmark();
+    [[nodiscard]] std::optional<int> stepBenchmark(double realSeconds);
+    [[nodiscard]] std::optional<int> stepCrossingBenchmark(Benchmark& benchmark,
+                                                           double     realSeconds);
 
     // Benchmark routes (route_benchmark.cpp)
-    void                             startRoute(const BenchmarkRoute& route);
-    void                             arriveAtLeg(const RouteLeg& leg);
-    void                             aimAlongRoute(const RouteLeg& leg, const RouteMoment& moment);
-    [[nodiscard]] std::optional<int> stepRoute(double wallSeconds);
-    void                             reportRoute();
+    void startRoute(const BenchmarkRoute& route);
+    void arriveAtLeg(RouteRun& run, const RouteLeg& leg);
+    void aimAlongRoute(const RouteRun& run, const RouteLeg& leg, const RouteMoment& moment);
+    [[nodiscard]] std::optional<int> stepRoute(RouteRun& run, double wallSeconds);
+    void                             reportRoute(const RouteRun& run);
 
     AppOptions                                 options_;
     std::optional<Postcard>                    postcard_;  // to go to when the habitat is ready

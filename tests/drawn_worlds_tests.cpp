@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include "StarshipSimulator/core/benchmark_route.h"
+#include "StarshipSimulator/core/even_steps.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
@@ -87,8 +88,8 @@ class DrawnWorld : public testing::TestWithParam<const char*>
 protected:
     static const World& world()
     {
-        static std::map<std::string, std::unique_ptr<World>> built;
-        auto&                                                it = built[GetParam()];
+        static std::map<std::string, std::unique_ptr<World>> s_built;
+        auto&                                                it = s_built[GetParam()];
         if (!it)
         {
             it = std::make_unique<World>(GetParam());
@@ -360,7 +361,7 @@ TEST_P(DrawnWorld, NoRockStandsUpUnderAPlatform)
             for (const double share : {-0.45, -0.2, 0.0, 0.2, 0.45})
             {
                 const double alongM = share * platform.lengthM;
-                for (double outM = 1.0; outM < kPlatformEdgeM + kPlatformWidthM; outM += 0.5)
+                for (const double outM : evenSteps(1.0, kPlatformEdgeM + kPlatformWidthM, 0.5))
                 {
                     const double rise = groundAt(alongM, outM + 0.5) - groundAt(alongM, outM);
                     EXPECT_LT(std::abs(rise) / 0.5, 0.5)
@@ -446,7 +447,7 @@ TEST_P(DrawnWorld, ItsCrossingStaysInTheOpenAndEndsLookingBack)
     EXPECT_LE(journey.lengthS(), 90.0);
     const double dt   = 1.0 / 60.0;
     JourneyPose  last = journey.at(0.0);
-    for (double t = dt; t < journey.lengthS(); t += dt)
+    for (const double t : evenSteps(dt, journey.lengthS(), dt))
     {
         const JourneyPose here = journey.at(t);
         const double      turn =

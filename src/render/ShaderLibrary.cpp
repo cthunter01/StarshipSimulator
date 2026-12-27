@@ -120,8 +120,8 @@ ShaderLibrary::Code ShaderLibrary::read(std::string_view name) const
     }
     else
     {
-        const auto* first = static_cast<const Uint8*>(data.get());
-        code.bytes.assign(first, first + size);
+        const std::span<const Uint8> read(static_cast<const Uint8*>(data.get()), size);
+        code.bytes.assign(read.begin(), read.end());
     }
     code.reflection = std::move(*reflection);
     return code;

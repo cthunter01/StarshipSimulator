@@ -141,7 +141,7 @@ std::vector<std::byte> predictZip(std::span<const std::byte> data)
     {
         const int previous = i == 0 ? 0 : t[i - 1];
         const int delta    = i == 0 ? t[0] : t[i] - previous + 128 + 256;
-        out[i]             = static_cast<std::byte>(delta & 0xFF);
+        out[i]             = static_cast<std::byte>(static_cast<unsigned>(delta) & 0xFFU);
     }
     return out;
 }

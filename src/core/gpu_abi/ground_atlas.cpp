@@ -87,8 +87,12 @@ GroundAtlas packGroundAtlas(const Settlements& settlements)
         // A plan along a valley is placed by (z0, theta0); one running round the axis by its
         // profile arc length u0 instead, and flagged in w.
         // A level plan over a curving floor is placed by z0 again, and flagged with a 2.
-        const bool   around = town.plane.axis == BandAxis::AROUND && !town.plane.level;
-        const double flag   = town.plane.level ? 2.0 : (around ? 1.0 : 0.0);
+        const bool around = town.plane.axis == BandAxis::AROUND && !town.plane.level;
+        double     flag   = around ? 1.0 : 0.0;
+        if (town.plane.level)
+        {
+            flag = 2.0;
+        }
         atlas.records.emplace_back(Vec4d(around ? town.plane.u0 : town.plane.z0, town.plane.theta0,
                                          town.plane.radius, flag));
         atlas.records.emplace_back(Vec4d(map.origin, map.origin + size));
