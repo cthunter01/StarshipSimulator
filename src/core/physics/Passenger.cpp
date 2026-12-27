@@ -8,7 +8,6 @@
 #include <span>
 
 #include "StarshipSimulator/core/camera.h"
-#include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/PlayerController.h"
 #include "StarshipSimulator/core/procgen/railway.h"

@@ -1,6 +1,5 @@
 #include "StarshipSimulator/render/GpuGroundCover.h"
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +19,7 @@
 #include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/render/DynamicBuffer.h"
+#include "StarshipSimulator/render/GpuHandle.h"
 #include "StarshipSimulator/render/upload.h"
 
 namespace StarshipSimulator

@@ -13,10 +13,10 @@
 #include <vector>
 
 #include "StarshipSimulator/core/SplitMix64.h"
+#include "StarshipSimulator/core/habitat/tree_species.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/leaf_atlas.h"
 #include "StarshipSimulator/core/procgen/tree_kit.h"
-#include "StarshipSimulator/core/procgen/trees.h"
 
 namespace StarshipSimulator
 {
@@ -731,7 +731,7 @@ private:
             follow(children, start, boughs);
         }
         std::vector<std::size_t> order(boughs.size());
-        std::iota(order.begin(), order.end(), std::size_t{0});
+        std::ranges::iota(order, std::size_t{0});
         std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) {
             return boughs[a].front().radius > boughs[b].front().radius;
         });
@@ -1083,7 +1083,7 @@ const TreeKit& treeKit()
     static const TreeKit kKit = [] {
         TreeKit                  kit;
         std::atomic<std::size_t> next{0};
-        const auto               work = [&]() {
+        const auto               work = [&] {
             for (std::size_t i = next++; i < kTreeSpeciesCount * kTreeVariants; i = next++)
             {
                 kit.models.at(i / kTreeVariants).at(i % kTreeVariants) =

@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -200,9 +199,11 @@ void expectSound(const CpuMesh& mesh)
         const Vertex& b = mesh.vertices.at(mesh.indices.at(k + 1));
         const Vertex& c = mesh.vertices.at(mesh.indices.at(k + 2));
         ASSERT_NEAR(glm::length(Vec3f(a.normal)), 1.0F, 1e-2F);
-        const Vec3f across = glm::cross(Vec3f(b.position) - Vec3f(a.position),
-                                        Vec3f(c.position) - Vec3f(a.position));
-        against += glm::dot(across, Vec3f(a.normal) + Vec3f(b.normal) + Vec3f(c.normal)) < 0.0F;
+        // In doubles: a triangle with no area faces neither way, however the processor rounds.
+        const Vec3d across = glm::cross(Vec3d(b.position) - Vec3d(a.position),
+                                        Vec3d(c.position) - Vec3d(a.position));
+        const Vec3d facing = Vec3d(a.normal) + Vec3d(b.normal) + Vec3d(c.normal);
+        against += glm::dot(across, facing) < 0.0 ? 1U : 0U;
     }
     EXPECT_EQ(against, 0U);
 }

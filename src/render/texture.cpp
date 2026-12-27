@@ -120,7 +120,7 @@ std::vector<std::uint8_t> halved(const std::vector<std::uint8_t>& from, std::uin
                         const std::size_t cy =
                             std::min((y * 2) + ((corner >> 1U) & 1U), height - 1);
                         const std::size_t cz = std::min((z * 2) + (corner >> 2U), depth - 1);
-                        sum += from[((((cz * height) + cy) * width) + cx) * 2 + channel];
+                        sum += from[(((((cz * height) + cy) * width) + cx) * 2) + channel];
                     }
                     to[at++] = static_cast<std::uint8_t>((sum + 4) / 8);
                 }

@@ -31,7 +31,6 @@
 #include "StarshipSimulator/core/camera.h"
 #include "StarshipSimulator/core/gpu_abi/shadow_cascades.h"
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
-#include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/buildings.h"
 #include "StarshipSimulator/core/procgen/clouds.h"
@@ -56,7 +55,6 @@
 #include "StarshipSimulator/render/passes/sky_passes.h"
 #include "StarshipSimulator/render/passes/town_passes.h"
 #include "StarshipSimulator/render/pipeline.h"
-#include "StarshipSimulator/render/texture.h"
 #include "StarshipSimulator/render/upload.h"
 
 namespace StarshipSimulator
@@ -745,7 +743,7 @@ void Renderer::drawHills(SDL_GPUCommandBuffer* commands, const GpuLandscape& lan
     // habitat.light.x: 0 for beams through windows, else light.y says how many there are.
     const Vec4f& kind = habitat.light;
     const bool   two  = static_cast<int>(kind.x > 0.5F ? kind.y : habitat.strips.y) == 2;
-    for (std::size_t i = 0; i < (two ? 2 : 1); ++i)
+    for (std::size_t i = 0; i < (two ? 2U : 1U); ++i)
     {
         const int    beam   = two ? static_cast<int>(i) : casting;
         const double behind = stepsBehind(keptHills_->reach.at(i), beam);

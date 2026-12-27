@@ -16,6 +16,7 @@
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/habitat/land_layout.h"
+#include "StarshipSimulator/core/habitat/tree_species.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/SimplexNoise.h"
 #include "StarshipSimulator/core/procgen/Woodland.h"
@@ -223,7 +224,7 @@ TreeLayer plantTrees(const HabitatGeometry& geometry, const TerrainGrid& grid,
     std::vector<PlantedTile> planted(static_cast<std::size_t>(across) * along);
 
     std::atomic<std::uint32_t> next{0};
-    const auto                 work = [&]() {
+    const auto                 work = [&] {
         for (std::uint32_t i = next++; i < planted.size(); i = next++)
         {
             planted[i] =

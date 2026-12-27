@@ -86,7 +86,7 @@ ViaductImage imageViaducts(const std::vector<TramLine>& lines)
             // As far as the track goes on forward to both sides.
             const double half  = std::min(glm::dot(railFrameAt(line, high).position - origin, x),
                                           glm::dot(origin - railFrameAt(line, low).position, x));
-            const double train = 0.5 * ((line.carsPerTrain - 1) * kCarPitchM + kCarBodyLengthM);
+            const double train = 0.5 * (((line.carsPerTrain - 1) * kCarPitchM) + kCarBodyLengthM);
 
             image.rows.push_back({.line     = l,
                                   .fromM    = bridge.fromM,

@@ -1,6 +1,7 @@
 #include "StarshipSimulator/core/gpu_abi/shadow_cascades.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>

@@ -198,7 +198,8 @@ struct RailwaySpec
     std::vector<PlanStop> route;
     double                trainPassesAtS = -1.0;  // a train is at `showAlongM` this long after the
     double                showAlongM     = 0.0;   // visit starts (negative: whenever it is due)
-    std::optional<double> showAcrossM{};  // which side, for a ring that comes by there twice
+    // Which side, for a ring that comes by there twice. (The braces let a spec leave it out.)
+    std::optional<double> showAcrossM{};  // NOLINT(readability-redundant-member-init)
     int                   carsPerTrain = 1;
     // The sharpest curve it is laid with: corners drawn tighter are eased to this radius. A little
     // mountain line makes do with 45 m, slowly.

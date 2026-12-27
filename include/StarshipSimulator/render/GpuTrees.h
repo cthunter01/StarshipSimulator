@@ -61,7 +61,7 @@ public:
     static constexpr double kAllTreesToM   = 3200.0;  // farther off, fewer stand for all of them
     static constexpr double kModelShadowsM = 320.0;   // farther off, squares cast (true metres)
 
-    GpuTrees(SDL_GPUDevice* device, const TreeLayer& layer);
+    GpuTrees(SDL_GPUDevice* device, TreeLayer layer);
 
     /// Picks out the near trees for a camera (habitat frame) and its camera-relative frustum, and
     /// uploads them; call in a copy pass before the passes that draw them. `linesPerRadian` is the

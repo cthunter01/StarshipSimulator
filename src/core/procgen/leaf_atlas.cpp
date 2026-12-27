@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "StarshipSimulator/core/SplitMix64.h"
@@ -550,7 +551,7 @@ LeafAtlas makeLeafAtlas(std::uint32_t tileSize, unsigned threads)
     constexpr std::size_t           kTiles = kLeafSprayCount * kSprayDrawings;
     std::vector<std::vector<Texel>> tiles(kTiles);
     std::atomic<std::size_t>        next{0};
-    const auto                      work = [&]() {
+    const auto                      work = [&] {
         for (std::size_t i = next++; i < kTiles; i = next++)
         {
             tiles[i] =

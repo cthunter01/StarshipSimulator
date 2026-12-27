@@ -42,12 +42,14 @@ void expectSound(const CpuMesh& mesh)
             corner.at(c) = mesh.vertices.at(mesh.indices.at(k + c));
             ASSERT_NEAR(glm::length(Vec3f(corner.at(c).normal)), 1.0F, 1e-2F);
         }
-        const Vec3f across =
-            glm::cross(Vec3f(corner.at(1).position) - Vec3f(corner.at(0).position),
-                       Vec3f(corner.at(2).position) - Vec3f(corner.at(0).position));
-        const Vec3f facing =
-            Vec3f(corner.at(0).normal) + Vec3f(corner.at(1).normal) + Vec3f(corner.at(2).normal);
-        against += glm::dot(across, facing) < 0.0F ? 1U : 0U;
+        // In doubles, which hold it exactly: a triangle with no area faces neither way, whether or
+        // not the processor multiplies and adds in one step (a Mac's does).
+        const Vec3d across =
+            glm::cross(Vec3d(corner.at(1).position) - Vec3d(corner.at(0).position),
+                       Vec3d(corner.at(2).position) - Vec3d(corner.at(0).position));
+        const Vec3d facing =
+            Vec3d(corner.at(0).normal) + Vec3d(corner.at(1).normal) + Vec3d(corner.at(2).normal);
+        against += glm::dot(across, facing) < 0.0 ? 1U : 0U;
     }
     EXPECT_EQ(against, 0U) << "of " << mesh.indices.size() / 3;
 }

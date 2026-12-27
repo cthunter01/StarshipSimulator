@@ -1,7 +1,6 @@
 #include "StarshipSimulator/core/lens.h"
 
 #include <cmath>
-#include <numbers>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -59,8 +58,8 @@ TEST(Lens, ExposuresLookEvenlyThroughThePixel)
 TEST(Lens, ShiftingTheLensMovesEverythingAlike)
 {
     // The same step in the picture near and far, which turning the camera would not give.
-    Camera plain;
-    Camera shifted;
+    const Camera plain;
+    Camera       shifted;
     shifted.lensShift = Vec2d(0.01, -0.02);
     for (const Vec3d& point : {Vec3d(0.4, 0.2, -1.0), Vec3d(-300.0, 80.0, -500.0)})
     {

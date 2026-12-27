@@ -25,14 +25,23 @@ struct Opening
     double z    = 0.0;
     double half = 0.0;
 };
-inline constexpr std::array<Opening, 6> kCoachWindows{
-    {{-6.75, 0.62}, {-3.0, 0.86}, {-1.0, 0.86}, {1.0, 0.86}, {3.0, 0.86}, {6.75, 0.62}}};
-inline constexpr std::array<Opening, 2> kCoachDoors{{{-5.0, 0.66}, {5.0, 0.66}}};
-inline constexpr std::array<Opening, 5> kDrivingWindows{
-    {{-6.75, 0.62}, {-3.0, 0.86}, {-1.0, 0.86}, {1.0, 0.86}, {4.6, 0.62}}};
-inline constexpr std::array<Opening, 2> kDrivingDoors{{{-5.0, 0.66}, {2.9, 0.66}}};
-inline constexpr double                 kCabFromM  = 5.5;  // the driver's, behind a partition
-inline constexpr double                 kNoseFromM = 6.55;
+inline constexpr std::array<Opening, 6> kCoachWindows{{{.z = -6.75, .half = 0.62},
+                                                       {.z = -3.0, .half = 0.86},
+                                                       {.z = -1.0, .half = 0.86},
+                                                       {.z = 1.0, .half = 0.86},
+                                                       {.z = 3.0, .half = 0.86},
+                                                       {.z = 6.75, .half = 0.62}}};
+inline constexpr std::array<Opening, 2> kCoachDoors{
+    {{.z = -5.0, .half = 0.66}, {.z = 5.0, .half = 0.66}}};
+inline constexpr std::array<Opening, 5> kDrivingWindows{{{.z = -6.75, .half = 0.62},
+                                                         {.z = -3.0, .half = 0.86},
+                                                         {.z = -1.0, .half = 0.86},
+                                                         {.z = 1.0, .half = 0.86},
+                                                         {.z = 4.6, .half = 0.62}}};
+inline constexpr std::array<Opening, 2> kDrivingDoors{
+    {{.z = -5.0, .half = 0.66}, {.z = 2.9, .half = 0.66}}};
+inline constexpr double kCabFromM  = 5.5;  // the driver's, behind a partition
+inline constexpr double kNoseFromM = 6.55;
 
 /// Inside: how far the walls stand from the middle, and where the ends are.
 inline constexpr double kWallM     = 1.22;
@@ -55,15 +64,15 @@ inline constexpr double kSeatDeepM  = 0.56;
 inline constexpr double kSeatAisleM = 0.247;
 /// The middles of its two seats, from the car's.
 inline constexpr std::array<double, 2>  kSeatsAcrossM{0.51, 0.96};
-inline constexpr std::array<SeatRow, 9> kCoachSeats{{{-8.10, 1.0},
-                                                     {-3.98, 1.0},
-                                                     {-2.02, -1.0},
-                                                     {-1.98, 1.0},
-                                                     {-0.02, -1.0},
-                                                     {0.02, 1.0},
-                                                     {1.98, -1.0},
-                                                     {2.02, 1.0},
-                                                     {3.98, -1.0}}};
+inline constexpr std::array<SeatRow, 9> kCoachSeats{{{.back = -8.10, .facing = 1.0},
+                                                     {.back = -3.98, .facing = 1.0},
+                                                     {.back = -2.02, .facing = -1.0},
+                                                     {.back = -1.98, .facing = 1.0},
+                                                     {.back = -0.02, .facing = -1.0},
+                                                     {.back = 0.02, .facing = 1.0},
+                                                     {.back = 1.98, .facing = -1.0},
+                                                     {.back = 2.02, .facing = 1.0},
+                                                     {.back = 3.98, .facing = -1.0}}};
 inline constexpr std::array<double, 2>  kCoachPoles{-4.2, 4.2};
 inline constexpr std::array<double, 2>  kDrivingPoles{-4.2, 2.1};
 

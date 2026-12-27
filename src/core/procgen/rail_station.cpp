@@ -290,7 +290,7 @@ void addHouse(MeshWriter& mesh, const Plot& plot, const std::string& name)
         const double edge  = way < 0.0 ? -kEavesM : kHouseDepthM + kBackEavesM;
         const double ridge = 0.5 * kHouseDepthM;
         const double run   = std::hypot(1.0, kRoofPitch) * std::abs(edge - ridge);
-        const Vec3d  up    = glm::normalize((plot.y) + (plot.z * (way * kRoofPitch)));
+        const Vec3d  up    = glm::normalize(plot.y + (plot.z * (way * kRoofPitch)));
         mesh.quad({plot.at(-kOut, roof(edge, 0.0), edge), plot.at(kOut, roof(edge, 0.0), edge),
                    plot.at(kOut, roof(ridge, 0.0), ridge), plot.at(-kOut, roof(ridge, 0.0), ridge)},
                   up, {Vec2d(-kOut, 0.0), Vec2d(kOut, 0.0), Vec2d(kOut, run), Vec2d(-kOut, run)},
@@ -358,7 +358,7 @@ void addShelter(MeshWriter& mesh, const Plot& plot)
     put(mesh, plot, Vec3d(0.0, 1.15, kDeepM), Vec3d(kHalf, 1.2, 0.04), kBoards);
     for (const double side : {-1.0, 1.0})
     {
-        put(mesh, plot, Vec3d(side * kHalf, 1.15, 0.5 * kDeepM + 0.25),
+        put(mesh, plot, Vec3d(side * kHalf, 1.15, (0.5 * kDeepM) + 0.25),
             Vec3d(0.04, 1.2, (0.5 * kDeepM) - 0.25), kBoards);
         put(mesh, plot, Vec3d(side * kHalf, 1.3, 0.06), Vec3d(0.06, 1.35, 0.06), kTimber);
     }

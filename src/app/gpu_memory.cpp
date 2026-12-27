@@ -1,6 +1,5 @@
 #include "gpu_memory.h"
 
-#include <array>
 #include <cstddef>
 #include <format>
 #include <optional>

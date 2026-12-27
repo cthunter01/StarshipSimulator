@@ -155,7 +155,7 @@ bool small(const HabitatMetrics& metrics)
 }
 
 /// Whether the habitat's air makes weather of its own, and what kind.
-std::string weatherRoom(const AlmanacState& state)
+std::string_view weatherRoom(const AlmanacState& state)
 {
     if (torus(state))
     {
@@ -265,7 +265,7 @@ AlmanacPage theHabitat(const AlmanacState& state)
                           .value = metrics.volumeM3 < 1e9
                                        ? std::format("{:.0f} million m^3", metrics.volumeM3 / 1e6)
                                        : std::format("{:.0f} km^3", metrics.volumeM3 / 1e9),
-                          .note  = weatherRoom(state)});
+                          .note  = std::string(weatherRoom(state))});
     if (state.towns > 0)
     {
         page.facts.push_back({.label = "Settled",

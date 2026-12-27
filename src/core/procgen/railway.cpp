@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
+#include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/math.h"
@@ -1038,10 +1039,10 @@ TramLine planRailway(const HabitatGeometry& geometry, const TerrainGrid& grid, c
     {
         length += glm::distance(route[i], routeAt(route, lap, static_cast<std::ptrdiff_t>(i) + 1));
     }
-    const double                 step      = length / static_cast<double>(n);
-    std::vector<Sounding>        soundings = soundRoute(geometry, grid, band, route, lap);
-    std::vector<PlannedBridge>   bridges   = bridgeWater(soundings, step);
-    std::vector<PlannedPlatform> platforms =
+    const double                       step      = length / static_cast<double>(n);
+    std::vector<Sounding>              soundings = soundRoute(geometry, grid, band, route, lap);
+    std::vector<PlannedBridge>         bridges   = bridgeWater(soundings, step);
+    const std::vector<PlannedPlatform> platforms =
         planPlatforms(spec, railway, band, soundings, bridges, step);
     for (const PlannedPlatform& planned : platforms)
     {
@@ -1696,7 +1697,7 @@ std::optional<SeatView> seatView(const std::vector<TramLine>& lines, const Train
     addTrains(cars, lines[seat.line], seat.line, seconds);
     for (const Tram& car : cars)
     {
-        if (static_cast<int>(car.train) == seat.train && static_cast<int>(car.car) == seat.car)
+        if (std::cmp_equal(car.train, seat.train) && std::cmp_equal(car.car, seat.car))
         {
             return seatIn(car, seat);
         }
@@ -1722,7 +1723,7 @@ const Tram* carOf(std::span<const Tram> trams, const TrainSeat& seat)
     const auto found = std::ranges::find_if(trams, [&](const Tram& car) {
         return car.line == seat.line &&
                (car.kind == CarKind::DRIVING || car.kind == CarKind::COACH) &&
-               static_cast<int>(car.train) == seat.train && static_cast<int>(car.car) == seat.car;
+               std::cmp_equal(car.train, seat.train) && std::cmp_equal(car.car, seat.car);
     });
     return found == trams.end() ? nullptr : &*found;
 }

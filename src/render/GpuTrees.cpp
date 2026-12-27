@@ -11,14 +11,15 @@
 #include <numeric>
 #include <span>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>
 
 #include "StarshipSimulator/core/Frustum.h"
-#include "StarshipSimulator/core/SplitMix64.h"
 #include "StarshipSimulator/core/gpu_abi/uniforms.h"
+#include "StarshipSimulator/core/habitat/tree_species.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/leaf_atlas.h"
 #include "StarshipSimulator/core/procgen/tree_kit.h"
@@ -183,7 +184,7 @@ GpuTexture uploadLeaves(SDL_GPUDevice* device, const LeafAtlas& atlas)
 
 }  // namespace
 
-GpuTrees::GpuTrees(SDL_GPUDevice* device, const TreeLayer& layer) : layer_(layer)
+GpuTrees::GpuTrees(SDL_GPUDevice* device, TreeLayer layer) : layer_(std::move(layer))
 {
     uploadModels(device);
     uploadCanopy(device);

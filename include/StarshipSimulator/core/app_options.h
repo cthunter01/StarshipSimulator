@@ -91,6 +91,6 @@ struct AppOptions
 [[nodiscard]] std::filesystem::path sequencePath(const std::filesystem::path& path, int index,
                                                  int count);
 
-[[nodiscard]] std::string appUsage();
+[[nodiscard]] std::string_view appUsage();
 
 }  // namespace StarshipSimulator

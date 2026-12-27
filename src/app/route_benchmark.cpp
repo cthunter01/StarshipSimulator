@@ -16,9 +16,10 @@
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/land_layout.h"
 #include "StarshipSimulator/core/math.h"
-#include "StarshipSimulator/core/procgen/settlements.h"
 #include "StarshipSimulator/core/procgen/transit.h"
 #include "StarshipSimulator/core/quality_level.h"
+#include "StarshipSimulator/core/scenario/scenario.h"
+#include "StarshipSimulator/render/LightQuality.h"
 #include "gpu_memory.h"
 
 // The benchmark's routes: the same frames on every run, and an honest account of what they took.

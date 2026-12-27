@@ -101,7 +101,7 @@ std::vector<float> above(const std::vector<float>& samples, double hz)
     std::array<double, 4> low{};  // twice over, for each ear
     for (std::size_t i = 0; i < samples.size(); ++i)
     {
-        double left = static_cast<double>(samples[i]);
+        auto left = static_cast<double>(samples[i]);
         for (std::size_t pass = 0; pass < 2; ++pass)
         {
             double& state = low.at((2 * pass) + (i % 2));

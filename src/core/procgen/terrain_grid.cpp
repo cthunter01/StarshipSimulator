@@ -14,7 +14,6 @@
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/MeridianProfile.h"
-#include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/math.h"
 
 namespace StarshipSimulator
@@ -34,7 +33,7 @@ void parallelFor(std::uint32_t count, unsigned threads,
                  const std::function<void(std::uint32_t)>& work)
 {
     std::atomic<std::uint32_t> next{0};
-    const auto                 run = [&]() {
+    const auto                 run = [&] {
         for (std::uint32_t i = next++; i < count; i = next++)
         {
             work(i);

@@ -54,8 +54,9 @@ struct ClimateSpec
                                       // the knob that puts a habitat's spring where you want it
     double cloudWindMS = 0.0;  // how fast the deck blows along the land: 0 for the wind below it,
                                // though it is usually a good deal faster up there
-    std::vector<CloudSiteSpec> clouds{};  // heaps and clearings in chosen places
-    std::optional<ShowerSpec>  shower{};
+    // Heaps and clearings in chosen places. (The braces let a spec leave these out.)
+    std::vector<CloudSiteSpec> clouds{};  // NOLINT(readability-redundant-member-init)
+    std::optional<ShowerSpec>  shower{};  // NOLINT(readability-redundant-member-init)
 };
 
 /// How the plants look through the year.

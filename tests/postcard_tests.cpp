@@ -1,6 +1,7 @@
 #include "StarshipSimulator/core/scenario/postcard.h"
 
 #include <cmath>
+#include <cstddef>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -23,7 +24,7 @@ Postcard sample()
     card.habitatFile  = "presets/kalpana_one.toml";
     card.habitatTitle = "Kalpana \"One\"";
     card.seed         = 4711;
-    card.position     = Vec3d(-250.0 / 3.0, std::sqrt(2.0) * 100.0, 1.0 / 7.0);
+    card.position     = Vec3d(-250.0 / 3.0, std::numbers::sqrt2 * 100.0, 1.0 / 7.0);
     card.orientation  = glm::angleAxis(0.7, glm::normalize(Vec3d(0.2, -0.3, 1.0)));
     card.fovDeg       = 31.417F / 1.1F;
     card.time         = astro::fromCalendar({.year = 2045, .month = 6, .day = 15, .hour = 9});

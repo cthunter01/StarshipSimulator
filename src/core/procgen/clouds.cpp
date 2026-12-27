@@ -34,7 +34,7 @@ void forEachRow(std::uint32_t count, unsigned threads,
                 const std::function<void(std::uint32_t)>& row)
 {
     std::atomic<std::uint32_t> next{0};
-    const auto                 work = [&]() {
+    const auto                 work = [&] {
         for (std::uint32_t y = next++; y < count; y = next++)
         {
             row(y);
@@ -454,7 +454,7 @@ CloudNoise makeCloudNoise(std::uint32_t size, unsigned threads)
                 const float soft   = (0.50F * wisps[0].at(p)) + (0.27F * wisps[1].at(p)) +
                                      (0.15F * wisps[2].at(p)) + (0.08F * wisps[3].at(p));
                 noise.texels[at++] = toByte(static_cast<double>(bulges));
-                noise.texels[at++] = toByte((static_cast<double>(soft) - 0.5) * 1.5 + 0.5);
+                noise.texels[at++] = toByte(((static_cast<double>(soft) - 0.5) * 1.5) + 0.5);
             }
         }
     });

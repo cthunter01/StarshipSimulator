@@ -5,7 +5,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <limits>
 #include <optional>
 #include <utility>
@@ -14,14 +13,15 @@
 #include "StarshipSimulator/core/SplitMix64.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
+#include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/habitat/land_layout.h"
+#include "StarshipSimulator/core/habitat/tree_species.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/colliders.h"
 #include "StarshipSimulator/core/procgen/props.h"
 #include "StarshipSimulator/core/procgen/settlements.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/town_plan.h"
-#include "StarshipSimulator/core/procgen/trees.h"
 
 namespace StarshipSimulator::planning
 {
@@ -221,10 +221,10 @@ public:
         ground_(&ground),
         index_(index),
         random_(&random),
-        check_{.site = site, .plane = town.plane, .valley = town.valley}
+        check_{.site = site, .plane = town.plane, .valley = town.valley},
+        wobble1_(random.uniform(0.0, 2.0 * kPi)),
+        wobble2_(random.uniform(0.0, 2.0 * kPi))
     {
-        wobble1_ = random.uniform(0.0, 2.0 * kPi);
-        wobble2_ = random.uniform(0.0, 2.0 * kPi);
     }
 
     std::optional<HillTown> build()
@@ -698,8 +698,8 @@ private:
         const double u1 = kSquareHalfM + kChurchLongM;
         pads_.push_back(
             {.centre = at(0.5 * (u1 - kSquareHalfM), 0.5 * (kSquareBackM - kSquareDeepM + 3.4)),
-             .half =
-                 Vec2d(0.5 * (u1 + kSquareHalfM) - 2.2, 0.5 * (kSquareBackM + kSquareDeepM - 1.0)),
+             .half   = Vec2d((0.5 * (u1 + kSquareHalfM)) - 2.2,
+                             0.5 * (kSquareBackM + kSquareDeepM - 1.0)),
              .angle  = angle,
              .height = squareZ_});
     }
@@ -1308,8 +1308,8 @@ private:
         const auto   columns = static_cast<std::int64_t>(layout.columns);
         for (std::int64_t r = r0; r <= r1; ++r)
         {
-            const auto   row = static_cast<std::uint32_t>(r);
-            const double z   = static_cast<double>(ground_->profile[row].x);
+            const auto row = static_cast<std::uint32_t>(r);
+            const auto z   = static_cast<double>(ground_->profile[row].x);
             for (std::int64_t c = c0; c <= c1; ++c)
             {
                 const auto column = static_cast<std::uint32_t>(((c % columns) + columns) % columns);
@@ -1732,7 +1732,7 @@ private:
             for (double u = from; u < to; u += 25.0)
             {
                 const double side = n++ % 2 == 0 ? 1.0 : -1.0;
-                if (!(hasSquare_ && street.main && std::abs(u) < kSquareHalfM + 2.0))
+                if (!hasSquare_ || !street.main || std::abs(u) >= kSquareHalfM + 2.0)
                 {
                     lamp(beside(street, u, side * (street.halfWidth - 0.1)));
                 }

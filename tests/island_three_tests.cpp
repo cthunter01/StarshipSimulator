@@ -1,10 +1,10 @@
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <vector>
 
 #include <gtest/gtest.h>
 
-#include "StarshipSimulator/core/app_options.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
@@ -180,7 +180,7 @@ TEST(IslandThree, NothingCanBeDrawnOnLandThatIsNotThere)
 
 TEST(IslandThree, EachValleysRailwayIsARingThatKeepsToIt)
 {
-    TerrainGrid                 grid  = sampleTerrain(geometry(), 16.0);
+    const TerrainGrid           grid  = sampleTerrain(geometry(), 16.0);
     const std::vector<TramLine> lines = planTramLines(geometry(), grid);
     int                         rings = 0;
     for (const TramLine& line : lines)

@@ -116,7 +116,7 @@ DrawStats BuildingPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* 
     bindLighting(commands, pass, landscape, view);
     if (settlements.detailed())
     {
-        SDL_GPUBuffer* facades = settlements.facades();
+        SDL_GPUBuffer* const facades = settlements.facades();  // NOLINT(misc-const-correctness)
         SDL_BindGPUFragmentStorageBuffers(pass, 0, &facades, 1);
     }
     settlements.forEachVisible(
@@ -181,7 +181,7 @@ void TownLightPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass
     {
         return;
     }
-    SDL_GPUBuffer* lights = settlements.lights();
+    SDL_GPUBuffer* const lights = settlements.lights();  // NOLINT(misc-const-correctness)
     SDL_BindGPUGraphicsPipeline(pass, pipeline_.get());
     SDL_BindGPUVertexStorageBuffers(pass, 0, &lights, 1);
     SDL_PushGPUVertexUniformData(commands, 0, view.frame, sizeof(gpu::FrameUniforms));
@@ -280,7 +280,7 @@ DrawStats TransitPass::draw(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* p
         {.texture = transit.stones(), .sampler = transit.stoneSampler()},
     }};
     SDL_BindGPUFragmentSamplers(pass, 5, more.data(), static_cast<Uint32>(more.size()));
-    SDL_GPUBuffer* shades = transit.shades();
+    SDL_GPUBuffer* const shades = transit.shades();  // NOLINT(misc-const-correctness)
     SDL_BindGPUFragmentStorageBuffers(pass, 0, &shades, 1);
     for (const TransitDraw& d : transit.draws())
     {

@@ -30,6 +30,7 @@
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/PlayerController.h"
 #include "StarshipSimulator/core/physics/RotatingFrame.h"
+#include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/core/scenario/scenario.h"
 #include "StarshipSimulator/core/units.h"
 #include "StarshipSimulator/render/GpuDevice.h"
@@ -121,7 +122,7 @@ std::string describeSun(double openingAngleDeg, const HabitatSpec& spec)
 }
 
 /// A few words for what the sky is doing.
-std::string skyName(const Weather& weather)
+std::string_view skyName(const Weather& weather)
 {
     if (weather.rain > 0.5)
     {
@@ -1454,12 +1455,9 @@ HudActions drawHud(const HudModel& model, HudSettings& settings, EditorState& ed
         const ImGuiWindowFlags bare = ImGuiWindowFlags_NoDecoration |
                                       ImGuiWindowFlags_AlwaysAutoResize |
                                       ImGuiWindowFlags_NoSavedSettings;
-        if (ImGui::Begin("##touring", nullptr, bare))
+        if (ImGui::Begin("##touring", nullptr, bare) && ImGui::Button("Stop the tour"))
         {
-            if (ImGui::Button("Stop the tour"))
-            {
-                actions.stopTour = true;
-            }
+            actions.stopTour = true;
         }
         ImGui::End();
         return actions;

@@ -9,7 +9,6 @@
 #include <span>
 #include <stdexcept>
 #include <string_view>
-#include <vector>
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>

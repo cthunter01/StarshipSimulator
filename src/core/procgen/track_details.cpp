@@ -262,9 +262,10 @@ StoneRelief makeStoneRelief(std::uint32_t size)
         double top;     // where the highest point of a stone comes, at most
         double spread;  // and how much lower it may be
     };
-    constexpr std::array<Layer, 3> kLayers{{{0.047, 0.023, 0.034, 0.0, 0.017},
-                                            {0.040, 0.020, 0.030, -0.014, 0.012},
-                                            {0.020, 0.008, 0.013, -0.024, 0.012}}};
+    constexpr std::array<Layer, 3> kLayers{
+        {{.step = 0.047, .least = 0.023, .most = 0.034, .top = 0.0, .spread = 0.017},
+         {.step = 0.040, .least = 0.020, .most = 0.030, .top = -0.014, .spread = 0.012},
+         {.step = 0.020, .least = 0.008, .most = 0.013, .top = -0.024, .spread = 0.012}}};
     for (const Layer& layer : kLayers)
     {
         const int    across = static_cast<int>(std::lround(kStoneTileM / layer.step));
@@ -413,14 +414,14 @@ CpuMesh buildSleeper(bool trueShape)
         double top;   // below the rail's seat
         double half;  // of its top
     };
-    constexpr std::array<Slice, 8> kSlices{{{-0.94, 0.034, 0.082},
-                                            {-0.915, 0.004, 0.092},
-                                            {-0.70, 0.0, 0.100},
-                                            {-0.30, 0.0, 0.100},
-                                            {-0.18, 0.016, 0.084},
-                                            {0.18, 0.016, 0.084},
-                                            {0.30, 0.0, 0.100},
-                                            {0.70, 0.0, 0.100}}};
+    constexpr std::array<Slice, 8> kSlices{{{.x = -0.94, .top = 0.034, .half = 0.082},
+                                            {.x = -0.915, .top = 0.004, .half = 0.092},
+                                            {.x = -0.70, .top = 0.0, .half = 0.100},
+                                            {.x = -0.30, .top = 0.0, .half = 0.100},
+                                            {.x = -0.18, .top = 0.016, .half = 0.084},
+                                            {.x = 0.18, .top = 0.016, .half = 0.084},
+                                            {.x = 0.30, .top = 0.0, .half = 0.100},
+                                            {.x = 0.70, .top = 0.0, .half = 0.100}}};
     std::vector<Slice>             slices(kSlices.begin(), kSlices.end());
     slices.push_back({.x = 0.915, .top = 0.004, .half = 0.092});
     slices.push_back({.x = 0.94, .top = 0.034, .half = 0.082});

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -14,7 +13,6 @@
 #include "StarshipSimulator/core/gpu_abi/viaduct_image.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/habitat_mesher.h"
-#include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/procgen/star_field.h"
 #include "StarshipSimulator/render/GpuBirds.h"
 #include "StarshipSimulator/render/GpuHandle.h"

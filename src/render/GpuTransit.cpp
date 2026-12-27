@@ -23,6 +23,7 @@
 #include "StarshipSimulator/core/procgen/train_mesh.h"
 #include "StarshipSimulator/core/procgen/transit.h"
 #include "StarshipSimulator/core/quality_level.h"
+#include "StarshipSimulator/render/GpuHandle.h"
 #include "StarshipSimulator/render/texture.h"
 #include "StarshipSimulator/render/upload.h"
 

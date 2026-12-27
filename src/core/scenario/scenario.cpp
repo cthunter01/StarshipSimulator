@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -24,6 +25,7 @@
 #include "StarshipSimulator/core/habitat/day_schedule.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/habitat/metrics.h"
+#include "StarshipSimulator/core/habitat/tree_species.h"
 #include "StarshipSimulator/core/habitat/weather.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/utf8_path.h"
@@ -885,7 +887,7 @@ void skyAndStartProblems(const Scenario& scenario, std::vector<std::string>& pro
     }
 }
 
-std::string boolean(bool value)
+std::string_view boolean(bool value)
 {
     return value ? "true" : "false";
 }

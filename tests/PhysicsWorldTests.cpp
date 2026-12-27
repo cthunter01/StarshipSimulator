@@ -14,6 +14,7 @@
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
+#include "StarshipSimulator/core/habitat/tree_species.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/CharacterMover.h"
 #include "StarshipSimulator/core/physics/PlayerController.h"
@@ -209,7 +210,7 @@ TEST(PhysicsWorld, TreeTrunksStopTheCharacter)
 {
     TestWorld world;
     // One 15 m oak, 4 m ahead.
-    auto        trees = std::make_shared<TreeLayer>();
+    const auto  trees = std::make_shared<TreeLayer>();
     const Vec3d root  = floorPoint(0.0, 4.0);
     trees->instances.push_back(
         {.position = Vec3f(0.0F), .packed = packTree(15.0, 0.0, TreeSpecies::BROADLEAF, 0.5)});

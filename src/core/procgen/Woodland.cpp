@@ -209,26 +209,28 @@ std::optional<Woodland::Growth> Woodland::inWoods(const Site& site, SplitMix64& 
     }
     else if (spruces)
     {
-        species =
-            choose(std::array{Share{TreeSpecies::CONIFER, 0.88}, Share{TreeSpecies::PINE, 0.07},
-                              Share{TreeSpecies::BIRCH, 0.05}},
-                   kind);
-        chance = 0.92;
+        species = choose(std::array{Share{.species = TreeSpecies::CONIFER, .weight = 0.88},
+                                    Share{.species = TreeSpecies::PINE, .weight = 0.07},
+                                    Share{.species = TreeSpecies::BIRCH, .weight = 0.05}},
+                         kind);
+        chance  = 0.92;
     }
     else if (birches)
     {
-        species = choose(std::array{Share{TreeSpecies::BIRCH, 0.62}, Share{TreeSpecies::PINE, 0.24},
-                                    Share{TreeSpecies::BROADLEAF, 0.14}},
+        species = choose(std::array{Share{.species = TreeSpecies::BIRCH, .weight = 0.62},
+                                    Share{.species = TreeSpecies::PINE, .weight = 0.24},
+                                    Share{.species = TreeSpecies::BROADLEAF, .weight = 0.14}},
                          kind);
         chance  = 0.66;
     }
     else
     {
-        species =
-            choose(std::array{Share{TreeSpecies::BROADLEAF, 0.80}, Share{TreeSpecies::BIRCH, 0.07},
-                              Share{TreeSpecies::CONIFER, 0.10}, Share{TreeSpecies::PINE, 0.03}},
-                   kind);
-        chance = 0.62;
+        species = choose(std::array{Share{.species = TreeSpecies::BROADLEAF, .weight = 0.80},
+                                    Share{.species = TreeSpecies::BIRCH, .weight = 0.07},
+                                    Share{.species = TreeSpecies::CONIFER, .weight = 0.10},
+                                    Share{.species = TreeSpecies::PINE, .weight = 0.03}},
+                         kind);
+        chance  = 0.62;
     }
     if (pick >= chance * glm::mix(0.45, 1.0, depth) * (1.0 - (0.93 * glade)))
     {
@@ -258,11 +260,11 @@ std::optional<Woodland::Growth> Woodland::byWater(const Site& site, SplitMix64& 
     if (site.shore < kShorePathM)
     {
         // Between the path and the water: willow and alder with their feet in it.
-        growth.species =
-            choose(std::array{Share{TreeSpecies::WILLOW, 0.36}, Share{TreeSpecies::ALDER, 0.30},
-                              Share{TreeSpecies::BUSH, 0.34}},
-                   kind);
-        chance = groups > 0.12 ? 0.50 : 0.012;
+        growth.species = choose(std::array{Share{.species = TreeSpecies::WILLOW, .weight = 0.36},
+                                           Share{.species = TreeSpecies::ALDER, .weight = 0.30},
+                                           Share{.species = TreeSpecies::BUSH, .weight = 0.34}},
+                                kind);
+        chance         = groups > 0.12 ? 0.50 : 0.012;
     }
     else
     {
@@ -274,10 +276,12 @@ std::optional<Woodland::Growth> Woodland::byWater(const Site& site, SplitMix64& 
         }
         else
         {
-            growth.species = choose(
-                std::array{Share{TreeSpecies::BIRCH, 0.32}, Share{TreeSpecies::ALDER, 0.26},
-                           Share{TreeSpecies::BROADLEAF, 0.16}, Share{TreeSpecies::BUSH, 0.26}},
-                kind);
+            growth.species =
+                choose(std::array{Share{.species = TreeSpecies::BIRCH, .weight = 0.32},
+                                  Share{.species = TreeSpecies::ALDER, .weight = 0.26},
+                                  Share{.species = TreeSpecies::BROADLEAF, .weight = 0.16},
+                                  Share{.species = TreeSpecies::BUSH, .weight = 0.26}},
+                       kind);
             chance = groups > 0.02 ? glm::mix(0.34, 0.20, (site.shore - 12.0) / 32.0) : 0.014;
         }
         chance = std::max(chance, 0.5 * glm::smoothstep(0.3, 0.7, site.woods));

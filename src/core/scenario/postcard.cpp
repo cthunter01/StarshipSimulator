@@ -103,7 +103,7 @@ public:
     template <typename Whole>
     void count(std::string_view key, Whole& value)
     {
-        std::int64_t whole = static_cast<std::int64_t>(value);
+        auto whole = static_cast<std::int64_t>(value);
         read(key, whole);
         if (whole < 0)
         {

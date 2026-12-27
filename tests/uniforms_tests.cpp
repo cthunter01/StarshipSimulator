@@ -13,6 +13,7 @@
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/habitat/weather.h"
 #include "StarshipSimulator/core/math.h"
+#include "StarshipSimulator/core/quality_level.h"
 
 namespace
 {

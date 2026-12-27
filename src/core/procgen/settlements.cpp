@@ -18,6 +18,7 @@
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
 #include "StarshipSimulator/core/habitat/land_layout.h"
+#include "StarshipSimulator/core/habitat/tree_species.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/colliders.h"
 #include "StarshipSimulator/core/procgen/hill_town.h"
@@ -1073,7 +1074,7 @@ private:
         for (int i = 0; i < 4; ++i)
         {
             const Vec2d table =
-                at(u1 - 4.0 - (random_->uniform(0.0, 1.0)), wSquare - 7.5 + (5.0 * i));
+                at(u1 - 4.0 - random_->uniform(0.0, 1.0), wSquare - 7.5 + (5.0 * i));
             addProp(PropKind::TABLE, table, 0.0);
             const int chairs = 2 + static_cast<int>(random_->uniform(0.0, 2.0));
             for (int c = 0; c < chairs; ++c)
@@ -1613,8 +1614,8 @@ bool addHillTown(const Site& site, const HillTownSite& where, const KeepClear& k
         town.ground.origin + (Vec2d(town.ground.width, town.ground.height) * town.ground.texelM);
     town.drawnWorld = true;
 
-    TownPlan& plan     = built->plan;
-    town.buildingCount = plan.buildings.size();
+    TownPlan const& plan = built->plan;
+    town.buildingCount   = plan.buildings.size();
     out.places.push_back(std::move(town));
     const auto append = [](auto& to, const auto& from) {
         to.insert(to.end(), from.begin(), from.end());

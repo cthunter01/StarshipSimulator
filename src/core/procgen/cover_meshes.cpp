@@ -626,7 +626,7 @@ void addShade(PlantBuilder& plant, SplitMix64& random, std::uint32_t variant, st
 /// A ball as triangles of even size.
 void makeBall(int divisions, std::vector<Vec3d>& points, std::vector<std::uint32_t>& triangles)
 {
-    const double g = (1.0 + std::sqrt(5.0)) / 2.0;
+    const double g = std::numbers::phi;
     points         = {{-1, g, 0},  {1, g, 0},  {-1, -g, 0}, {1, -g, 0}, {0, -1, g},  {0, 1, g},
                       {0, -1, -g}, {0, 1, -g}, {g, 0, -1},  {g, 0, 1},  {-g, 0, -1}, {-g, 0, 1}};
     triangles      = {0, 11, 5,  0, 5,  1, 0, 1, 7, 0, 7,  10, 0, 10, 11, 1, 5, 9, 5, 11,

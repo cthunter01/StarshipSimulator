@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
+#include "StarshipSimulator/core/habitat/tree_species.h"
 #include "StarshipSimulator/core/log.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/CharacterMover.h"
@@ -402,7 +403,7 @@ public:
                 const auto tileColumn =
                     static_cast<std::uint32_t>(((c % around) + around) % around);
                 const std::uint64_t key = (static_cast<std::uint64_t>(tileRow) << 32U) | tileColumn;
-                auto                found = tiles_.find(key);
+                const auto          found = tiles_.find(key);
                 if (found == tiles_.end())
                 {
                     const double away = std::hypot(beyond(c, column) * columnM,

@@ -324,7 +324,7 @@ std::expected<StarCatalog, std::string> parseHygCatalog(std::string_view csv, do
 {
     std::vector<std::string_view> fields;
     std::size_t                   lineStart = 0;
-    const auto                    nextLine  = [&]() {
+    const auto                    nextLine  = [&] {
         const std::size_t end  = csv.find('\n', lineStart);
         std::string_view  line = csv.substr(
             lineStart, end == std::string_view::npos ? std::string_view::npos : end - lineStart);

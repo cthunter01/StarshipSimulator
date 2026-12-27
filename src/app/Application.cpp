@@ -22,6 +22,7 @@
 #include <optional>
 #include <print>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -38,7 +39,6 @@
 
 #include "SdlInput.h"
 #include "StarshipSimulator/audio/AudioDevice.h"
-#include "StarshipSimulator/core/SplitMix64.h"
 #include "StarshipSimulator/core/almanac.h"
 #include "StarshipSimulator/core/app_options.h"
 #include "StarshipSimulator/core/astro/astro_time.h"
@@ -63,6 +63,7 @@
 #include "StarshipSimulator/core/habitat/metrics.h"
 #include "StarshipSimulator/core/habitat/mirror_optics.h"
 #include "StarshipSimulator/core/habitat/weather.h"
+#include "StarshipSimulator/core/journey.h"
 #include "StarshipSimulator/core/log.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/Passenger.h"
@@ -73,6 +74,7 @@
 #include "StarshipSimulator/core/procgen/buildings.h"
 #include "StarshipSimulator/core/procgen/clouds.h"
 #include "StarshipSimulator/core/procgen/enclosure_mesh.h"
+#include "StarshipSimulator/core/procgen/ground_cover.h"
 #include "StarshipSimulator/core/procgen/habitat_mesher.h"
 #include "StarshipSimulator/core/procgen/hull_mesh.h"
 #include "StarshipSimulator/core/procgen/people.h"
@@ -83,6 +85,7 @@
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/procgen/transit.h"
 #include "StarshipSimulator/core/procgen/trees.h"
+#include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/core/scenario/scenario.h"
 #include "StarshipSimulator/core/tour.h"
 #include "StarshipSimulator/core/utf8_path.h"
@@ -99,9 +102,11 @@
 #include "StarshipSimulator/render/GpuWorld.h"
 #include "StarshipSimulator/render/Renderer.h"
 #include "StarshipSimulator/render/ShaderLibrary.h"
+#include "StarshipSimulator/render/passes/EyePass.h"
 #include "StarshipSimulator/render/passes/MarkerPass.h"
 #include "app_paths.h"
 #include "hud.h"
+#include "photo_mode.h"
 #include "sky_loader.h"
 
 namespace StarshipSimulator

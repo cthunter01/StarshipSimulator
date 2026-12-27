@@ -6,7 +6,6 @@
 #include <optional>
 #include <vector>
 
-#include "StarshipSimulator/core/camera.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/math.h"
 
@@ -277,7 +276,7 @@ double Journey::lengthS() const
 
 JourneyPose Journey::at(double seconds) const
 {
-    const double       last = static_cast<double>(poses_.size() - 1);
+    const auto         last = static_cast<double>(poses_.size() - 1);
     const double       x    = std::clamp(seconds * kPosesPerSecond, 0.0, last);
     const auto         i    = static_cast<std::size_t>(std::min(std::floor(x), last - 1.0));
     const double       f    = x - static_cast<double>(i);

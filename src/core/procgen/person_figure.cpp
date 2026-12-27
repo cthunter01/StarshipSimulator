@@ -6,8 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <span>
-#include <utility>
 #include <vector>
 
 #include "StarshipSimulator/core/SplitMix64.h"
@@ -161,7 +159,7 @@ Footfall footOnGround(double phase, double stride)
 {
     constexpr double kHeelM = -0.06;  // the heel and the ball from the ankle
     constexpr double kBallM = 0.12;
-    const double     flat   = (stride * (0.5 * kDown - phase)) - 0.045;
+    const double     flat   = (stride * ((0.5 * kDown) - phase)) - 0.045;
     double           pitch  = 0.0;
     double           pivot  = 0.0;
     if (phase < 0.10)
@@ -274,7 +272,7 @@ void stand(PersonPose& pose, const Person& person, const PersonLook& look)
     pose.roll         = 0.075 * over;
     pose.side         = -0.105 * over;
     pose.yaw          = -0.10 * fore;
-    pose.twist        = 0.10 * fore + (0.06 * std::sin(turn + 1.0));
+    pose.twist        = (0.10 * fore) + (0.06 * std::sin(turn + 1.0));
     pose.lean         = look.elder ? 0.13 : 0.0;
     pose.headYaw      = 0.38 * std::sin((2.0 * turn) + (static_cast<double>(person.self % 7U)));
     pose.headNod      = 0.05 + (0.05 * std::sin(3.0 * turn)) - (0.5 * pose.lean);
@@ -710,14 +708,14 @@ void addHead(CpuMesh& person, const Fineness& fine)
          .piece   = PersonPiece::CAP,
          .columns = fine.head,
          .finer   = 1});
-    std::vector<Ring> wool{level(1.655, 0.080, 0.090, 0.104, 0.004, 0.8),
-                           level(1.660, 0.088, 0.098, 0.114, 0.004),
-                           level(1.690, 0.088, 0.099, 0.114, 0.002),
-                           level(1.698, 0.083, 0.095, 0.108, 0.002, 0.8),
-                           level(1.725, 0.076, 0.086, 0.100, -0.004),
-                           level(1.755, 0.050, 0.056, 0.070, -0.012),
-                           level(1.772, 0.022, 0.024, 0.030, -0.018),
-                           level(1.775, 0.003, 0.003, 0.003, -0.018)};
+    const std::vector<Ring> wool{level(1.655, 0.080, 0.090, 0.104, 0.004, 0.8),
+                                 level(1.660, 0.088, 0.098, 0.114, 0.004),
+                                 level(1.690, 0.088, 0.099, 0.114, 0.002),
+                                 level(1.698, 0.083, 0.095, 0.108, 0.002, 0.8),
+                                 level(1.725, 0.076, 0.086, 0.100, -0.004),
+                                 level(1.755, 0.050, 0.056, 0.070, -0.012),
+                                 level(1.772, 0.022, 0.024, 0.030, -0.018),
+                                 level(1.775, 0.003, 0.003, 0.003, -0.018)};
     add(person, {.rings = wool, .piece = PersonPiece::BEANIE, .columns = fine.head, .finer = 1});
 }
 
@@ -986,7 +984,7 @@ PersonLook lookOf(const Person& person)
 
     look.stout     = static_cast<float>(std::clamp(
         rng.uniform(-1.0, 0.7) + (look.elder ? 0.3 : 0.0) - (look.young ? 0.6 : 0.0), -1.0, 1.0));
-    look.shoulders = static_cast<float>((look.woman ? 0.885 : 1.0) * rng.uniform(0.96, 1.05) -
+    look.shoulders = static_cast<float>(((look.woman ? 0.885 : 1.0) * rng.uniform(0.96, 1.05)) -
                                         (look.young ? 0.05 : 0.0));
     look.hips      = static_cast<float>((look.woman ? 1.05 : 0.97) * rng.uniform(0.97, 1.05));
 

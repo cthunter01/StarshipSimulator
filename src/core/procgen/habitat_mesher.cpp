@@ -539,7 +539,7 @@ HabitatMeshes buildHabitatMeshes(const HabitatGeometry& geometry, const MeshingS
     const std::vector<Job>   jobs = planJobs(geometry, grid, settings);
     std::vector<MeshChunk>   chunks(jobs.size());
     std::atomic<std::size_t> next{0};
-    const auto               work = [&]() {
+    const auto               work = [&] {
         for (std::size_t i = next++; i < jobs.size(); i = next++)
         {
             const Job& job = jobs[i];

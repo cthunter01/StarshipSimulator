@@ -1,5 +1,6 @@
 #include "StarshipSimulator/core/procgen/town_mesh_writer.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>

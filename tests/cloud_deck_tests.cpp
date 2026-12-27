@@ -37,10 +37,14 @@ struct Place
     int    band = 0;
 };
 
-constexpr Place kHourglass{1800.0, 700.0, 560.0, 260.0};
-constexpr Place kTown{2130.0, 890.0, 170.0, 130.0};
-constexpr Place kShorePath{1500.0, 680.0, 90.0, 50.0};
-constexpr Place kFork{-4483.0, -1250.0, 520.0, 330.0};
+constexpr Place kHourglass{
+    .alongM = 1800.0, .acrossM = 700.0, .halfAlongM = 560.0, .halfAcrossM = 260.0};
+constexpr Place kTown{
+    .alongM = 2130.0, .acrossM = 890.0, .halfAlongM = 170.0, .halfAcrossM = 130.0};
+constexpr Place kShorePath{
+    .alongM = 1500.0, .acrossM = 680.0, .halfAlongM = 90.0, .halfAcrossM = 50.0};
+constexpr Place kFork{
+    .alongM = -4483.0, .acrossM = -1250.0, .halfAlongM = 520.0, .halfAcrossM = 330.0};
 
 class ArrangedSky : public ::testing::Test
 {
@@ -158,9 +162,12 @@ class IslandThreeSky : public ArrangedSky
 protected:
     IslandThreeSky() : ArrangedSky("island_three.toml", 16.25) { }
 
-    static constexpr Place kLake{5276.0, -666.0, 460.0, 420.0, 1};
-    static constexpr Place kHillTown{5122.0, -1114.0, 220.0, 170.0, 1};
-    static constexpr Place kFarLake{5250.0, 350.0, 850.0, 470.0, 0};
+    static constexpr Place kLake{
+        .alongM = 5276.0, .acrossM = -666.0, .halfAlongM = 460.0, .halfAcrossM = 420.0, .band = 1};
+    static constexpr Place kHillTown{
+        .alongM = 5122.0, .acrossM = -1114.0, .halfAlongM = 220.0, .halfAcrossM = 170.0, .band = 1};
+    static constexpr Place kFarLake{
+        .alongM = 5250.0, .acrossM = 350.0, .halfAlongM = 850.0, .halfAcrossM = 470.0, .band = 0};
 };
 
 TEST_F(AfterRainSky, TheSunComesToTheTownAsTheTrainGoesOver)

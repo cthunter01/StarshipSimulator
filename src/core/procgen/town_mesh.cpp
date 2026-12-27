@@ -17,6 +17,7 @@
 #include "StarshipSimulator/core/physics/colliders.h"
 #include "StarshipSimulator/core/procgen/buildings.h"
 #include "StarshipSimulator/core/procgen/facade_record.h"
+#include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/procgen/settlements.h"
 #include "StarshipSimulator/core/procgen/town_mesh_writer.h"
 
@@ -201,8 +202,8 @@ private:
         std::uint32_t flags = f_->surrounds ? facade_flag::kSurrounds : 0U;
         flags |= f_->flowers ? facade_flag::kFlowers : 0U;
         flags |= (b_->seed & 4U) != 0 ? facade_flag::kStoneBase : 0U;
-        double bay  = f_->bayM;
-        int    bays = static_cast<int>(std::floor((width - 0.9) / bay));
+        const double bay  = f_->bayM;
+        int          bays = static_cast<int>(std::floor((width - 0.9) / bay));
         switch (b_->use)
         {
             case BuildingUse::SHOP:
@@ -756,13 +757,13 @@ void writeBoat(Levels& levels, SplitMix64& random)
         double half = 0.0;
         double keel = 0.0;
     };
-    const std::array<Station, 7> hull{{{-2.15, 0.46, 0.10},
-                                       {-1.3, 0.66, 0.02},
-                                       {-0.2, 0.74, 0.0},
-                                       {0.8, 0.66, 0.0},
-                                       {1.6, 0.44, 0.04},
-                                       {2.1, 0.21, 0.14},
-                                       {2.42, 0.015, 0.34}}};
+    const std::array<Station, 7> hull{{{.z = -2.15, .half = 0.46, .keel = 0.10},
+                                       {.z = -1.3, .half = 0.66, .keel = 0.02},
+                                       {.z = -0.2, .half = 0.74, .keel = 0.0},
+                                       {.z = 0.8, .half = 0.66, .keel = 0.0},
+                                       {.z = 1.6, .half = 0.44, .keel = 0.04},
+                                       {.z = 2.1, .half = 0.21, .keel = 0.14},
+                                       {.z = 2.42, .half = 0.015, .keel = 0.34}}};
     const Vec3f                  outside = pick(kBoatPaints, random);
     const auto                   paintIt = paint(outside, Pattern::PLAIN, 8);
     const auto                   inside  = paint(Vec3f(0.17F, 0.095F, 0.045F), Pattern::BOARDS, 6);

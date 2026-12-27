@@ -28,7 +28,7 @@ Journey crossing()
     const JourneyEnd to{.eye      = at(0.90 + kPi + 0.29, kRadius - 2.0, 1120.0),
                         .forward  = Vec3d(0.0),
                         .landmark = at(0.90 + kPi, kRadius, 1250.0)};
-    return Journey(from, to);
+    return {from, to};
 }
 
 double angleBetween(const Quatd& a, const Quatd& b)

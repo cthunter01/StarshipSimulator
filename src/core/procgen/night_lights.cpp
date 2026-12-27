@@ -1,6 +1,5 @@
 #include "StarshipSimulator/core/procgen/night_lights.h"
 
-#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>

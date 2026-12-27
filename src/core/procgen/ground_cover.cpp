@@ -13,6 +13,7 @@
 #include "StarshipSimulator/core/Frustum.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
+#include "StarshipSimulator/core/habitat/MeridianProfile.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/procgen/terrain_grid.h"
 #include "StarshipSimulator/core/quality_level.h"
@@ -315,14 +316,16 @@ double coverStepShare(std::size_t step)
 
 GroundCover::GroundCover(std::shared_ptr<const HabitatGeometry> geometry,
                          std::shared_ptr<const TerrainGrid> terrain, KeepOff keepOff)
-  : geometry_(std::move(geometry)), terrain_(std::move(terrain)), keepOff_(std::move(keepOff))
+  : geometry_(std::move(geometry)),
+    terrain_(std::move(terrain)),
+    keepOff_(std::move(keepOff)),
+    shorePath_(std::ranges::any_of(geometry_->landscape().lakes(),
+                                   [](const Lake& lake) { return lake.drawn.has_value(); }))
 {
     const double circumference = 2.0 * kPi * terrain_->layout.radiusM;
     const double length        = terrain_->layout.profileLength();
     fine_                      = makeTiling(circumference, length, kFineTileM);
     coarse_                    = makeTiling(circumference, length, kCoarseTileM);
-    shorePath_ = std::ranges::any_of(geometry_->landscape().lakes(),
-                                     [](const Lake& lake) { return lake.drawn.has_value(); });
 }
 
 std::uint32_t GroundCover::fullTile(CoverKind kind, QualityLevel level) const
@@ -493,15 +496,15 @@ void GroundCover::selectFrom(bool coarse, const Vec3d& camera, const Frustum& fr
     const double diagonal    = 0.5 * std::hypot(tiles.roundM, tiles.alongM);
     for (std::int64_t j = middleAlong - spanAlong; j <= middleAlong + spanAlong; ++j)
     {
-        if (j < 0 || j >= static_cast<std::int64_t>(tiles.along))
+        if (j < 0 || std::cmp_greater_equal(j, tiles.along))
         {
             continue;
         }
         for (std::int64_t i = middleRound - spanRound; i <= middleRound + spanRound; ++i)
         {
             const auto  wrapped = static_cast<std::uint32_t>(((i % round) + round) % round);
-            const Vec2d gap((static_cast<double>(i) + 0.5) * tiles.roundM - arcM,
-                            (static_cast<double>(j) + 0.5) * tiles.alongM - alongM);
+            const Vec2d gap(((static_cast<double>(i) + 0.5) * tiles.roundM) - arcM,
+                            ((static_cast<double>(j) + 0.5) * tiles.alongM) - alongM);
             if (glm::length(gap) > reach + (2.0 * diagonal))
             {
                 continue;

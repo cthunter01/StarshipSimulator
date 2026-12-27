@@ -10,6 +10,7 @@
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/colliders.h"
 #include "StarshipSimulator/core/procgen/MeshWriter.h"
+#include "StarshipSimulator/core/procgen/mesh.h"
 #include "StarshipSimulator/core/procgen/rail_station.h"
 #include "StarshipSimulator/core/procgen/railway.h"
 #include "StarshipSimulator/core/procgen/track_details.h"
@@ -160,16 +161,17 @@ void addRails(std::vector<Strip>& profile, bool trueShape)
                 double nx;
                 double ny;
             };
-            constexpr std::array<Point, 10> kShape{{{0.0, 0.0, 0.0, 1.0},
-                                                    {0.021, -0.0008, 0.12, 0.99},
-                                                    {0.030, -0.005, 0.70, 0.71},
-                                                    {0.0345, -0.013, 1.0, 0.05},
-                                                    {0.0345, -0.030, 1.0, -0.10},
-                                                    {0.009, -0.043, 0.75, -0.66},
-                                                    {0.0075, -0.085, 1.0, 0.0},
-                                                    {0.0115, -0.124, 0.85, 0.53},
-                                                    {0.054, -0.139, 0.25, 0.97},
-                                                    {0.054, -0.151, 1.0, 0.0}}};
+            constexpr std::array<Point, 10> kShape{
+                {{.x = 0.0, .y = 0.0, .nx = 0.0, .ny = 1.0},
+                 {.x = 0.021, .y = -0.0008, .nx = 0.12, .ny = 0.99},
+                 {.x = 0.030, .y = -0.005, .nx = 0.70, .ny = 0.71},
+                 {.x = 0.0345, .y = -0.013, .nx = 1.0, .ny = 0.05},
+                 {.x = 0.0345, .y = -0.030, .nx = 1.0, .ny = -0.10},
+                 {.x = 0.009, .y = -0.043, .nx = 0.75, .ny = -0.66},
+                 {.x = 0.0075, .y = -0.085, .nx = 1.0, .ny = 0.0},
+                 {.x = 0.0115, .y = -0.124, .nx = 0.85, .ny = 0.53},
+                 {.x = 0.054, .y = -0.139, .nx = 0.25, .ny = 0.97},
+                 {.x = 0.054, .y = -0.151, .nx = 1.0, .ny = 0.0}}};
             for (std::size_t k = 0; k + 1 < kShape.size(); ++k)
             {
                 const Point& a    = kShape.at(k);

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <expected>
+#include <filesystem>
 #include <format>
 #include <optional>
 #include <span>
@@ -187,7 +188,7 @@ std::expected<void, std::string> applyShowOption(AppOptions& options, std::strin
             return std::unexpected(
                 std::format("--quality expects lighter, standard or high, got '{}'", value));
         }
-        options.quality = *level;
+        options.quality = level;
     }
     else if (name == "--route")
     {
@@ -237,7 +238,7 @@ std::expected<void, std::string> applyShowOption(AppOptions& options, std::strin
         }
         if (name == "--capture-scale")
         {
-            options.captureScale = *number;
+            options.captureScale = number;
         }
         else
         {
@@ -467,7 +468,7 @@ std::filesystem::path sequencePath(const std::filesystem::path& path, int index,
     return numbered;
 }
 
-std::string appUsage()
+std::string_view appUsage()
 {
     return R"(Usage: StarshipSimulator [options]
 

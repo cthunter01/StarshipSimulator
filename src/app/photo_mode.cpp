@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -19,6 +18,7 @@
 
 #include "Application.h"
 #include "SdlInput.h"
+#include "StarshipSimulator/core/app_options.h"
 #include "StarshipSimulator/core/astro/astro_time.h"
 #include "StarshipSimulator/core/camera.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
@@ -27,7 +27,6 @@
 #include "StarshipSimulator/core/log.h"
 #include "StarshipSimulator/core/math.h"
 #include "StarshipSimulator/core/physics/PlayerController.h"
-#include "StarshipSimulator/core/procgen/props.h"
 #include "StarshipSimulator/core/scenario/postcard.h"
 #include "StarshipSimulator/core/scenario/scenario.h"
 #include "StarshipSimulator/core/utf8_path.h"
@@ -223,7 +222,7 @@ void Application::leavePhotoMode()
     journeySeconds_   = before.journeySeconds;
     journeyPose_      = before.journeyPose;
     // How one likes to take pictures is kept for the next one; everything else is as it was.
-    hudSettings_                = std::move(before.hud);
+    hudSettings_                = before.hud;
     hudSettings_.captureScale   = now.captureScale;
     hudSettings_.photoExposures = now.photoExposures;
     hudSettings_.photoSpeedMS   = now.photoSpeedMS;
@@ -369,7 +368,7 @@ void Application::applyPhotoInput(const InputFrame& input, const HudActions& act
     else
     {
         hudSettings_.photoMomentS += static_cast<float>(kMomentStepS * input.timeSteps);
-        const double wanted = static_cast<double>(hudSettings_.photoMomentS);
+        const auto wanted = static_cast<double>(hudSettings_.photoMomentS);
         if (wanted != photo_->momentS)
         {
             shiftMoment(wanted - photo_->momentS);

@@ -15,6 +15,7 @@
 #include "StarshipSimulator/core/procgen/ground_cover.h"
 #include "StarshipSimulator/core/quality_level.h"
 #include "StarshipSimulator/render/GpuGroundCover.h"
+#include "StarshipSimulator/render/GpuHandle.h"
 #include "StarshipSimulator/render/GpuLandscape.h"
 #include "StarshipSimulator/render/GpuSettlements.h"
 #include "StarshipSimulator/render/RenderTargets.h"
@@ -206,8 +207,8 @@ DrawStats CoverPass::drawKinds(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass
                                const GpuGroundCover& cover, const HabitatFrame& view,
                                bool withShade) const
 {
-    DrawStats                stats;  // how many triangles there are, only the GPU knows
-    SDL_GPUGraphicsPipeline* bound = nullptr;
+    DrawStats                      stats;  // how many triangles there are, only the GPU knows
+    SDL_GPUGraphicsPipeline const* bound = nullptr;
     for (std::size_t k = 0; k < kCoverKindCount; ++k)
     {
         const auto kind = static_cast<CoverKind>(k);

@@ -81,7 +81,7 @@ CalendarTime toCalendar(SimTime time)
 
 std::expected<SimTime, std::string> parseIsoTime(std::string_view text)
 {
-    const auto fail = [&]() {
+    const auto fail = [&] {
         return std::unexpected(
             std::format("expected a UTC date like 2045-06-21T06:30:00Z, got '{}'", text));
     };

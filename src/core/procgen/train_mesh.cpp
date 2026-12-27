@@ -33,20 +33,20 @@ struct Rib
     double half = 0.0;
     double nose = 0.0;
 };
-constexpr std::array<Rib, 14> kRibs{{{0.78, 1.31, 1.62},
-                                     {0.92, 1.35, 1.70},
-                                     {1.30, 1.35, 1.75},
-                                     {1.72, 1.35, 1.72},
-                                     {2.05, 1.345, 1.60},
-                                     {2.45, 1.325, 1.36},
-                                     {2.78, 1.29, 1.12},
-                                     {3.00, 1.22, 0.93},
-                                     {3.17, 1.10, 0.74},
-                                     {3.31, 0.92, 0.55},
-                                     {3.42, 0.68, 0.36},
-                                     {3.49, 0.44, 0.19},
-                                     {3.525, 0.20, 0.07},
-                                     {3.53, 0.0, 0.0}}};
+constexpr std::array<Rib, 14> kRibs{{{.y = 0.78, .half = 1.31, .nose = 1.62},
+                                     {.y = 0.92, .half = 1.35, .nose = 1.70},
+                                     {.y = 1.30, .half = 1.35, .nose = 1.75},
+                                     {.y = 1.72, .half = 1.35, .nose = 1.72},
+                                     {.y = 2.05, .half = 1.345, .nose = 1.60},
+                                     {.y = 2.45, .half = 1.325, .nose = 1.36},
+                                     {.y = 2.78, .half = 1.29, .nose = 1.12},
+                                     {.y = 3.00, .half = 1.22, .nose = 0.93},
+                                     {.y = 3.17, .half = 1.10, .nose = 0.74},
+                                     {.y = 3.31, .half = 0.92, .nose = 0.55},
+                                     {.y = 3.42, .half = 0.68, .nose = 0.36},
+                                     {.y = 3.49, .half = 0.44, .nose = 0.19},
+                                     {.y = 3.525, .half = 0.20, .nose = 0.07},
+                                     {.y = 3.53, .half = 0.0, .nose = 0.0}}};
 constexpr double              kNoseRound = 2.0 / 2.9;  // how square the nose is, seen from above
 
 const Vec3d kX(1.0, 0.0, 0.0);
@@ -175,14 +175,14 @@ void addWheel(MeshWriter& mesh, const Vec3d& middle, double way, double radius)
         double x;  // outward
     };
     constexpr int                 kSides = 32;
-    constexpr std::array<Ring, 8> kRings{{{1.0, 0.0},
-                                          {0.99, 0.052},
-                                          {0.965, 0.058},
-                                          {0.84, 0.058},
-                                          {0.80, 0.030},
-                                          {0.40, 0.012},
-                                          {0.33, 0.050},
-                                          {0.0, 0.056}}};
+    constexpr std::array<Ring, 8> kRings{{{.r = 1.0, .x = 0.0},
+                                          {.r = 0.99, .x = 0.052},
+                                          {.r = 0.965, .x = 0.058},
+                                          {.r = 0.84, .x = 0.058},
+                                          {.r = 0.80, .x = 0.030},
+                                          {.r = 0.40, .x = 0.012},
+                                          {.r = 0.33, .x = 0.050},
+                                          {.r = 0.0, .x = 0.056}}};
     for (std::size_t k = 0; k + 1 < kRings.size(); ++k)
     {
         const Ring& a     = kRings.at(k);
@@ -565,14 +565,14 @@ void addUnderframe(MeshWriter& mesh, std::span<const Opening> doors, bool drivin
         double out;     // how far from the middle its face is
     };
     // Not the same on both sides, nor on both kinds of car.
-    constexpr std::array<Case, 4> kLeft{{{-3.05, 0.62, 0.34, 1.23},
-                                         {-1.35, 0.90, 0.30, 1.26},
-                                         {1.72, 0.74, 0.36, 1.22},
-                                         {3.10, 0.46, 0.42, 1.18}}};
-    constexpr std::array<Case, 4> kRight{{{-2.75, 0.95, 0.32, 1.26},
-                                          {-0.95, 0.60, 0.38, 1.20},
-                                          {0.55, 0.62, 0.30, 1.25},
-                                          {2.75, 0.85, 0.35, 1.23}}};
+    constexpr std::array<Case, 4> kLeft{{{.z = -3.05, .half = 0.62, .bottom = 0.34, .out = 1.23},
+                                         {.z = -1.35, .half = 0.90, .bottom = 0.30, .out = 1.26},
+                                         {.z = 1.72, .half = 0.74, .bottom = 0.36, .out = 1.22},
+                                         {.z = 3.10, .half = 0.46, .bottom = 0.42, .out = 1.18}}};
+    constexpr std::array<Case, 4> kRight{{{.z = -2.75, .half = 0.95, .bottom = 0.32, .out = 1.26},
+                                          {.z = -0.95, .half = 0.60, .bottom = 0.38, .out = 1.20},
+                                          {.z = 0.55, .half = 0.62, .bottom = 0.30, .out = 1.25},
+                                          {.z = 2.75, .half = 0.85, .bottom = 0.35, .out = 1.23}}};
     for (const double way : {-1.0, 1.0})
     {
         // The solebar, a channel whose web stands back between its lips.
@@ -604,7 +604,7 @@ void addUnderframe(MeshWriter& mesh, std::span<const Opening> doors, bool drivin
                 {
                     put(mesh,
                         Vec3d(way * (each.out + 0.011), middle - half + 0.055,
-                              at + latch * each.half),
+                              at + (latch * each.half)),
                         Vec3d(0.006, 0.016, 0.010), kBogie);
                 }
                 if ((lid > 0.0) == (each.half > 0.7))
@@ -813,12 +813,12 @@ CpuMesh buildTrueBogie()
             double y;
             double deep;
         };
-        constexpr std::array<Knot, 6> kFrame{{{-1.48, 0.685, 0.050},
-                                              {-0.78, 0.700, 0.070},
-                                              {-0.42, 0.555, 0.090},
-                                              {0.42, 0.555, 0.090},
-                                              {0.78, 0.700, 0.070},
-                                              {1.48, 0.685, 0.050}}};
+        constexpr std::array<Knot, 6> kFrame{{{.z = -1.48, .y = 0.685, .deep = 0.050},
+                                              {.z = -0.78, .y = 0.700, .deep = 0.070},
+                                              {.z = -0.42, .y = 0.555, .deep = 0.090},
+                                              {.z = 0.42, .y = 0.555, .deep = 0.090},
+                                              {.z = 0.78, .y = 0.700, .deep = 0.070},
+                                              {.z = 1.48, .y = 0.685, .deep = 0.050}}};
         constexpr double              kThickM = 0.068;
         for (std::size_t k = 0; k + 1 < kFrame.size(); ++k)
         {
