@@ -78,9 +78,9 @@ double beamsTurned(const HabitatUniforms& from, const HabitatUniforms& to)
         const Vec3d  now(to.beams.at(i));
         const double moved = glm::distance(before, now);
         // A point off the ends of the axis has turned the most for whoever is nearest to it.
-        const double ends = std::max(std::abs(to.shape.y), std::abs(to.shape.z));
-        const double off  = std::min(glm::length(before), glm::length(now)) - ends;
-        const bool   lit  = from.beams.at(i).w > 0.0F || to.beams.at(i).w > 0.0F;
+        const auto ends = static_cast<double>(std::max(std::abs(to.shape.y), std::abs(to.shape.z)));
+        const double off = std::min(glm::length(before), glm::length(now)) - ends;
+        const bool   lit = from.beams.at(i).w > 0.0F || to.beams.at(i).w > 0.0F;
         if (lit && moved > 0.0)
         {
             most = std::max(most, !points ? moved : off > 0.0 ? moved / off : kOtherwise);
