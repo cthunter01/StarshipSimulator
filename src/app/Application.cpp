@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <format>
 #include <functional>
@@ -2396,10 +2397,17 @@ void Application::stepJourney(double realSeconds)
     {
         stopJourney();
         player_.setLocomotion(Locomotion::WALK);  // arrived: standing there, free to look about
+        if (!scenario_.journey)
+        {
+            return;
+        }
         const auto to =
             std::ranges::find(scenario_.bookmarks, scenario_.journey->to, &Bookmark::name);
-        status_ = to->caption;
-        say(to->caption);
+        if (to != scenario_.bookmarks.end())
+        {
+            status_ = to->caption;
+            say(to->caption);
+        }
     }
 }
 
@@ -3065,7 +3073,7 @@ PictureTaking* Application::pictureUnderWay()
 /// once: exposures laid over each other must each be the scene, not the brightest it has been.
 void Application::planExposure(FrameOptions& options)
 {
-    options.trails      = hudSettings_.photoMode && hudSettings_.trails && !pictureUnderWay();
+    options.trails = hudSettings_.photoMode && hudSettings_.trails && pictureUnderWay() == nullptr;
     options.trailsReset = hudSettings_.trailsReset;
     if (options.trails && photo_)
     {

@@ -141,10 +141,14 @@ PlantedTile plantTile(const HabitatGeometry& geometry, const TerrainGrid& grid,
             {
                 grow = woodland->growthAt(c, r, random);
             }
-            else if ((grow = growthAt(geometry, grid, stands, c, r, random.uniform())))
+            else
             {
-                const Vec2d range = kHeights.at(static_cast<std::size_t>(grow->species));
-                grow->heightM     = random.uniform(range.x, range.y);
+                grow = growthAt(geometry, grid, stands, c, r, random.uniform());
+                if (grow)
+                {
+                    const Vec2d range = kHeights.at(static_cast<std::size_t>(grow->species));
+                    grow->heightM     = random.uniform(range.x, range.y);
+                }
             }
             if (!grow)
             {

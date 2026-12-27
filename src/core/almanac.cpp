@@ -4,6 +4,7 @@
 #include <cmath>
 #include <format>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "StarshipSimulator/core/astro/ephemeris.h"

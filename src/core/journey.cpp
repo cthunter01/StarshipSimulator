@@ -184,11 +184,11 @@ std::vector<JourneyPose> smoothed(const std::vector<JourneyPose>& poses)
         Quatd        turn(0.0, 0.0, 0.0, 0.0);
         double       fov = 0.0;
         double       sum = 0.0;
-        for (int k = -reach; k <= reach; ++k)
+        for (std::size_t k = 0; k < weights.size(); ++k)
         {
-            const int          at   = std::clamp(i + k, 0, count - 1);
+            const int          at   = std::clamp(i + static_cast<int>(k) - reach, 0, count - 1);
             const JourneyPose& near = poses[static_cast<std::size_t>(at)];
-            const double       w    = weights[static_cast<std::size_t>(k + reach)];
+            const double       w    = weights[k];
             const double       sign = glm::dot(near.orientation, here) < 0.0 ? -1.0 : 1.0;
             eye += near.eye * w;
             turn = turn + (near.orientation * (w * sign));

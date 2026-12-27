@@ -204,7 +204,7 @@ TEST(People, WalkWithoutSlidingAndTurnRoundWithoutJumping)
                 continue;
             }
             const double moved = glm::distance(now[i].position, before[i].position);
-            ASSERT_LT(moved, 1.02 * now[i].speedMS * kStepS + 1e-6) << "somebody jumped";
+            ASSERT_LT(moved, (1.02 * now[i].speedMS * kStepS) + 1e-6) << "somebody jumped";
             if (glm::dot(now[i].forward, before[i].forward) < 1.0 - 1e-9)
             {
                 continue;  // turning round
@@ -245,7 +245,7 @@ TEST(People, DoNotJumpWhenTheClockStartsAgain)
     {
         ASSERT_EQ(before[i].self, after[i].self);
         const double moved = glm::distance(before[i].position, after[i].position);
-        EXPECT_LT(moved, 1.02 * after[i].speedMS * kStepS + 1e-6);
+        EXPECT_LT(moved, (1.02 * after[i].speedMS * kStepS) + 1e-6);
         const double turned = std::abs(std::remainder(after[i].gait - before[i].gait, 1.0));
         EXPECT_LT(turned, 0.03);
     }

@@ -615,7 +615,8 @@ private:
         if (street.main)
         {
             // Dead level along the square and the church.
-            const double flat = street.z[static_cast<std::size_t>(middle_ + 2)];
+            const int    beyond = middle_ + 2;
+            const double flat   = street.z[static_cast<std::size_t>(beyond)];
             for (int i = 0; i < steps_; ++i)
             {
                 const double u = std::abs(uAt(i) - (0.5 * kChurchLongM));

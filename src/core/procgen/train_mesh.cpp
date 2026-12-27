@@ -619,6 +619,18 @@ void addEquipment(MeshWriter& mesh, const Case& box, double way)
     }
 }
 
+/// A reservoir of compressed air, lying along the car in two straps.
+void addReservoir(MeshWriter& mesh, const Vec3d& middle)
+{
+    const auto ahead = [&middle](double by) { return Vec3d(middle.x, middle.y, middle.z + by); };
+    addRod(mesh, ahead(-0.34), ahead(0.34), 0.13, 14, kBogie);
+    for (const double end : {-0.2, 0.2})
+    {
+        addRod(mesh, Vec3d(middle.x, middle.y, middle.z + end - 0.012),
+               Vec3d(middle.x, middle.y, middle.z + end + 0.012), 0.137, 14, kCarUnder);
+    }
+}
+
 /// What hangs under a car between its bogies: the solebar, cases of equipment with their brackets,
 /// air reservoirs, pipes and cables along it all, and a step at each door.
 void addUnderframe(MeshWriter& mesh, std::span<const Opening> doors, bool driving)
@@ -651,16 +663,8 @@ void addUnderframe(MeshWriter& mesh, std::span<const Opening> doors, bool drivin
         }
         // Two reservoirs in their straps, where the cases leave room.
         const double tank = (way > 0.0) == driving ? 0.28 : 1.52;
-        for (const double x : {1.05, 0.72})
-        {
-            addRod(mesh, Vec3d(way * x, 0.45, tank - 0.34), Vec3d(way * x, 0.45, tank + 0.34), 0.13,
-                   14, kBogie);
-            for (const double end : {-0.2, 0.2})
-            {
-                addRod(mesh, Vec3d(way * x, 0.45, tank + end - 0.012),
-                       Vec3d(way * x, 0.45, tank + end + 0.012), 0.137, 14, kCarUnder);
-            }
-        }
+        addReservoir(mesh, Vec3d(way * 1.05, 0.45, tank));
+        addReservoir(mesh, Vec3d(way * 0.72, 0.45, tank));
         // Pipes and conduits run the length of it, clipped up.
         for (const auto& [x, y, r] :
              {std::array<double, 3>{1.12, 0.585, 0.014}, std::array<double, 3>{1.06, 0.590, 0.020},

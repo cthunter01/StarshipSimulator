@@ -1,5 +1,6 @@
 #include "StarshipSimulator/core/lens.h"
 
+#include <array>
 #include <cmath>
 #include <vector>
 

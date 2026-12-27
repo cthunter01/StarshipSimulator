@@ -486,21 +486,22 @@ public:
     }
 
     /// A pier's shaft, its foot in the ground, leaning in a little all the way up.
-    void pier(double alongM, double halfAlong, double halfAcross, double top, double foot)
+    void pier(double alongM, double halfLengthM, double halfAcross, double top, double foot)
     {
         const RailFrame frame = railFrameAt(*way_->line, alongM);
         const double    lean  = kPierTaper * (top - foot);
         const auto      at    = [&](double a, double x, bool low) {
             const double more = low ? lean : 0.0;
             return frame.at(x * (halfAcross + more), low ? foot : top) +
-                   (frame.ahead * (a * (halfAlong + more)));
+                   (frame.ahead * (a * (halfLengthM + more)));
         };
         for (const double way : {-1.0, 1.0})
         {
             face({at(-1.0, way, true), at(1.0, way, true), at(1.0, way, false),
                   at(-1.0, way, false)},
                  frame.side * way,
-                 {alongM - halfAlong, alongM + halfAlong, alongM + halfAlong, alongM - halfAlong});
+                 {alongM - halfLengthM, alongM + halfLengthM, alongM + halfLengthM,
+                  alongM - halfLengthM});
             face({at(way, -1.0, true), at(way, 1.0, true), at(way, 1.0, false),
                   at(way, -1.0, false)},
                  frame.ahead * way, {-halfAcross, halfAcross, halfAcross, -halfAcross});
@@ -508,10 +509,10 @@ public:
     }
 
     /// The pointed noses that part the water at either side of a pier's foot.
-    void cutwaters(double alongM, double halfAlong, double halfAcross, double top, double foot)
+    void cutwaters(double alongM, double halfLengthM, double halfAcross, double top, double foot)
     {
         const RailFrame frame = railFrameAt(*way_->line, alongM);
-        const double    half  = halfAlong + 0.08;
+        const double    half  = halfLengthM + 0.08;
         for (const double way : {-1.0, 1.0})
         {
             const auto at = [&](double a, double out, double y) {
@@ -613,11 +614,11 @@ public:
     }
 
     /// A band of dressed stone round a pier, `half` high to each side of `y`.
-    void band(double alongM, double halfAlong, double halfAcross, double y, double half)
+    void band(double alongM, double halfLengthM, double halfAcross, double y, double half)
     {
         const RailFrame frame = railFrameAt(*way_->line, alongM);
         mesh_->box(frame.at(0.0, y), frame.side * halfAcross, frame.up * half,
-                   frame.ahead * halfAlong, kCoping);
+                   frame.ahead * halfLengthM, kCoping);
     }
 
 private:

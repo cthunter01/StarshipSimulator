@@ -215,8 +215,8 @@ Vec2d routeAt(const std::vector<Vec2d>& route, const Vec2d& lap, std::ptrdiff_t 
 {
     const auto        n     = static_cast<std::ptrdiff_t>(route.size());
     const std::size_t index = wrapped(i, route.size());
-    const auto        turns = static_cast<double>((i - static_cast<std::ptrdiff_t>(index)) / n);
-    return route[index] + (lap * turns);
+    const auto        turns = (i - static_cast<std::ptrdiff_t>(index)) / n;  // whole ones
+    return route[index] + (lap * static_cast<double>(turns));
 }
 
 /// How sharply the route turns at a point (1 / radius, positive to the left as seen from above),
@@ -546,8 +546,7 @@ std::vector<double> leashes(const std::vector<Vec2d>& route, const std::vector<S
                             const LandBand& band, const std::vector<PlanStop>& drawn,
                             const Stations& stations)
 {
-    constexpr double    step = kStepM;
-    const std::size_t   n    = route.size();
+    const std::size_t   n = route.size();
     std::vector<double> leash(stations.count, 0.0);
     for (std::size_t j = 0; j < stations.count; ++j)
     {
@@ -560,9 +559,9 @@ std::vector<double> leashes(const std::vector<Vec2d>& route, const std::vector<S
         leash[j] = std::min(stations.mostM, 0.30 * away);
     }
     for (const Stretch& water :
-         stretchesOf(soundings, step, 26.0, [](const Sounding& s) { return s.wet; }))
+         stretchesOf(soundings, kStepM, 26.0, [](const Sounding& s) { return s.wet; }))
     {
-        if (water.lengthM(step) <= kViaductFromM)
+        if (water.lengthM(kStepM) <= kViaductFromM)
         {
             continue;
         }
@@ -572,9 +571,9 @@ std::vector<double> leashes(const std::vector<Vec2d>& route, const std::vector<S
             const auto   middle = (water.from + water.to) / 2;
             const double off =
                 std::abs(std::remainder(static_cast<double>(at - middle), static_cast<double>(n))) *
-                step;
+                kStepM;
             leash[j] =
-                std::min(leash[j], 0.3 * std::max(0.0, off - (0.5 * water.lengthM(step)) - 30.0));
+                std::min(leash[j], 0.3 * std::max(0.0, off - (0.5 * water.lengthM(kStepM)) - 30.0));
         }
     }
     leash[0] = 0.0;

@@ -7,8 +7,10 @@
 #include <cmath>
 #include <cstddef>
 #include <format>
+#include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include <SDL3/SDL_gpu.h>

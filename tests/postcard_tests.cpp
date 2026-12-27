@@ -1,7 +1,7 @@
 #include "StarshipSimulator/core/scenario/postcard.h"
 
-#include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <string>
 
 #include <gtest/gtest.h>

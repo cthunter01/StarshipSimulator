@@ -291,23 +291,24 @@ StoneRelief reliefOf(const Heap& heap)
 
 TrackReach trackReach(QualityLevel level)
 {
-    constexpr TrackReach kStandard{};
-    const auto           scaled = [&](double by) {
-        return TrackReach{.sleeperShapeM = kStandard.sleeperShapeM * by,
-                          .fasteningsM   = kStandard.fasteningsM * by,
-                          .looseStonesM  = kStandard.looseStonesM * by,
-                          .trueBogiesM   = kStandard.trueBogiesM * by};
+    const auto scaled = [](double by) {
+        TrackReach reach;
+        reach.sleeperShapeM *= by;
+        reach.fasteningsM *= by;
+        reach.looseStonesM *= by;
+        reach.trueBogiesM *= by;
+        return reach;
     };
     switch (level)
     {
         case QualityLevel::LIGHTER:
             return scaled(0.6);
         case QualityLevel::STANDARD:
-            return kStandard;
+            return TrackReach{};
         case QualityLevel::HIGH:
             return scaled(2.0);
     }
-    return kStandard;
+    return TrackReach{};
 }
 
 StoneRelief makeStoneRelief(std::uint32_t size)
