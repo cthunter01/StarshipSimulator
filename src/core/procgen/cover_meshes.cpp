@@ -327,9 +327,9 @@ void addReed(PlantBuilder& plant, SplitMix64& random, bool plume, std::uint32_t 
     const double lean  = random.uniform(0.0, 0.05);
     const double droop = random.uniform(0.03, 0.12);
     const Arc    cane{.angle = sway, .lean = lean, .droop = droop, .length = 0.94};
-    const int    leaves = detail == 0 ? 12 : (detail == 1 ? 8 : 5);
-    plant.stem(cane, 0.0028 * fat, 0.0011 * fat, detail == 0 ? 5 : (detail == 1 ? 3 : 1),
-               detail == 0, cover_material::kStem);
+    const int    leaves = std::array{12, 8, 5}.at(detail);
+    plant.stem(cane, 0.0028 * fat, 0.0011 * fat, std::array{5, 3, 1}.at(detail), detail == 0,
+               cover_material::kStem);
     const double side = random.uniform(0.0, 2.0 * kPi);
     for (int i = 0; i < leaves; ++i)
     {
@@ -349,7 +349,7 @@ void addReed(PlantBuilder& plant, SplitMix64& random, bool plume, std::uint32_t 
             0.0040 * fat, detail == 0 ? 3 : 2, cover_material::kLeaf);
         return;
     }
-    const int plumes = detail == 0 ? 16 : (detail == 1 ? 7 : 3);
+    const int plumes = std::array{16, 7, 3}.at(detail);
     for (int i = 0; i < plumes; ++i)
     {
         const double t      = static_cast<double>(i) / plumes;
@@ -370,7 +370,7 @@ void addReed(PlantBuilder& plant, SplitMix64& random, bool plume, std::uint32_t 
 void addBulrush(PlantBuilder& plant, SplitMix64& random, std::uint32_t detail)
 {
     const double fat    = kFatness.at(detail);
-    const int    leaves = detail == 0 ? 10 : (detail == 1 ? 6 : 4);
+    const int    leaves = std::array{10, 6, 4}.at(detail);
     for (int i = 0; i < leaves; ++i)
     {
         const bool   bowed  = i % 4 == 3;
@@ -413,7 +413,7 @@ void addBulrush(PlantBuilder& plant, SplitMix64& random, std::uint32_t detail)
 void addTussock(PlantBuilder& plant, SplitMix64& random, bool rush, std::uint32_t detail)
 {
     const double fat    = kFatness.at(detail);
-    const int    blades = detail == 0 ? 54 : (detail == 1 ? 26 : 12);
+    const int    blades = std::array{54, 26, 12}.at(detail);
     for (int i = 0; i < blades; ++i)
     {
         const double turn   = random.uniform(0.0, 2.0 * kPi);
@@ -427,7 +427,7 @@ void addTussock(PlantBuilder& plant, SplitMix64& random, bool rush, std::uint32_
                     .lean   = lean,
                     .droop  = droop,
                     .length = length},
-                   width * fat, detail == 0 ? 4 : (detail == 1 ? 2 : 1), cover_material::kLeaf);
+                   width * fat, std::array{4, 2, 1}.at(detail), cover_material::kLeaf);
         if (rush && detail == 0 && i % 5 == 0)
         {
             const Arc arc{.foot   = heading(turn) * out,
@@ -441,18 +441,118 @@ void addTussock(PlantBuilder& plant, SplitMix64& random, bool rush, std::uint32_
     }
 }
 
+/// The head of a grass in seed: spikelets up the last of its stem.
+void addSeeds(PlantBuilder& plant, SplitMix64& random, const Arc& stem, double fat, bool fine)
+{
+    const int count = fine ? 9 : 4;
+    for (int i = 0; i < count; ++i)
+    {
+        const double t = 0.72 + (0.28 * i / count);
+        plant.leaf({.foot   = stem.at(t),
+                    .angle  = random.uniform(0.0, 2.0 * kPi),
+                    .lean   = stem.tilt(t) + random.uniform(0.1, 0.45),
+                    .droop  = random.uniform(0.2, 0.8),
+                    .length = random.uniform(0.05, 0.10)},
+                   0.0065 * fat, fine ? 2 : 1, cover_material::kSeed, ovalWidth);
+    }
+}
+
+/// The head of a cow parsley: an umbel of umbels, each a pinch of tiny flowers.
+void addUmbel(PlantBuilder& plant, SplitMix64& random, const Arc& stem, double fat, bool fine)
+{
+    const int rays    = fine ? 13 : 9;
+    const int flowers = fine ? 7 : 3;
+    for (int i = 0; i < rays; ++i)
+    {
+        const double around = (2.399963 * i) + random.uniform(-0.25, 0.25);
+        const double wide   = std::sqrt((i + 0.4) / 13.0);
+        const Arc    ray{.foot   = stem.at(1.0),
+                         .angle  = around,
+                         .lean   = 0.10 + (0.85 * wide),
+                         .droop  = -0.35,
+                         .length = random.uniform(0.070, 0.088)};
+        plant.stem(ray, 0.0014 * fat, 0.0009 * fat, 1, false, cover_material::kStem);
+        for (int k = 0; k < flowers; ++k)
+        {
+            const double at     = (2.399963 * k) + around;
+            const double spread = 0.0135 * std::sqrt(k / 7.0);
+            plant.petals(
+                ray.at(1.0) + (heading(at) * spread) + (kUp * (0.006 - (22.0 * spread * spread))),
+                kUp, fine ? 4 : 3, fine ? 0.0058 : 0.0115, fine ? 0.0040 : 0.0075, 1.4, at,
+                cover_material::kPetal);
+        }
+    }
+}
+
+/// What a flower's stem carries, turned by `spin` about it.
+void addHead(PlantBuilder& plant, SplitMix64& random, std::uint32_t variant, const Arc& stem,
+             double spin, double fat, bool fine)
+{
+    const Vec3d top   = stem.at(1.0);
+    const Vec3d axis  = stem.tangent(1.0);
+    const int   round = fine ? 6 : 4;
+    switch (variant)
+    {
+        case 0:  // ox-eye daisy
+            plant.petals(top, axis, fine ? 11 : 5, 0.056, fine ? 0.0105 : 0.022, 1.42, spin,
+                         cover_material::kPetal);
+            plant.spindle(top - (axis * 0.004), axis, 0.016, 0.019, round, 2,
+                          cover_material::kHeart);
+            break;
+        case 1:  // buttercup
+            plant.petals(top, axis, 5, 0.034, 0.019, 1.0, spin, cover_material::kPetal);
+            break;
+        case 2:  // field scabious
+            plant.petals(top, axis, fine ? 10 : 5, 0.040, fine ? 0.011 : 0.020, 1.25, spin,
+                         cover_material::kPetal);
+            plant.spindle(top - (axis * 0.004), axis, 0.024, 0.022, round, 2,
+                          cover_material::kPetal);
+            break;
+        case 3:  // red clover
+            plant.spindle(top - (axis * 0.012), axis, 0.052, 0.027, fine ? 7 : 4, fine ? 4 : 2,
+                          cover_material::kPetal);
+            break;
+        case 4:
+            addSeeds(plant, random, stem, fat, fine);
+            break;
+        default:
+            addUmbel(plant, random, stem, fat, fine);
+            break;
+    }
+}
+
+/// How the stems of a flower's variant grow.
+struct Stems
+{
+    int    count  = 3;
+    double thickM = 0.0036;
+};
+Stems stemsOf(std::uint32_t variant)
+{
+    switch (variant)
+    {
+        case 4:  // grass in seed
+            return {.count = 5, .thickM = 0.0024};
+        case 5:  // cow parsley
+            return {.count = 1, .thickM = 0.0058};
+        default:
+            return {};
+    }
+}
+
 /// Meadow flowers and grass in seed: a few stems, their leaves and what they carry.
 void addFlowers(PlantBuilder& plant, SplitMix64& random, std::uint32_t variant,
                 std::uint32_t detail)
 {
-    const bool   fine  = detail == 0;
-    const bool   seeds = variant == 4;
-    const double fat   = detail == 0 ? 1.0 : (seeds ? 1.35 : 2.0);
-    const int    stems = seeds ? 5 : (variant == 5 ? 1 : 3);
-    for (int s = 0; s < stems; ++s)
+    const bool   fine   = detail == 0;
+    const bool   seeds  = variant == 4;
+    const double coarse = seeds ? 1.35 : 2.0;
+    const double fat    = fine ? 1.0 : coarse;
+    const Stems  stems  = stemsOf(variant);
+    for (int s = 0; s < stems.count; ++s)
     {
         const double turn   = random.uniform(0.0, 2.0 * kPi);
-        const double out    = stems == 1 ? 0.0 : random.uniform(0.0, 0.16);
+        const double out    = stems.count == 1 ? 0.0 : random.uniform(0.0, 0.16);
         const double lean   = random.uniform(0.0, 0.16);
         const double droop  = seeds ? random.uniform(0.2, 0.6) : random.uniform(0.0, 0.35);
         const double length = random.uniform(0.70, 1.0);
@@ -461,80 +561,21 @@ void addFlowers(PlantBuilder& plant, SplitMix64& random, std::uint32_t variant,
                          .lean   = lean,
                          .droop  = droop,
                          .length = length};
-        const double thick = (variant == 5 ? 0.0058 : (seeds ? 0.0024 : 0.0036)) * fat;
+        const double thick = stems.thickM * fat;
         plant.stem(arc, thick, thick * 0.6, fine ? 4 : 2, fine, cover_material::kStem);
-        const Vec3d  top  = arc.at(1.0);
-        const Vec3d  axis = arc.tangent(1.0);
-        const double spin = random.uniform(0.0, kPi);
-        if (fine && !seeds)
+        const double spin   = random.uniform(0.0, kPi);
+        const int    leaves = fine && !seeds ? 3 : 0;
+        for (int i = 0; i < leaves; ++i)
         {
-            for (int i = 0; i < 3; ++i)
-            {
-                const double at = random.uniform(0.08, 0.6);
-                plant.leaf({.foot   = arc.at(at),
-                            .angle  = random.uniform(0.0, 2.0 * kPi),
-                            .lean   = random.uniform(0.5, 1.0),
-                            .droop  = random.uniform(0.2, 0.9),
-                            .length = random.uniform(0.12, 0.24)},
-                           0.014, 2, cover_material::kLeaf, ovalWidth);
-            }
+            const double at = random.uniform(0.08, 0.6);
+            plant.leaf({.foot   = arc.at(at),
+                        .angle  = random.uniform(0.0, 2.0 * kPi),
+                        .lean   = random.uniform(0.5, 1.0),
+                        .droop  = random.uniform(0.2, 0.9),
+                        .length = random.uniform(0.12, 0.24)},
+                       0.014, 2, cover_material::kLeaf, ovalWidth);
         }
-        switch (variant)
-        {
-            case 0:  // ox-eye daisy
-                plant.petals(top, axis, fine ? 11 : 5, 0.056, fine ? 0.0105 : 0.022, 1.42, spin,
-                             cover_material::kPetal);
-                plant.spindle(top - (axis * 0.004), axis, 0.016, 0.019, fine ? 6 : 4, 2,
-                              cover_material::kHeart);
-                break;
-            case 1:  // buttercup
-                plant.petals(top, axis, 5, 0.034, 0.019, 1.0, spin, cover_material::kPetal);
-                break;
-            case 2:  // field scabious
-                plant.petals(top, axis, fine ? 10 : 5, 0.040, fine ? 0.011 : 0.020, 1.25, spin,
-                             cover_material::kPetal);
-                plant.spindle(top - (axis * 0.004), axis, 0.024, 0.022, fine ? 6 : 4, 2,
-                              cover_material::kPetal);
-                break;
-            case 3:  // red clover
-                plant.spindle(top - (axis * 0.012), axis, 0.052, 0.027, fine ? 7 : 4, fine ? 4 : 2,
-                              cover_material::kPetal);
-                break;
-            case 4:  // grass in seed
-                for (int i = 0; i < (fine ? 9 : 4); ++i)
-                {
-                    const double t = 0.72 + (0.28 * i / (fine ? 9.0 : 4.0));
-                    plant.leaf({.foot   = arc.at(t),
-                                .angle  = random.uniform(0.0, 2.0 * kPi),
-                                .lean   = arc.tilt(t) + random.uniform(0.1, 0.45),
-                                .droop  = random.uniform(0.2, 0.8),
-                                .length = random.uniform(0.05, 0.10)},
-                               0.0065 * fat, fine ? 2 : 1, cover_material::kSeed, ovalWidth);
-                }
-                break;
-            default:  // cow parsley: an umbel of umbels, each a pinch of tiny flowers
-                for (int i = 0; i < (fine ? 13 : 9); ++i)
-                {
-                    const double around = (2.399963 * i) + random.uniform(-0.25, 0.25);
-                    const double wide   = std::sqrt((i + 0.4) / 13.0);
-                    const Arc    ray{.foot   = arc.at(1.0),
-                                     .angle  = around,
-                                     .lean   = 0.10 + (0.85 * wide),
-                                     .droop  = -0.35,
-                                     .length = random.uniform(0.070, 0.088)};
-                    plant.stem(ray, 0.0014 * fat, 0.0009 * fat, 1, false, cover_material::kStem);
-                    for (int k = 0; k < (fine ? 7 : 3); ++k)
-                    {
-                        const double at     = (2.399963 * k) + around;
-                        const double spread = 0.0135 * std::sqrt(k / 7.0);
-                        plant.petals(ray.at(1.0) + (heading(at) * spread) +
-                                         (kUp * (0.006 - (22.0 * spread * spread))),
-                                     kUp, fine ? 4 : 3, fine ? 0.0058 : 0.0115,
-                                     fine ? 0.0040 : 0.0075, 1.4, at, cover_material::kPetal);
-                    }
-                }
-                break;
-        }
+        addHead(plant, random, variant, arc, spin, fat, fine);
     }
 }
 
@@ -691,6 +732,39 @@ CpuMesh meshOf(const std::vector<Vec3d>& points, const std::vector<std::uint32_t
     return mesh;
 }
 
+/// The triangles of a tube of rings of points, the first of them `first`, and of its broken ends.
+void closeTube(std::vector<std::uint32_t>& triangles, std::uint32_t first, int sides, int rings)
+{
+    for (int i = 0; i < rings; ++i)
+    {
+        for (int k = 0; k < sides; ++k)
+        {
+            const auto a = first + static_cast<std::uint32_t>((i * sides) + k);
+            const auto b = first + static_cast<std::uint32_t>((i * sides) + ((k + 1) % sides));
+            const auto c = a + static_cast<std::uint32_t>(sides);
+            const auto d = b + static_cast<std::uint32_t>(sides);
+            triangles.insert(triangles.end(), {a, c, b, b, c, d});
+        }
+    }
+    // The broken ends.
+    for (const int ring : {0, rings})
+    {
+        const auto start = first + static_cast<std::uint32_t>(ring * sides);
+        for (int k = 1; k + 1 < sides; ++k)
+        {
+            const auto a = start + static_cast<std::uint32_t>(k);
+            if (ring == 0)
+            {
+                triangles.insert(triangles.end(), {start, a, a + 1});
+            }
+            else
+            {
+                triangles.insert(triangles.end(), {start, a + 1, a});
+            }
+        }
+    }
+}
+
 }  // namespace
 
 PlantMesh makePlantMesh(CoverKind kind, std::uint32_t variant, std::uint32_t detail)
@@ -736,7 +810,8 @@ CpuMesh makeStoneMesh(CoverKind kind, std::uint32_t variant, std::uint32_t detai
 {
     const bool gravel  = kind == CoverKind::GRAVEL;
     const bool boulder = kind == CoverKind::BOULDERS;
-    const int  finest  = gravel ? 1 : (boulder ? 4 : 3);
+    const int  large   = boulder ? 4 : 3;
+    const int  finest  = gravel ? 1 : large;
     const int  divide  = std::max(finest - static_cast<int>(std::min(detail, 2U)), gravel ? 0 : 1);
     SplitMix64 random(hashSeed(0x57013 + static_cast<std::uint64_t>(kind), variant));
     const SimplexNoise noise(random.next());
@@ -748,7 +823,8 @@ CpuMesh makeStoneMesh(CoverKind kind, std::uint32_t variant, std::uint32_t detai
         double at = 1.0;
     };
     std::vector<Cut> cuts;
-    const int        count = gravel ? 3 : (boulder ? 11 : 6);
+    const int        broken = boulder ? 11 : 6;
+    const int        count  = gravel ? 3 : broken;
     for (int i = 0; i < count; ++i)
     {
         const double z    = random.uniform(-1.0, 1.0);
@@ -819,34 +895,7 @@ CpuMesh makeDriftwoodMesh(std::uint32_t variant, std::uint32_t detail)
                 points.push_back(centre + (outward * (taper * knotty)));
             }
         }
-        for (int i = 0; i < rings; ++i)
-        {
-            for (int k = 0; k < sides; ++k)
-            {
-                const auto a = first + static_cast<std::uint32_t>((i * sides) + k);
-                const auto b = first + static_cast<std::uint32_t>((i * sides) + ((k + 1) % sides));
-                const auto c = a + static_cast<std::uint32_t>(sides);
-                const auto d = b + static_cast<std::uint32_t>(sides);
-                triangles.insert(triangles.end(), {a, c, b, b, c, d});
-            }
-        }
-        // The broken ends.
-        for (const int ring : {0, rings})
-        {
-            const auto start = first + static_cast<std::uint32_t>(ring * sides);
-            for (int k = 1; k + 1 < sides; ++k)
-            {
-                const auto a = start + static_cast<std::uint32_t>(k);
-                if (ring == 0)
-                {
-                    triangles.insert(triangles.end(), {start, a, a + 1});
-                }
-                else
-                {
-                    triangles.insert(triangles.end(), {start, a + 1, a});
-                }
-            }
-        }
+        closeTube(triangles, first, sides, rings);
     };
     const double thick = random.uniform(0.034, 0.055);
     limb({-0.5, thick * 0.8, 0.0}, {1.0, 0.0, 0.0}, 1.0, thick, thick * 0.35, 0.16,

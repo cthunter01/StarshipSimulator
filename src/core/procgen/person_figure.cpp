@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
+#include <utility>
 #include <vector>
 
 #include "StarshipSimulator/core/SplitMix64.h"
@@ -422,8 +424,9 @@ std::vector<Ring> refined(const std::vector<Ring>& rings, int finer)
     {
         for (int k = 0; k < finer; ++k)
         {
+            const std::size_t before = std::max<std::size_t>(i, 1) - 1;
             more.push_back(k == 0 ? rings[i]
-                                  : blend(rings[i == 0 ? 0 : i - 1], rings[i], rings[i + 1],
+                                  : blend(rings[before], rings[i], rings[i + 1],
                                           rings[std::min(i + 2, last)],
                                           static_cast<double>(k) / finer));
         }
@@ -447,8 +450,11 @@ std::uint32_t partOf(PersonPiece piece, int side, double y)
         case PersonPiece::TROUSERS:
         case PersonPiece::LEG:
         case PersonPiece::SHOE:
-            return y > kPersonKneeM ? (side == 0 ? kThighL : kThighR)
-                                    : (side == 0 ? kShinL : kShinR);
+            if (y > kPersonKneeM)
+            {
+                return side == 0 ? kThighL : kThighR;
+            }
+            return side == 0 ? kShinL : kShinR;
         case PersonPiece::HAIR_SHORT:
         case PersonPiece::HAIR_LONG:
         case PersonPiece::BUN:
@@ -971,12 +977,24 @@ void addThings(CpuMesh& person, const Fineness& fine)
                  .finer   = 1});
 }
 
-}  // namespace
-
-PersonLook lookOf(const Person& person)
+/// What a draw from 0 to 1 comes to: the first of `choices` that it is below, or else the last
+/// thing.
+template <typename T>
+T drawn(double draw, std::initializer_list<std::pair<double, T>> choices, T otherwise)
 {
-    PersonLook look;
-    SplitMix64 rng(hashSeed(person.self, 0xC107E5U));
+    for (const auto& [below, what] : choices)
+    {
+        if (draw < below)
+        {
+            return what;
+        }
+    }
+    return otherwise;
+}
+
+/// Their build: a man or a woman, how old, how stout and how broad.
+void giveBuild(PersonLook& look, SplitMix64& rng)
+{
     look.woman       = rng.uniform() < 0.5;
     const double age = rng.uniform();
     look.young       = age < 0.09;
@@ -987,84 +1005,132 @@ PersonLook lookOf(const Person& person)
     look.shoulders = static_cast<float>(((look.woman ? 0.885 : 1.0) * rng.uniform(0.96, 1.05)) -
                                         (look.young ? 0.05 : 0.0));
     look.hips      = static_cast<float>((look.woman ? 1.05 : 0.97) * rng.uniform(0.97, 1.05));
+}
 
+struct Skirts
+{
+    bool skirt = false;
+    bool dress = false;  // a skirt of one piece with the top
+};
+
+/// What everybody wears: a top, shoes, and trousers or a skirt.
+Skirts clothe(PersonLook& look, const Person& person, SplitMix64& rng)
+{
     look.top             = faded(kTops.at(person.clothes % kPersonClothes), rng);
     look.accent          = faded(pick(kAccents, rng), rng);
     const double legwear = rng.uniform();
     const bool   skirt   = look.woman && legwear < (look.elder ? 0.6 : 0.42);
     const bool   dress   = skirt && legwear < 0.16;
-    look.bottom = dress ? look.top : faded(skirt ? pick(kSkirts, rng) : pick(kTrousers, rng), rng);
+    if (dress)
+    {
+        look.bottom = look.top;
+    }
+    else
+    {
+        look.bottom = faded(skirt ? pick(kSkirts, rng) : pick(kTrousers, rng), rng);
+    }
     look.hem    = static_cast<float>(rng.uniform(look.elder ? 0.94 : 0.80, 1.10));
     look.pieces = bit(PersonPiece::HEAD) | bit(PersonPiece::NECK) | bit(PersonPiece::HAND) |
                   bit(PersonPiece::TOP) | bit(PersonPiece::SLEEVE) | bit(PersonPiece::SHOE);
     look.pieces |= skirt ? bit(PersonPiece::SKIRT) | bit(PersonPiece::LEG)
                          : bit(PersonPiece::SEAT) | bit(PersonPiece::TROUSERS);
+    return {.skirt = skirt, .dress = dress};
+}
 
+/// Their hair, and what is on it.
+void giveHair(PersonLook& look, SplitMix64& rng)
+{
     // Grey with age, and seldom fair.
     const double shade = rng.uniform();
-    look.hair          = static_cast<std::uint8_t>(look.elder     ? (shade < 0.5 ? 4 : 5)
-                                                   : shade < 0.34 ? 0
-                                                   : shade < 0.70 ? 1
-                                                   : shade < 0.86 ? 2
-                                                                  : 3);
-    look.beard         = !look.woman && !look.young && rng.uniform() < 0.30;
-    const double cut   = rng.uniform();
-    const double onIt  = rng.uniform();
-    const bool   hat   = onIt < 0.13;
-    const bool   cap   = !look.woman && onIt > 0.86;
-    const bool   wool  = onIt > 0.60 && onIt < 0.67;
-    if (look.woman && cut < 0.52)
+    look.hair  = look.elder ? drawn<std::uint8_t>(shade, {{0.5, 4}}, 5)
+                            : drawn<std::uint8_t>(shade, {{0.34, 0}, {0.70, 1}, {0.86, 2}}, 3);
+    look.beard = !look.woman && !look.young && rng.uniform() < 0.30;
+    const double cut  = rng.uniform();
+    const double onIt = rng.uniform();
+
+    std::uint32_t worn = 0;
+    if (onIt < 0.13)
     {
-        look.pieces |= bit(PersonPiece::HAIR_LONG);
+        worn = bit(PersonPiece::HAT);
     }
-    else
+    else if (!look.woman && onIt > 0.86)
     {
-        look.pieces |= bit(PersonPiece::HAIR_SHORT);
-        if (look.woman && cut < 0.84 && !wool)
-        {
-            look.pieces |= bit(PersonPiece::BUN);
-        }
+        worn = bit(PersonPiece::CAP);
     }
-    if (hat || cap || wool)
+    else if (onIt > 0.60 && onIt < 0.67)
+    {
+        worn = bit(PersonPiece::BEANIE);
+    }
+    const bool isLong = look.woman && cut < 0.52;
+    const bool bun    = look.woman && !isLong && cut < 0.84 && worn != bit(PersonPiece::BEANIE);
+    look.pieces |= isLong ? bit(PersonPiece::HAIR_LONG) : bit(PersonPiece::HAIR_SHORT);
+    look.pieces |= bun ? bit(PersonPiece::BUN) : 0U;
+    if (worn != 0U)
     {
         // Leather, straw, loden and felt.
         const std::array<Vec3f, 4> plain{kAccents[0], kAccents[1], kAccents[2], kAccents[3]};
         look.accent = faded(pick(plain, rng), rng);
     }
-    look.pieces |= hat    ? bit(PersonPiece::HAT)
-                   : cap  ? bit(PersonPiece::CAP)
-                   : wool ? bit(PersonPiece::BEANIE)
-                          : 0U;
+    look.pieces |= worn;
+}
 
-    // A coat or a jacket over it, or sleeves rolled up.
+/// A coat or a jacket over it, or sleeves rolled up; and perhaps a scarf.
+void giveLayers(PersonLook& look, bool sitting, bool dress, SplitMix64& rng)
+{
     const double over = rng.uniform();
     const bool   coat = !dress && over < 0.17;
     look.open         = !dress && over < 0.44;
     // Somebody sitting has their coat open and its tails behind them.
-    look.pieces |= coat && person.doing != Activity::SITTING ? bit(PersonPiece::COAT) : 0U;
+    look.pieces |= coat && !sitting ? bit(PersonPiece::COAT) : 0U;
     if (!look.open)
     {
-        const double sleeves = rng.uniform();
-        look.sleeves         = sleeves < 0.34   ? Sleeves::ROLLED
-                               : sleeves < 0.46 ? Sleeves::SHORT
-                                                : Sleeves::LONG;
-        const double weave   = rng.uniform();
-        look.pattern         = weave < 0.24                                    ? Pattern::CHECK
-                               : weave < 0.34                                  ? Pattern::STRIPES
-                               : weave < 0.50 && look.sleeves == Sleeves::LONG ? Pattern::KNITTED
-                                                                               : Pattern::PLAIN;
+        look.sleeves =
+            drawn(rng.uniform(), {{0.34, Sleeves::ROLLED}, {0.46, Sleeves::SHORT}}, Sleeves::LONG);
+        // Nothing knitted has short sleeves.
+        const double knitted = look.sleeves == Sleeves::LONG ? 0.50 : 0.0;
+        look.pattern =
+            drawn(rng.uniform(),
+                  {{0.24, Pattern::CHECK}, {0.34, Pattern::STRIPES}, {knitted, Pattern::KNITTED}},
+                  Pattern::PLAIN);
     }
-    look.pieces |=
-        rng.uniform() < 0.12 && look.sleeves == Sleeves::LONG ? bit(PersonPiece::SCARF) : 0U;
+    const bool scarf = rng.uniform() < 0.12 && look.sleeves == Sleeves::LONG;
+    look.pieces |= scarf ? bit(PersonPiece::SCARF) : 0U;
+}
+
+/// How somebody standing or sitting holds themselves.
+Stance stanceOf(const PersonLook& look, bool skirt, double manner)
+{
+    const auto stance = drawn(manner,
+                              {{0.24, Stance::EASY},
+                               {0.42, Stance::POCKETS},
+                               {0.58, Stance::ARMS_CROSSED},
+                               {0.72, Stance::HAND_ON_HIP},
+                               {look.elder ? 0.90 : 0.78, Stance::HANDS_BEHIND}},
+                              Stance::TALKING);
+    return skirt && stance == Stance::POCKETS ? Stance::EASY : stance;
+}
+
+}  // namespace
+
+PersonLook lookOf(const Person& person)
+{
+    const bool sitting = person.doing == Activity::SITTING;
+    PersonLook look;
+    SplitMix64 rng(hashSeed(person.self, 0xC107E5U));
+    giveBuild(look, rng);
+    const Skirts wears = clothe(look, person, rng);
+    giveHair(look, rng);
+    giveLayers(look, sitting, wears.dress, rng);
 
     // What they carry, if they are on their feet.
     const double load = rng.uniform();
-    if (person.doing != Activity::SITTING)
+    if (!sitting)
     {
-        look.pieces |= load < 0.20   ? bit(PersonPiece::RUCKSACK)
-                       : load < 0.34 ? bit(PersonPiece::SATCHEL)
-                       : load < 0.50 ? bit(PersonPiece::BASKET)
-                                     : 0U;
+        look.pieces |= drawn(load,
+                             {{0.20, bit(PersonPiece::RUCKSACK)},
+                              {0.34, bit(PersonPiece::SATCHEL)},
+                              {0.50, bit(PersonPiece::BASKET)}},
+                             0U);
     }
     const double manner = rng.uniform();
     if (person.doing == Activity::WALKING)
@@ -1073,17 +1139,7 @@ PersonLook lookOf(const Person& person)
     }
     else
     {
-        const std::array<double, 5> shares{0.24, 0.42, 0.58, 0.72, look.elder ? 0.90 : 0.78};
-        look.stance = manner < shares[0]   ? Stance::EASY
-                      : manner < shares[1] ? Stance::POCKETS
-                      : manner < shares[2] ? Stance::ARMS_CROSSED
-                      : manner < shares[3] ? Stance::HAND_ON_HIP
-                      : manner < shares[4] ? Stance::HANDS_BEHIND
-                                           : Stance::TALKING;
-        if (skirt && look.stance == Stance::POCKETS)
-        {
-            look.stance = Stance::EASY;
-        }
+        look.stance = stanceOf(look, wears.skirt, manner);
     }
     return look;
 }

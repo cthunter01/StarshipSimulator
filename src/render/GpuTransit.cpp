@@ -366,7 +366,7 @@ void GpuTransit::addSleepers(const Vec3d& camera, const Frustum& frustum, double
          [&](const NearSleeper& one) { return one.inView && one.distance < reach_.fasteningsM; });
     list(draws_, railJoint_, false, reach_.fasteningsM, [&](const NearSleeper& one) {
         return one.inView && one.distance < reach_.fasteningsM &&
-               (one.lies & TrackSpot::JOINT) != 0U;
+               (one.lies & TrackSpot::kJoint) != 0U;
     });
     for (std::uint32_t variant = 0; variant < cribStones_.size(); ++variant)
     {
@@ -375,9 +375,9 @@ void GpuTransit::addSleepers(const Vec3d& camera, const Frustum& frustum, double
                    (one.instance.tint >> 9U) % cribStones_.size() == variant;
         };
         list(draws_, cribStones_[variant], true, reach_.looseStonesM,
-             [&](const NearSleeper& one) { return mine(one, TrackSpot::STONES); });
+             [&](const NearSleeper& one) { return mine(one, TrackSpot::kStones); });
         list(draws_, shoulderStones_[variant], true, reach_.looseStonesM,
-             [&](const NearSleeper& one) { return mine(one, TrackSpot::SHOULDERS); });
+             [&](const NearSleeper& one) { return mine(one, TrackSpot::kShoulders); });
     }
     list(shadowDraws_, farSleeper_, false, 0.0,
          [](const NearSleeper& one) { return one.distance < kSleeperShadeM; });

@@ -196,12 +196,11 @@ void addTramStops(std::vector<TramLine>& lines, const Settlements& settlements);
 /// A sleeper of a drawn railway's track: where one goes, and what lies round it (track_details.h).
 struct TrackSpot
 {
-    enum Lies : std::uint32_t
-    {
-        STONES    = 1,  // between it and the next
-        SHOULDERS = 2,  // and heaped at its ends, down to the ground
-        JOINT     = 4,  // the rails are joined between it and the next
-    };
+    // Bits of `lies`:
+    static constexpr std::uint32_t kStones    = 1;  // stones between it and the next
+    static constexpr std::uint32_t kShoulders = 2;  // and heaped at its ends, down to the ground
+    static constexpr std::uint32_t kJoint     = 4;  // the rails are joined between it and the next
+
     Vec3f position{0.0F};      // the middle of the track at the rail head, from the chunk's origin
     std::uint32_t number = 0;  // along the line
     Vec4f         rotation{0.0F, 0.0F, 0.0F, 1.0F};  // quaternion (x, y, z, w)

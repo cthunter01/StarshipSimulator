@@ -197,7 +197,7 @@ TEST(TrackDetails, ARailwaysSleepersAreEvenlySpacedAllTheWayRound)
         const Laid& here = laid.at(k);
         const Laid& next = laid.at(k + 1);
         ASSERT_NE(here.number, next.number) << "laid twice";
-        joints += (here.lies & TrackSpot::JOINT) != 0 ? 1 : 0;
+        joints += (here.lies & TrackSpot::kJoint) != 0 ? 1 : 0;
         if (next.number == here.number + 1)
         {
             ASSERT_NEAR(glm::distance(here.at, next.at), kSleeperStepM, 0.03) << here.number;

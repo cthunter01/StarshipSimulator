@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "StarshipSimulator/core/SplitMix64.h"
+#include "StarshipSimulator/core/even_steps.h"
 #include "StarshipSimulator/core/habitat/HabitatGeometry.h"
 #include "StarshipSimulator/core/habitat/Landscape.h"
 #include "StarshipSimulator/core/habitat/habitat_spec.h"
@@ -579,8 +580,11 @@ private:
         int start = -1;
         for (int away = 0; away < middle_ - 2 && start < 0; ++away)
         {
-            start = fits(middle_ + away) ? middle_ + away
-                                         : (fits(middle_ - away) ? middle_ - away : -1);
+            const bool onward = fits(middle_ + away);
+            if (onward || fits(middle_ - away))
+            {
+                start = middle_ + (onward ? away : -away);
+            }
         }
         if (start < 0)
         {
@@ -1051,15 +1055,21 @@ private:
         tower.halfSize        = Vec2d(town_.landmark ? 2.9 : 2.5);
         tower.centre          = at(navU - 12.5 - tower.halfSize.x + 0.4, navV - 1.6);
         tower.storeyHeightM   = 3.6;
-        const bool shorter    = random_->uniform() < 0.5;
-        tower.storeys         = town_.landmark ? 7 : (shorter ? 5 : 6);
+        tower.storeys         = random_->uniform() < 0.5 ? 5 : 6;
         tower.roof            = RoofKind::PYRAMID;
         const double pick     = random_->uniform();
-        tower.finish.spire    = town_.landmark || pick < 0.4
-                                    ? SpireKind::NEEDLE
-                                    : (pick < 0.75 ? SpireKind::ONION : SpireKind::TENT);
-        tower.finish.spireM =
-            town_.landmark ? 21.0 : (tower.finish.spire == SpireKind::NEEDLE ? 13.0 : 8.0);
+        tower.finish.spire    = pick < 0.75 ? SpireKind::ONION : SpireKind::TENT;
+        tower.finish.spireM   = 8.0;
+        if (town_.landmark || pick < 0.4)
+        {
+            tower.finish.spire  = SpireKind::NEEDLE;
+            tower.finish.spireM = 13.0;
+        }
+        if (town_.landmark)
+        {
+            tower.storeys       = 7;
+            tower.finish.spireM = 21.0;
+        }
         tower.frontSide = 0;
         add(tower);
         // The town hall across the square, above the main street.
@@ -1117,14 +1127,49 @@ private:
             const double width = dense ? random_->uniform(8.0, 12.5) : random_->uniform(9.0, 13.5);
             const double depth = dense ? random_->uniform(10.0, 13.5) : random_->uniform(9.0, 12.5);
             const bool   close = random_->uniform() < (dense ? 0.55 : 0.08);
-            const double gap =
-                close ? random_->uniform(0.1, 0.5)
-                      : (dense ? random_->uniform(1.6, 5.0) : random_->uniform(4.5, 15.0));
-            const bool garden = random_->uniform() < (dense ? 0.05 : 0.14);
-            const bool tried =
+            const Vec2d  open  = dense ? Vec2d(1.6, 5.0) : Vec2d(4.5, 15.0);
+            const Vec2d  room  = close ? Vec2d(0.1, 0.5) : open;
+            const double gap   = random_->uniform(room.x, room.y);
+            const bool   garden = random_->uniform() < (dense ? 0.05 : 0.14);
+            const bool   tried =
                 deep < 1.06 && !garden && placeHouse(k, side, u, width, depth, dense, deep);
-            u += tried ? width + gap : (garden ? 9.0 : 2.5);
+            const double skipped = garden ? 9.0 : 2.5;
+            u += tried ? width + gap : skipped;
         }
+    }
+
+    /// How many storeys a house has: more in the middle of town, the most along its main street.
+    [[nodiscard]] static int storeysOf(double tall, bool dense, bool mainStreet)
+    {
+        if (!dense)
+        {
+            return tall < 0.24 ? 1 : 2;
+        }
+        if (tall < 0.42)
+        {
+            return 2;
+        }
+        return tall < 0.93 || !mainStreet ? 3 : 4;
+    }
+
+    /// The way in to a house on a terrace above street `k`: steps up through the wall at `door`,
+    /// and a path from their head to the house `setback` behind it.
+    void frontSteps(std::size_t k, double door, double setback, double z, double lift)
+    {
+        const Contour& street = streets_[k];
+        const Vec2d    foot   = beside(street, door, street.halfWidth + 0.15);
+        const Vec2d    head   = beside(street, door, street.halfWidth + kCutM + 0.7);
+        plan_.stairs.push_back({.settlement = index_,
+                                .from       = foot,
+                                .to         = head,
+                                .lowM       = z,
+                                .highM      = z + lift,
+                                .halfWidth  = 0.7});
+        openings_.push_back({.street = k, .side = 1, .u = door, .halfM = 0.7});
+        plan_.paving.push_back({.a         = head,
+                                .b         = beside(street, door, street.halfWidth + setback),
+                                .halfWidth = 0.65,
+                                .style     = 255});
     }
 
     bool placeHouse(std::size_t k, int side, double u, double width, double depth, bool dense,
@@ -1141,17 +1186,15 @@ private:
         const double setFar  = random_->uniform(3.4, 5.4);
         // Above a street on a slope, away from the middle of town, a house stands up on its own
         // terrace, with a front garden behind the street's wall.
-        const bool   raised = side > 0 && !dense && !square && steep > 0.1;
-        const double setback =
-            square ? kSquareBackM - street.halfWidth + 0.25 : (raised ? setFar : setNear);
-        Building b;
+        const bool   raised  = side > 0 && !dense && !square && steep > 0.1;
+        const double inRow   = raised ? setFar : setNear;
+        const double setback = square ? kSquareBackM - street.halfWidth + 0.25 : inRow;
+        Building     b;
         b.centre        = beside(street, mid, side * (street.halfWidth + setback + (0.5 * depth)));
         b.halfSize      = Vec2d(0.5 * width, 0.5 * depth);
         b.angle         = facing(away);
         b.storeyHeightM = random_->uniform(2.65, 2.95);
-        const double tall = random_->uniform();
-        b.storeys         = dense ? (tall < 0.42 ? 2 : (tall < 0.93 || !street.main ? 3 : 4))
-                                  : (tall < 0.24 ? 1 : 2);
+        b.storeys       = storeysOf(random_->uniform(), dense, street.main);
         const bool chalet = random_->uniform() < (dense ? 0.16 : 0.5);
         const int  valley = side > 0 ? 0 : 2;
         b.use             = dense && street.main && random_->uniform() < 0.55 ? BuildingUse::SHOP
@@ -1179,21 +1222,7 @@ private:
         const std::size_t house = add(b);
         if (raised)
         {
-            // Steps up through the wall to the door.
-            const double door = mid + (0.0 * width);
-            const Vec2d  foot = beside(street, door, street.halfWidth + 0.15);
-            const Vec2d  head = beside(street, door, street.halfWidth + kCutM + 0.7);
-            plan_.stairs.push_back({.settlement = index_,
-                                    .from       = foot,
-                                    .to         = head,
-                                    .lowM       = z,
-                                    .highM      = z + lift,
-                                    .halfWidth  = 0.7});
-            openings_.push_back({.street = k, .side = 1, .u = door, .halfM = 0.7});
-            plan_.paving.push_back({.a         = head,
-                                    .b         = beside(street, door, street.halfWidth + setback),
-                                    .halfWidth = 0.65,
-                                    .style     = 255});
+            frontSteps(k, mid, setback, z, lift);
         }
         if (random_->uniform() < (dense ? 0.14 : 0.34))
         {
@@ -1508,38 +1537,55 @@ private:
         }
     }
 
-    void wallStreet(std::size_t k, int side)
+    /// What there is beside a street, at one of the places along it where that is looked at.
+    struct Beside
     {
-        const Contour& street = streets_[k];
-        struct Sounding
-        {
-            double u     = 0.0;
-            double level = 0.0;  // of the ground behind the wall (or below it)
-            bool   wall  = false;
-            bool   house = false;
-        };
-        const double          step = 1.5;
-        std::vector<Sounding> along;
-        // Above the square the wall stands back at the houses, not along the street.
-        const auto square = [&](double u) {
-            return hasSquare_ && street.main && u > -kSquareHalfM - 0.5 && u < kSquareHalfM + 0.5;
-        };
-        const auto edge = [&](double u) {
-            return side > 0 && square(u) ? kSquareBackM : street.halfWidth;
-        };
-        for (double u = uAt(street.first) + 1.0; u < uAt(street.last) - 1.0; u += step)
+        double u     = 0.0;
+        bool   wall  = false;  // it needs one here
+        bool   house = false;
+    };
+    static constexpr double kBesideStepM = 1.5;
+
+    [[nodiscard]] bool alongSquare(const Contour& street, double u) const
+    {
+        return hasSquare_ && street.main && u > -kSquareHalfM - 0.5 && u < kSquareHalfM + 0.5;
+    }
+
+    /// How far from the middle of a street the wall beside it stands. Above the square that is back
+    /// at the houses, not along the street.
+    [[nodiscard]] double wallOut(const Contour& street, int side, double u) const
+    {
+        return side > 0 && alongSquare(street, u) ? kSquareBackM : street.halfWidth;
+    }
+
+    [[nodiscard]] std::vector<Beside> lookBeside(std::size_t k, int side) const
+    {
+        const Contour&      street = streets_[k];
+        std::vector<Beside> along;
+        for (const double u :
+             evenSteps(uAt(street.first) + 1.0, uAt(street.last) - 1.0, kBesideStepM))
         {
             const bool terrace = side < 0 && hasSquare_ && street.main && u > -kSquareHalfM - 0.5 &&
                                  u < kSquareHalfM + kChurchLongM + 0.5;
-            const Vec2d probe  = beside(street, u, side * (edge(u) + 1.1));
-            Sounding    s{.u = u};
-            s.level        = check_.height(beside(street, u, side * (edge(u) + kCutM + 0.7)));
-            const double z = zOn(street, u);
-            s.house        = inBuilding(probe, 0.15);
-            s.wall         = !terrace && !s.house && !opened(k, side, u, 0.15) && !crossed(probe) &&
-                             (side > 0 ? s.level - z > 0.4 : z - s.level > 0.45);
-            along.push_back(s);
+            const double out   = wallOut(street, side, u);
+            const Vec2d  probe = beside(street, u, side * (out + 1.1));
+            // The ground behind the wall (or below it).
+            const double level = check_.height(beside(street, u, side * (out + kCutM + 0.7)));
+            const double z     = zOn(street, u);
+            const bool   steep = side > 0 ? level - z > 0.4 : z - level > 0.45;
+            const bool   house = inBuilding(probe, 0.15);
+            along.push_back({.u     = u,
+                             .wall  = steep && !terrace && !house && !opened(k, side, u, 0.15) &&
+                                      !crossed(probe),
+                             .house = house});
         }
+        return along;
+    }
+
+    void wallStreet(std::size_t k, int side)
+    {
+        const Contour&            street = streets_[k];
+        const std::vector<Beside> along  = lookBeside(k, side);
         for (std::size_t i = 0; i < along.size(); ++i)
         {
             if (!along[i].wall)
@@ -1548,54 +1594,56 @@ private:
             }
             std::size_t j = i;
             while (j + 1 < along.size() && along[j + 1].wall && j - i < 4 &&
-                   square(along[j + 1].u) == square(along[i].u))
+                   alongSquare(street, along[j + 1].u) == alongSquare(street, along[i].u))
             {
                 ++j;
             }
-            // Up against the house at either end, or halfway to the next sounding.
-            const bool   before = i > 0 && along[i - 1].house;
-            const bool   after  = j + 1 < along.size() && along[j + 1].house;
-            const double uA     = along[i].u - (before ? 1.2 : 0.5 * step);
-            const double uB     = along[j].u + (after ? 1.2 : 0.5 * step);
-            const double zA     = zOn(street, uA);
-            const double zB     = zOn(street, uB);
-            const Vec2d  inside = uphill(street, 0.5 * (uA + uB));
-            // The ground it holds up (or stands on), where the next piece will find it too.
-            const double wide  = edge(0.5 * (uA + uB));
-            const auto   level = [&](double u) {
-                return check_.height(beside(street, u, side * (wide + kCutM + 0.7)));
-            };
-            const double levelA = level(uA);
-            const double levelB = level(uB);
-            if (side > 0)
-            {
-                const double off = wide + 0.3;
-                wall(beside(street, uA, off), beside(street, uB, off),
-                     std::max(levelA, zA + 0.2) + 0.12, std::max(levelB, zB + 0.2) + 0.12, zA - 0.8,
-                     zB - 0.8, inside, kFillM, 0.0, TopCover::GRASS);
-            }
-            else
-            {
-                const double off     = -(wide + kCutM + 0.25);
-                const double drop    = std::max(zA - levelA, zB - levelB);
-                const bool   parapet = drop > 1.1;
-                wall(beside(street, uA, off), beside(street, uB, off), zA + 0.02, zB + 0.02,
-                     levelA - 1.2, levelB - 1.2, inside, kFillM + 0.1,
-                     parapet && street.main ? 0.75 : 0.0,
-                     street.main ? TopCover::FLAGSTONES : TopCover::GRASS);
-                if (parapet && !street.main)
-                {
-                    const Vec2d in = inside * 0.25;
-                    plan_.boundaries.push_back({.kind       = BoundaryKind::RAILS,
-                                                .settlement = index_,
-                                                .from       = beside(street, uA, off) + in,
-                                                .to         = beside(street, uB, off) + in,
-                                                .fromHeight = zA,
-                                                .toHeight   = zB,
-                                                .heightM    = 0.95});
-                }
-            }
+            // Up against the house at either end, or halfway to the next place looked at.
+            const bool before = i > 0 && along[i - 1].house;
+            const bool after  = j + 1 < along.size() && along[j + 1].house;
+            wallPiece(street, side, along[i].u - (before ? 1.2 : 0.5 * kBesideStepM),
+                      along[j].u + (after ? 1.2 : 0.5 * kBesideStepM));
             i = j;
+        }
+    }
+
+    /// One straight piece of the wall above a street (`side` +1) or below it (-1).
+    void wallPiece(const Contour& street, int side, double uA, double uB)
+    {
+        const double zA     = zOn(street, uA);
+        const double zB     = zOn(street, uB);
+        const Vec2d  inside = uphill(street, 0.5 * (uA + uB));
+        // The ground it holds up (or stands on), where the next piece will find it too.
+        const double wide  = wallOut(street, side, 0.5 * (uA + uB));
+        const auto   level = [&](double u) {
+            return check_.height(beside(street, u, side * (wide + kCutM + 0.7)));
+        };
+        const double levelA = level(uA);
+        const double levelB = level(uB);
+        if (side > 0)
+        {
+            const double off = wide + 0.3;
+            wall(beside(street, uA, off), beside(street, uB, off),
+                 std::max(levelA, zA + 0.2) + 0.12, std::max(levelB, zB + 0.2) + 0.12, zA - 0.8,
+                 zB - 0.8, inside, kFillM, 0.0, TopCover::GRASS);
+            return;
+        }
+        const double off     = -(wide + kCutM + 0.25);
+        const double drop    = std::max(zA - levelA, zB - levelB);
+        const bool   parapet = drop > 1.1;
+        wall(beside(street, uA, off), beside(street, uB, off), zA + 0.02, zB + 0.02, levelA - 1.2,
+             levelB - 1.2, inside, kFillM + 0.1, parapet && street.main ? 0.75 : 0.0,
+             street.main ? TopCover::FLAGSTONES : TopCover::GRASS);
+        if (parapet && !street.main)
+        {
+            const Vec2d in = inside * 0.25;
+            plan_.boundaries.push_back({.kind       = BoundaryKind::RAILS,
+                                        .settlement = index_,
+                                        .from       = beside(street, uA, off) + in,
+                                        .to         = beside(street, uB, off) + in,
+                                        .fromHeight = zA,
+                                        .toHeight   = zB,
+                                        .heightM    = 0.95});
         }
     }
 
@@ -1729,7 +1777,7 @@ private:
             const double from = std::max(uAt(street.first) + 8.0, -1.12 * town_.halfLengthM);
             const double to   = std::min(uAt(street.last) - 4.0, 1.12 * town_.halfLengthM);
             int          n    = 0;
-            for (double u = from; u < to; u += 25.0)
+            for (const double u : evenSteps(from, to, 25.0))
             {
                 const double side = n++ % 2 == 0 ? 1.0 : -1.0;
                 if (!hasSquare_ || !street.main || std::abs(u) >= kSquareHalfM + 2.0)
@@ -1958,10 +2006,11 @@ private:
         {
             return;
         }
+        const Vec2d  shore = *shore_;
         const Vec2d  side  = rotate90(toWater_);
         const double water = check_.waterLevel();
-        const Vec2d  root  = *shore_ - (toWater_ * 1.8);
-        const Vec2d  end   = *shore_ + (toWater_ * 17.0);
+        const Vec2d  root  = shore - (toWater_ * 1.8);
+        const Vec2d  end   = shore + (toWater_ * 17.0);
         plan_.jetties.push_back({.settlement = index_,
                                  .from       = root,
                                  .to         = end,
@@ -1985,12 +2034,12 @@ private:
             const double swing = random_->uniform(-0.14, 0.14);
             const double drift = random_->uniform(-0.4, 0.4);
             const double which = i % 2 == 0 ? 1.0 : -1.0;
-            afloat(*shore_ + (toWater_ * (5.2 + (2.9 * i) + drift)) + (side * (which * 1.75)),
+            afloat(shore + (toWater_ * (5.2 + (2.9 * i) + drift)) + (side * (which * 1.75)),
                    out + swing);
         }
         for (int i = 0; i < 2; ++i)
         {
-            const Vec2d  p     = *shore_ - (toWater_ * 1.6) - (side * (3.0 + (2.3 * i)));
+            const Vec2d  p     = shore - (toWater_ * 1.6) - (side * (3.0 + (2.3 * i)));
             const double swing = random_->uniform(-0.2, 0.2);
             furniture(FurnitureKind::ROWING_BOAT, p, out + swing);
         }
@@ -1998,7 +2047,7 @@ private:
         Building house;
         house.use                = BuildingUse::BOATHOUSE;
         house.settlement         = index_;
-        house.centre             = *shore_ + (side * 11.0) + (toWater_ * 1.5);
+        house.centre             = shore + (side * 11.0) + (toWater_ * 1.5);
         house.halfSize           = Vec2d(3.1, 5.4);
         house.angle              = facing(-toWater_);
         house.floorHeight        = water + 0.7;
@@ -2027,17 +2076,18 @@ private:
         plan_.buildings.push_back(house);
         if (quay_)
         {
+            const Vec2d  quay  = *quay_;
             const double angle = std::atan2(side.y, side.x);
             plan_.paving.push_back({.box   = true,
-                                    .a     = *quay_ + (toWater_ * 5.2),
+                                    .a     = quay + (toWater_ * 5.2),
                                     .b     = Vec2d(9.0, 3.6),
                                     .angle = angle,
                                     .style = 255});
-            lamp(*quay_ + (toWater_ * 7.4) + (side * 2.0));
-            lamp(*quay_ + (toWater_ * 4.0) - (side * 7.5));
+            lamp(quay + (toWater_ * 7.4) + (side * 2.0));
+            lamp(quay + (toWater_ * 4.0) - (side * 7.5));
             for (const double s : {-5.0, 4.6})
             {
-                furniture(FurnitureKind::BENCH, *quay_ + (toWater_ * 2.6) + (side * s),
+                furniture(FurnitureKind::BENCH, quay + (toWater_ * 2.6) + (side * s),
                           facing(-toWater_));
             }
         }
@@ -2117,6 +2167,35 @@ private:
 
     // ---- The ground map -------------------------------------------------------------------------
 
+    /// The corners of all that the ground map has to hold.
+    [[nodiscard]] std::pair<Vec2d, Vec2d> mapReach() const
+    {
+        Vec2d      low(std::numeric_limits<double>::max());
+        Vec2d      high(std::numeric_limits<double>::lowest());
+        const auto take = [&](const Vec2d& p) {
+            low  = glm::min(low, p);
+            high = glm::max(high, p);
+        };
+        for (const double su : {-1.0, 1.0})
+        {
+            for (const double sv : {-1.0, 1.0})
+            {
+                take(at(su * 1.2 * town_.halfLengthM, sv * 1.2 * town_.halfWidthM));
+                if (town_.landmark)
+                {
+                    take(at(((su * 1.15 * kMeadowLong) - 0.75) * town_.halfLengthM,
+                            ((sv * 1.15 * kMeadowWide) - 1.15) * town_.halfWidthM));
+                }
+            }
+        }
+        for (const Paving& paving : plan_.paving)
+        {
+            take(paving.reachMin());
+            take(paving.reachMax());
+        }
+        return {low - kMapMarginM, high + kMapMarginM};
+    }
+
     [[nodiscard]] GroundMap paintGround()
     {
         for (const Building& b : plan_.buildings)
@@ -2131,40 +2210,10 @@ private:
             }
         }
         GroundMap map;
-        Vec2d     low(std::numeric_limits<double>::max());
-        Vec2d     high(std::numeric_limits<double>::lowest());
-        for (const double su : {-1.0, 1.0})
-        {
-            for (const double sv : {-1.0, 1.0})
-            {
-                const Vec2d p = at(su * 1.2 * town_.halfLengthM, sv * 1.2 * town_.halfWidthM);
-                low           = glm::min(low, p);
-                high          = glm::max(high, p);
-            }
-        }
-        if (town_.landmark)
-        {
-            for (const double su : {-1.0, 1.0})
-            {
-                for (const double sv : {-1.0, 1.0})
-                {
-                    const Vec2d p = at(((su * 1.15 * kMeadowLong) - 0.75) * town_.halfLengthM,
-                                       ((sv * 1.15 * kMeadowWide) - 1.15) * town_.halfWidthM);
-                    low           = glm::min(low, p);
-                    high          = glm::max(high, p);
-                }
-            }
-        }
-        for (const Paving& paving : plan_.paving)
-        {
-            low  = glm::min(low, paving.reachMin());
-            high = glm::max(high, paving.reachMax());
-        }
-        low -= Vec2d(kMapMarginM);
-        high += Vec2d(kMapMarginM);
-        map.origin = glm::floor(low);
-        map.width  = static_cast<std::uint32_t>(std::ceil(high.x - map.origin.x));
-        map.height = static_cast<std::uint32_t>(std::ceil(high.y - map.origin.y));
+        const auto [low, high] = mapReach();
+        map.origin             = glm::floor(low);
+        map.width              = static_cast<std::uint32_t>(std::ceil(high.x - map.origin.x));
+        map.height             = static_cast<std::uint32_t>(std::ceil(high.y - map.origin.y));
         const std::size_t         count = static_cast<std::size_t>(map.width) * map.height;
         std::vector<float>        nearest(count, static_cast<float>(kBuiltReachM));
         std::vector<std::uint8_t> style(count, 0);

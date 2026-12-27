@@ -103,7 +103,7 @@ private:
     {
         TransitInstance instance;
         double          distance = 0.0;
-        std::uint32_t   lies     = 0;  // TrackSpot::Lies
+        std::uint32_t   lies     = 0;  // as TrackSpot::lies
         bool            inView   = false;
     };
 

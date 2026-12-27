@@ -62,7 +62,11 @@ struct PlantMesh
 inline constexpr std::uint32_t        kBladesPerTuft = 10;
 [[nodiscard]] constexpr std::uint32_t bladeSegments(std::uint32_t detail)
 {
-    return detail == 0 ? 4 : (detail == 1 ? 2 : 1);
+    if (detail == 0)
+    {
+        return 4;
+    }
+    return detail == 1 ? 2 : 1;
 }
 [[nodiscard]] std::vector<std::uint32_t> makeTuftIndices(std::uint32_t blades,
                                                          std::uint32_t segments);
