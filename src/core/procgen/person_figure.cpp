@@ -1041,12 +1041,13 @@ Skirts clothe(PersonLook& look, const Person& person, SplitMix64& rng)
 void giveHair(PersonLook& look, SplitMix64& rng)
 {
     // Grey with age, and seldom fair.
-    const double shade = rng.uniform();
-    look.hair  = look.elder ? drawn<std::uint8_t>(shade, {{0.5, 4}}, 5)
-                            : drawn<std::uint8_t>(shade, {{0.34, 0}, {0.70, 1}, {0.86, 2}}, 3);
-    look.beard = !look.woman && !look.young && rng.uniform() < 0.30;
-    const double cut  = rng.uniform();
-    const double onIt = rng.uniform();
+    const double shade  = rng.uniform();
+    const int    colour = look.elder ? drawn(shade, {{0.5, 4}}, 5)
+                                     : drawn(shade, {{0.34, 0}, {0.70, 1}, {0.86, 2}}, 3);
+    look.hair           = static_cast<std::uint8_t>(colour);
+    look.beard          = !look.woman && !look.young && rng.uniform() < 0.30;
+    const double cut    = rng.uniform();
+    const double onIt   = rng.uniform();
 
     std::uint32_t worn = 0;
     if (onIt < 0.13)
