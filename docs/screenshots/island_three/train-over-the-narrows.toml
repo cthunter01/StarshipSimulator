@@ -1,0 +1,46 @@
+# Over the narrows, from the long grass at the water's edge.
+postcard_version = 1
+[habitat]
+file = "presets/island_three.toml"
+title = "Island Three"
+seed = 1975
+generator_version = 9
+[camera]
+position_m = [-3952.986646700241, 597.9409184045896, 5331.0]
+orientation = [0.5459064222022809, 0.41134463064032123, 0.3342806356610489, -0.6488745870071719]
+fov_deg = 52.0
+[moment]
+time = "2045-06-15T17:36:00Z"
+time_us = 1434432960000000
+animation_s = 3.9
+spin_rad = 0.19310563592229
+gust_drift_m = 17.55
+flock_drift_m = 11.7
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.35
+rain = 0.0
+wetness = 0.85
+mist = 0.08
+wind_ms = 3.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.0
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

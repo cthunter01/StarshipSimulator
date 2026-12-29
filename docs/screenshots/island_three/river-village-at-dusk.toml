@@ -1,0 +1,46 @@
+# Lamplight on the river, and the last pink on the clouds.
+postcard_version = 1
+[habitat]
+file = "presets/island_three.toml"
+title = "Island Three"
+seed = 1975
+generator_version = 9
+[camera]
+position_m = [-3998.0979966362593, 67.97421425079358, 7690.0]
+orientation = [0.3013597362333482, 0.6430676966182978, 0.5830963789192909, -0.3945185164661026]
+fov_deg = 54.0
+[moment]
+time = "2045-06-15T20:18:00Z"
+time_us = 1434442680000000
+animation_s = 60.0
+spin_rad = 2.970855937266
+gust_drift_m = 270.0
+flock_drift_m = 180.0
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.42
+rain = 0.0
+wetness = 0.85
+mist = 0.08
+wind_ms = 3.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.0
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

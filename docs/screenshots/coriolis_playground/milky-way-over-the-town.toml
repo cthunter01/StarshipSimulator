@@ -1,0 +1,46 @@
+# Nightfall in autumn: the Milky Way and a small blue Earth behind the town.
+postcard_version = 1
+[habitat]
+file = "presets/coriolis_playground.toml"
+title = "Coriolis Playground"
+seed = 7
+generator_version = 9
+[camera]
+position_m = [-226.42097051973812, -9.061672228278525, -25.0]
+orientation = [-0.4992340348976908, 0.4935584368154001, 0.652155133850722, 0.28611034451808454]
+fov_deg = 57.0
+[moment]
+time = "2045-03-02T20:33:36Z"
+time_us = 1425371616000000
+animation_s = 250.0
+spin_rad = 4.2481313993541985
+gust_drift_m = 375.0
+flock_drift_m = 0.0
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.02
+rain = 0.0
+wetness = 0.0
+mist = 0.0
+wind_ms = 0.0
+season_held = false
+season = 0.0
+[look]
+exposure = 2.2
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

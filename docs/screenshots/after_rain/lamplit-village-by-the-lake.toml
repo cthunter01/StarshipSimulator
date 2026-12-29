@@ -1,0 +1,46 @@
+# Lamps and windows come on as the last light turns the clouds pink.
+postcard_version = 1
+[habitat]
+file = "presets/after_rain.toml"
+title = "After Rain"
+seed = 1977
+generator_version = 9
+[camera]
+position_m = [-1225.6027615100604, -1532.1205046837551, 1740.0]
+orientation = [0.9393476538953991, -0.06530327236981581, -0.051018007656804934, -0.3328041926324448]
+fov_deg = 54.0
+[moment]
+time = "2045-06-15T20:25:12Z"
+time_us = 1434443112000000
+animation_s = 66.0
+spin_rad = 4.6215672341718
+gust_drift_m = 297.0
+flock_drift_m = 198.0
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.42
+rain = 0.0
+wetness = 0.85
+mist = 0.08
+wind_ms = 3.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.2
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

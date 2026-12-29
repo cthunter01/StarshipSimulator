@@ -1,0 +1,46 @@
+# The Milky Way and the Large Magellanic Cloud through the great window at the end of the world.
+postcard_version = 1
+[habitat]
+file = "presets/kalpana_one.toml"
+title = "Kalpana One"
+seed = 11
+generator_version = 9
+[camera]
+position_m = [216.6693270516588, -24.36894462328882, 84.0]
+orientation = [0.7307163185158323, 0.13819004506369179, -0.0900869337319512, 0.6624511436104089]
+fov_deg = 41.0
+[moment]
+time = "2045-06-15T21:38:24Z"
+time_us = 1434447504000000
+animation_s = 70.0
+spin_rad = 6.1
+gust_drift_m = 105.0
+flock_drift_m = 0.0
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.0
+rain = 0.0
+wetness = 0.0
+mist = 0.0
+wind_ms = 0.0
+season_held = false
+season = 0.0
+[look]
+exposure = 2.0
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

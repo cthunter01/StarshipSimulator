@@ -1,0 +1,46 @@
+# Kalpana One, early in the morning, from the reeds beside the stream. Past the train the ground keeps on rising, town and lake and all, until it meets itself overhead.
+postcard_version = 1
+[habitat]
+file = "presets/kalpana_one.toml"
+title = "Kalpana One"
+seed = 11
+generator_version = 9
+[camera]
+position_m = [192.5329393384424, -157.61390984772558, 8.300000000000011]
+orientation = [0.7307950711810145, 0.32014038349084434, -0.4340459935246571, 0.4183930858667054]
+fov_deg = 54.0
+[moment]
+time = "2045-06-15T07:36:00Z"
+time_us = 1434396960000000
+animation_s = 286.43
+spin_rad = 56.729484407578546
+gust_drift_m = 429.645
+flock_drift_m = 0.0
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.35
+rain = 0.0
+wetness = 0.0
+mist = 0.0
+wind_ms = 0.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.0
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

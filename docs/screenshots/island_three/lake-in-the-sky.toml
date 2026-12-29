@@ -1,0 +1,46 @@
+# Boats wait at the landing while the next valley, lake and all, hangs above the clouds.
+postcard_version = 1
+[habitat]
+file = "presets/island_three.toml"
+title = "Island Three"
+seed = 1975
+generator_version = 9
+[camera]
+position_m = [-3930.976649295139, 737.676857469969, 5020.5]
+orientation = [0.2804348046588707, 0.6589315010279627, 0.3586322258316761, -0.5987892149028694]
+fov_deg = 65.0
+[moment]
+time = "2045-06-15T08:48:00Z"
+time_us = 1434401280000000
+animation_s = 26.0
+spin_rad = 1.2873709061486
+gust_drift_m = 117.0
+flock_drift_m = 78.0
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.24
+rain = 0.0
+wetness = 0.85
+mist = 0.08
+wind_ms = 3.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.0
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

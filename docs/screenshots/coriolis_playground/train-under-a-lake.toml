@@ -1,0 +1,46 @@
+# A train on the hillside above the flowers, and overhead the next valley with a railway of its own.
+postcard_version = 1
+[habitat]
+file = "presets/coriolis_playground.toml"
+title = "Coriolis Playground"
+seed = 7
+generator_version = 9
+[camera]
+position_m = [52.147063527233804, -242.75401430419183, -26.0]
+orientation = [0.7329859360848747, 0.07305850244519267, 0.6740932812213571, -0.05470211087764666]
+fov_deg = 71.0
+[moment]
+time = "2045-06-15T09:48:00Z"
+time_us = 1434404880000000
+animation_s = 240.4
+spin_rad = 47.612917821394
+gust_drift_m = 360.6
+flock_drift_m = 0.0
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.02
+rain = 0.0
+wetness = 0.0
+mist = 0.0
+wind_ms = 0.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.0
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

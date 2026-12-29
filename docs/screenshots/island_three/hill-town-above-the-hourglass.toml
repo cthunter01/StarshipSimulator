@@ -1,0 +1,46 @@
+# The hill town above the Hourglass, one lake in two halves, and the valley running on into the haze.
+postcard_version = 1
+[habitat]
+file = "presets/island_three.toml"
+title = "Island Three"
+seed = 1975
+generator_version = 9
+[camera]
+position_m = [-3679.9314597526118, 1128.2638147034597, 4858.0]
+orientation = [-0.15904434051481095, 0.7687542550788006, 0.5516360797928443, 0.2818145285808202]
+fov_deg = 54.0
+[moment]
+time = "2045-06-15T08:24:00Z"
+time_us = 1434399840000000
+animation_s = 20.0
+spin_rad = 0.990285312422
+gust_drift_m = 90.0
+flock_drift_m = 60.0
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.27
+rain = 0.0
+wetness = 0.85
+mist = 0.08
+wind_ms = 3.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.0
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

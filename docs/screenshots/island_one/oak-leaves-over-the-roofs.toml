@@ -1,0 +1,46 @@
+# Early morning over the market square, through the leaves of an oak.
+postcard_version = 1
+[habitat]
+file = "presets/island_one.toml"
+title = "Island One"
+seed = 17
+generator_version = 9
+[camera]
+position_m = [194.3269499702419, 22.958785189317286, -128.01631828319088]
+orientation = [0.13342968026262977, 0.7354303949725688, -0.6523751408094158, -0.12548039778945141]
+fov_deg = 56.0
+[moment]
+time = "2045-06-15T07:51:00Z"
+time_us = 1434397860000000
+animation_s = 610.8
+spin_rad = 120.97325376583798
+gust_drift_m = 916.1999999999999
+flock_drift_m = 0.0
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.35
+rain = 0.0
+wetness = 0.0
+mist = 0.0
+wind_ms = 0.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.0
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

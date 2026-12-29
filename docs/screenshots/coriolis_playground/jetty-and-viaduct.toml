@@ -1,0 +1,46 @@
+# Boats at the jetty, on a still morning.
+postcard_version = 1
+[habitat]
+file = "presets/coriolis_playground.toml"
+title = "Coriolis Playground"
+seed = 7
+generator_version = 9
+[camera]
+position_m = [-239.0317512437592, -67.70061112587481, -38.0]
+orientation = [0.553336668209304, 0.461282460799958, 0.46841801807672256, -0.5114895730261146]
+fov_deg = 55.0
+[moment]
+time = "2045-06-15T09:00:00Z"
+time_us = 1434402000000000
+animation_s = 369.8
+spin_rad = 25.74741812305
+gust_drift_m = 554.7
+flock_drift_m = 0.0
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.02
+rain = 0.0
+wetness = 0.0
+mist = 0.0
+wind_ms = 0.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.0
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

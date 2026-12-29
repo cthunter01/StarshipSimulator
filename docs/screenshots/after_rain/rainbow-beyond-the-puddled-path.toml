@@ -1,0 +1,46 @@
+# The last of the shower, a rainbow over the hill town, and puddles on the lake path.
+postcard_version = 1
+[habitat]
+file = "presets/after_rain.toml"
+title = "After Rain"
+seed = 1977
+generator_version = 9
+[camera]
+position_m = [1263.3475130673366, 1548.6146785924032, -616.0]
+orientation = [0.29933187779376386, 0.31777893871908136, -0.05172277134688178, 0.8981880248406966]
+fov_deg = 52.0
+[moment]
+time = "2045-06-15T06:36:00Z"
+time_us = 1434393360000000
+animation_s = 556.5
+spin_rad = 38.96821463358495
+gust_drift_m = 2504.25
+flock_drift_m = 1669.5
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.4
+rain = 0.0
+wetness = 0.85
+mist = 0.0
+wind_ms = 3.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.0
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

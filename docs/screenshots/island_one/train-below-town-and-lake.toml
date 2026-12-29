@@ -1,0 +1,46 @@
+# The evening train climbs out of the station; the town and its lake stand on the hillside above it.
+postcard_version = 1
+[habitat]
+file = "presets/island_one.toml"
+title = "Island One"
+seed = 17
+generator_version = 9
+[camera]
+position_m = [156.03487957825737, 190.2947139865031, -35.38071253986012]
+orientation = [0.3475724540416691, -0.5768973889949296, 0.3319770374638223, 0.6604347343674687]
+fov_deg = 51.0
+[moment]
+time = "2045-06-15T19:58:12Z"
+time_us = 1434441492000000
+animation_s = 73.28
+spin_rad = 14.5136215389008
+gust_drift_m = 109.92
+flock_drift_m = 0.0
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.35
+rain = 0.0
+wetness = 0.0
+mist = 0.0
+wind_ms = 0.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.0
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

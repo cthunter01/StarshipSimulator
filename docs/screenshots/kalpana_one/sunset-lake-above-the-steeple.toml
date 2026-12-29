@@ -1,0 +1,46 @@
+# Sunset, looking up past the church: a lake, a viaduct and two more villages.
+postcard_version = 1
+[habitat]
+file = "presets/kalpana_one.toml"
+title = "Kalpana One"
+seed = 11
+generator_version = 9
+[camera]
+position_m = [-151.12136864915374, -195.84593233629354, 78.5]
+orientation = [0.7646557516285577, 0.10519886516783464, -0.6357283616734474, -0.009177713917948725]
+fov_deg = 67.5
+[moment]
+time = "2045-06-15T20:39:00Z"
+time_us = 1434443940000000
+animation_s = 609.5
+spin_rad = 120.71577958460749
+gust_drift_m = 914.25
+flock_drift_m = 0.0
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.04
+rain = 0.0
+wetness = 0.0
+mist = 0.0
+wind_ms = 0.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.15
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

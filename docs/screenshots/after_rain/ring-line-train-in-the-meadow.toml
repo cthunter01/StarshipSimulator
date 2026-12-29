@@ -1,0 +1,46 @@
+# The Ring Line comes round the bend, with a village tilted up beyond the lake.
+postcard_version = 1
+[habitat]
+file = "presets/after_rain.toml"
+title = "After Rain"
+seed = 1977
+generator_version = 9
+[camera]
+position_m = [1078.500274382286, 1668.6328991467262, -801.0]
+orientation = [-0.1994435607770888, 0.7153461985050616, -0.22262890022305482, -0.6316157495933629]
+fov_deg = 27.5
+[moment]
+time = "2045-06-15T09:00:00Z"
+time_us = 1434402000000000
+animation_s = 21.85
+spin_rad = 1.530018849494755
+gust_drift_m = 98.325
+flock_drift_m = 65.55000000000001
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.42
+rain = 0.0
+wetness = 0.85
+mist = 0.08
+wind_ms = 3.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.0
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false

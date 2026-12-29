@@ -1,0 +1,46 @@
+# An evening train on the viaduct, with the Milky Way in the round window at the valley's end.
+postcard_version = 1
+[habitat]
+file = "presets/after_rain.toml"
+title = "After Rain"
+seed = 1977
+generator_version = 9
+[camera]
+position_m = [1258.2241989412635, 1551.8158676281678, -659.0]
+orientation = [0.2966354363763998, 0.26588300120565916, 0.01770340728783014, 0.9170606506257127]
+fov_deg = 58.0
+[moment]
+time = "2045-06-15T21:00:00Z"
+time_us = 1434445200000000
+animation_s = 232.9
+spin_rad = 4.8
+gust_drift_m = 349.35
+flock_drift_m = 0.0
+cloud_drift_m = 0.0
+cloud_turn_rad = 0.0
+mirror_angle_deg = 50.0
+mirrors_follow_day = true
+[weather]
+held = true
+cloud_cover = 0.02
+rain = 0.0
+wetness = 0.0
+mist = 0.0
+wind_ms = 0.0
+season_held = false
+season = 0.0
+[look]
+exposure = 1.7
+auto_exposure = true
+haze = 1.0
+stars = 2.0
+milky_way = 1.0
+painted_colours = 0.0
+quality = "high"
+corner_shade = 0.72
+[picture]
+width = 1920
+height = 1080
+scale = 2
+exposures = 64
+long_exposure = false
